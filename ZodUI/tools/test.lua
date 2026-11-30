@@ -158,11 +158,12 @@ end
 for _, key in ipairs({ "vendor", "databar", "social", "tweaks", "spotter" }) do
     check(on[key] == false, key .. " starts off")
 end
+check(ns.modules.spotter.db.conflict == "NaowhForever_QoL", "object glow names NaowhForever_QoL's Glimmer as doing the same")
 check(ns.modules.databar.db.conflict == "NaowhForever_QoL", "the info bar is off because of the other addon, and says so")
 check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
-check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\Logo", "the minimap button shows the logo")check(#ns.order == 50, "50 modules, got " .. #ns.order)
+check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\Logo", "the minimap button shows the logo")check(#ns.order == 53, "53 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -673,6 +674,29 @@ do
     S.db.range = 40
     S:OnOption("range")
     check(W.cvars.SoftTargetInteractRange == "40", "the distance follows the setting")
+    -- NaowhForever_QoL's Glimmer on as well: it owns the game's settings and what it lights up
+    local glim = { enabled = true, quest = true, chest = false }
+    NaowhForever = { Glimmer = { On = function() return glim.enabled end, Settings = { Get = function(k) return glim[k] end } } }
+    W.cvars.SoftTargetInteractRange = "15" -- Glimmer's own distance
+    pump(1.2)
+    check(W.cvars.SoftTargetInteractRange == "15", "while Glimmer is on, its game settings are not overwritten every second")
+    W.questLog = { { title = "Grain Gathering", questID = 77, objectives = { { text = "Sack of Grain: 1/5", finished = false } } } }
+    S:OnOption("quest")
+    target("GameObject-0-1-2-3-900-0000AF", "Sack of Grain")
+    check(S.shown == nil, "a quest object Glimmer lights up gets no second glow")
+    target("GameObject-0-1-2-3-2843-0000B0", "Solid Strongbox")
+    check(S.shown == "chest", "a chest, which this Glimmer leaves out, still glows")
+    check(S.GlimmerNote():find("lights up quest objects, so Object glow leaves those", 1, true) ~= nil, "the settings page says what Glimmer takes over")
+    glim.enabled = false
+    check(S.GlimmerNote():find("It is off now", 1, true) ~= nil and not S.GlimmerHas("quest"), "with Glimmer off, Object glow does everything again")
+    NaowhForever = nil
+    check(S.GlimmerNote() == "" or S.GlimmerNote():find("It is off now", 1, true), "without Glimmer the note is quiet or says it is off")
+    check(W.cvars.SoftTargetInteract == "0", "Glimmer coming on got the game's settings handed back to what they were")
+    W.questLog = nil
+    S:OnOption("quest")
+    W.cvars.SoftTargetInteractRange, W.cvars.SoftTargetInteractArc = "10.000000", "1" -- Glimmer gone, its values with it
+    pump(1.2)
+    check(W.cvars.SoftTargetInteract == "3", "with Glimmer gone, Object glow sets the game's settings again")
     W.combat = true
     slash("spotter off")
     check(W.cvars.SoftTargetInteract == "3", "nothing is changed in combat")
@@ -686,6 +710,183 @@ do
     W.guids.softinteract, W.units.softinteract, W.objects, W.plates = nil, nil, nil, nil
 end
 check(W.cvars.autoLootDefault == "0", "switching the module off restores the game's settings")
+
+---------------------------------------------------------------------------
+say("--- rest stop")
+do
+    local R = ns.modules.rest
+    local level = W.level
+    reset()
+    W.resting, W.level = false, 30
+    fire("PLAYER_CAMPING")
+    check(W.alerts[1] and W.alerts[1]:find("logging out outside an inn", 1, true), "logging out in the field is said: " .. tostring(W.alerts[1]))
+    reset()
+    W.resting = true
+    fire("PLAYER_CAMPING")
+    check(#W.alerts == 0, "logging out in an inn is not")
+    W.resting, W.level = false, 60
+    fire("PLAYER_QUITING")
+    check(#W.alerts == 0, "nor at the highest level, where there is no rested XP")
+    W.level = 30
+    R.db.logout = false
+    fire("PLAYER_CAMPING")
+    check(#W.alerts == 0, "the warning can be switched off")
+    R.db.logout = true
+    -- eating and drinking
+    W.health, W.mana = { 40, 100 }, { 20, 200 }
+    W.auras = { "Food" }
+    fire("UNIT_AURA", "player")
+    check(R.Sitting() == "food" and #W.alerts == 0, "eating, not yet full")
+    W.health[1] = 100
+    pump(0.6)
+    check(W.alerts[1] == "Full health: you can stop eating." and called("PlaySound") >= 1, "full health while eating is said, with a sound")
+    pump(2)
+    check(#W.alerts == 1, "once per sitting")
+    W.auras = { "Food", "Drink" }
+    W.health[1] = 60
+    fire("UNIT_AURA", "player")
+    W.health[1] = 100
+    pump(0.6)
+    check(#W.alerts == 1, "food and drink: health alone is not full")
+    W.mana[1] = 200
+    pump(0.6)
+    check(W.alerts[2] == "Full health and mana: off you go.", "both full is said: " .. tostring(W.alerts[2]))
+    W.auras = nil
+    fire("UNIT_AURA", "player")
+    pump(1)
+    check(#W.alerts == 2, "standing up ends it")
+    W.mana = { 0, 0 }
+    W.auras = { "Drink" }
+    fire("UNIT_AURA", "player")
+    pump(0.6)
+    check(#W.alerts == 2, "drinking without mana says nothing")
+    W.auras, W.health, W.mana, W.resting, W.level = nil, nil, nil, true, level
+    fire("UNIT_AURA", "player")
+end
+
+---------------------------------------------------------------------------
+say("--- weapon skills")
+do
+    local S = ns.modules.skills
+    reset()
+    W.skills = { { "Weapon Skills", true }, { "Swords", false, 40, 150 }, { "Maces", false, 145, 150 }, { "Defense", false, 100, 150 },
+        { "Professions", true }, { "Mining", false, 40, 75 } }
+    W.instant = { [5000] = { class = 2, subclass = 7 }, [5001] = { class = 2, subclass = 4 } }
+    W.equipped = { [16] = 5001 }
+    S:OnEnable()
+    check(#W.alerts == 0, "what you hold at login is not news")
+    local lag = S:Lagging()
+    check(#lag == 2 and lag[1].name == "Swords" and lag[2].name == "Defense", "Swords and Defense lag, worst first; Mining is no weapon skill")
+    W.equipped = { [16] = 5000 }
+    fire("PLAYER_EQUIPMENT_CHANGED", 16)
+    check(W.alerts[1] == "Your Swords skill is 40 of 150: you will miss more with this weapon until it catches up.",
+        "picking up a lagging weapon is said: " .. tostring(W.alerts[1]))
+    fire("PLAYER_EQUIPMENT_CHANGED", 16)
+    check(#W.alerts == 1, "once, not on every change")
+    local hint
+    S:Hints(function(text) hint = hint or text end)
+    check(hint and hint:find("Swords 40 of 150", 1, true), "Home names the lagging weapon you hold: " .. tostring(hint))
+    W.equipped = { [16] = 5001 }
+    fire("PLAYER_EQUIPMENT_CHANGED", 16)
+    check(#W.alerts == 1, "a weapon whose skill is close to the most says nothing")
+    W.skills, W.instant, W.equipped = nil, nil, nil
+end
+
+---------------------------------------------------------------------------
+say("--- reagents")
+do
+    local G = ns.modules.reagents
+    local level = W.level
+    reset()
+    W.level = 10
+    check(#G:Mine() == 0, "a paladin of 10 needs no reagent yet")
+    W.level = 32
+    G:OnEnable()
+    check(#G:Mine() == 1 and G:Mine()[1].name == "Symbol of Divinity" and #W.alerts == 0, "at 32 the Symbol of Divinity counts; short at login is not news")
+    local hint
+    G:Hints(function(text) hint = text end)
+    check(hint == "Out of Symbol of Divinity", "Home says it is missing: " .. tostring(hint))
+    W.bags[4] = W.bags[4] or {}
+    W.bags[4][9] = { id = 17033, count = 3 }
+    fire("BAG_UPDATE_DELAYED")
+    check(#W.alerts == 0, "enough again says nothing")
+    W.bags[4][9] = nil
+    fire("BAG_UPDATE_DELAYED")
+    check(W.alerts[1] == "You are out of Symbol of Divinity.", "running out is said: " .. tostring(W.alerts[1]))
+    fire("BAG_UPDATE_DELAYED")
+    check(#W.alerts == 1, "once")
+    slash("reagents skip symbol of divinity")
+    check(#G:Mine() == 0 and printed("is no longer said"), "one can be skipped")
+    slash("reagents skip symbol of divinity")
+    check(#G:Mine() == 1 and printed("is said again"), "and taken back")
+    W.hunter = true
+    check(#G:Mine() == 0, "a hunter's ammunition is Alerts' job")
+    W.hunter, W.level = nil, level
+end
+
+---------------------------------------------------------------------------
+say("--- quest cleanup")
+do
+    local C = ns.modules.cleanup
+    local level = W.level
+    reset()
+    W.level = 30
+    check(C.GreyAt(30) == 22 and C.GreyAt(5) == 0 and C.GreyAt(50) == 39, "grey quest levels follow the game's steps")
+    W.questLog = { { title = "Old Errand", questID = 501, level = 18 }, { title = "Fresh Work", questID = 502, level = 29 },
+        { title = "Lost Cause", questID = 503, level = 30 }, { title = "Done Old", questID = 504, level = 15, complete = true } }
+    W.failedQuests = { [503] = true }
+    local q = C.Quests()
+    check(q.count == 4 and #q.list == 2 and q.list[1].title == "Old Errand" and q.list[1].why == "grey" and q.list[2].why == "failed",
+        "grey and failed quests can go; a finished one is still worth handing in")
+    -- the log nearly full
+    C.db.fullAt = 20
+    C:OnEnable()
+    W.questLog[5] = { title = "One More", questID = 505, level = 30 }
+    fire("QUEST_ACCEPTED", 505)
+    pump(0.6)
+    check(W.alerts[1] == "Quest log 5 of 25. 2 quests could go: /zod cleanup.", "a nearly full log is said: " .. tostring(W.alerts[1]))
+    C.db.fullAt = 3
+    -- the page, and giving one up
+    ns.Show("cleanup")
+    pump(0.3)
+    check(has("Old Errand") and has("Grey: little XP") and has("Failed") and not has("Fresh Work"), "the page lists them")
+    C:Pick({ quest = q.list[1] })
+    check(W.popup == "ZODUI_CLEANUP" and StaticPopupDialogs.ZODUI_CLEANUP.text == "Give up Old Errand?" and called("AbandonQuest") == 0,
+        "a click asks first")
+    StaticPopupDialogs.ZODUI_CLEANUP.OnAccept()
+    check(called("AbandonQuest", 501) == 1 and #W.questLog == 4, "yes gives it up")
+    StaticPopupDialogs.ZODUI_CLEANUP.OnAccept()
+    check(called("AbandonQuest") == 1, "a second yes does nothing more")
+    -- items
+    W.bags[3], W.bagSize[3] = W.bags[3] or {}, math.max(W.bagSize[3] or 0, 8)
+    W.bags[3][1] = { id = 7001, class = 12, count = 2 } -- nothing needs it
+    W.bags[3][2] = { id = 7002, class = 12, starts = 900 } -- starts a quest you can still take
+    W.bags[3][3] = { id = 7003, class = 12, starts = 901 } -- started one you have done
+    W.bags[3][4] = { id = 7004, class = 12 } -- a quest in the log wants it
+    W.bags[3][5] = { id = 7005, class = 0 } -- no quest item
+    W.doneQuests = { [901] = true }
+    W.questLog[#W.questLog + 1] = { title = "Fetch", questID = 506, level = 30, objectives = { { type = "item", text = "Item 7004: 0/1" } } }
+    ns.modules.questitems:OnOption()
+    local items = C.Items()
+    local names = {}
+    for i, e in ipairs(items) do names[i] = e.name end
+    check(table.concat(names, ",") == "Item 7001,Item 7003", "leftover quest items: " .. table.concat(names, ","))
+    C:Pick({ item = items[1] })
+    check(StaticPopupDialogs.ZODUI_CLEANUP.text == "Destroy Item 7001 x2? It can't be undone." and called("DeleteCursorItem") == 0, "destroying asks first")
+    StaticPopupDialogs.ZODUI_CLEANUP.OnAccept()
+    check(called("DeleteCursorItem") == 1 and W.bags[3][1] == nil and printed("Item 7001 destroyed"), "yes destroys it")
+    C:Pick({ item = items[2] })
+    W.bags[3][3] = nil -- moved away before the answer
+    StaticPopupDialogs.ZODUI_CLEANUP.OnAccept()
+    check(called("DeleteCursorItem") == 1 and printed("has moved"), "an item that moved meanwhile is left alone")
+    ns.modules.questitems.enabled = false
+    check(#C.Items() == 0, "without Quest items to say what is needed, nothing is called a leftover")
+    ns.modules.questitems.enabled = true
+    for k = 1, 5 do W.bags[3][k] = nil end
+    W.questLog, W.failedQuests, W.doneQuests, W.level = nil, nil, nil, level
+    ns.modules.questitems:OnOption()
+    ns.Show("home")
+end
 
 ---------------------------------------------------------------------------
 say("--- the other addons parts of ZodUI need, said in their settings")
@@ -1252,7 +1453,7 @@ ns.Show("home")
 pump(0.3)
 local keys = {}
 for i, b in ipairs(ZodUIFrame.nav) do keys[i] = b.page.key end
-check(table.concat(keys, " ") == "home session history questlog kills loot rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board commands setup settings",
+check(table.concat(keys, " ") == "home session history questlog cleanup kills loot rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board commands setup settings",
     "the pages are in order of their groups: " .. table.concat(keys, " "))
 check(#ZodUIFrame.navHeads == 4 and has("THIS CHARACTER") and has("ALL CHARACTERS") and has("PLANNING"), "each group has a heading")
 local function navShown()

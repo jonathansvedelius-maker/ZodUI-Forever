@@ -63,6 +63,13 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.68.0", {
+        "New: Rest stop. Logging out outside an inn or a city is said while the game counts down, with a click that cancels it; eating or drinking, a notice and a sound the moment you are full.",
+        "New: Reagents. Running low on the reagents your class's spells use (Ankhs, Soul Shards, runes, Rebirth seeds, powders, candles, symbols) is said once and named on Home. /zod reagents",
+        "New: Quest cleanup. A page with the grey and failed quests in your log and the quest items no quest needs any more; a click gives one up or destroys it, after a question. A nearly full log is said. /zod cleanup",
+        "Skill-ups: a weapon skill far under the most your level allows is named on Home, and picking up such a weapon is said once.",
+        "Object glow steps back for NaowhForever_QoL's Glimmer: while Glimmer is on, it keeps the game's settings and lights up what it shows, and Object glow only what Glimmer leaves out. Its settings page says which.",
+    } },
     { "0.67.0", {
         "Smoother: the window fades in rising a little and sinks away when it closes (Escape too), a page's rows lift in one after another, folding resizes the window smoothly, notices rise in and the older ones glide down, and the gold total counts up. Settings > General > Animations turns it all off.",
     } },

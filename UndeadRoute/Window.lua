@@ -891,7 +891,10 @@ local function NowLine(stage, entry, kind, level)
         else where = "after " .. (WaitsFor(q) or "the quest before it") end
     end
     local text = name .. Badges(task, level) .. (where and ("  |cff999999" .. where .. "|r") or "")
-    if entry.other then text = text .. "  |cff999999(in your log, from another batch)|r" end
+    if entry.other then
+        text = text .. (kind == "pickup" and "  |cff999999(same camp, from another batch)|r"
+            or "  |cff999999(in your log, from another batch)|r")
+    end
     -- What is left of it, count first ("3/8  Bloodsnout Worg slain"); before pickup, what it asks, when known.
     if kind == "work" or kind == "pickup" then
         for _, o in ipairs(ObjectiveLines(task)) do text = text .. "\n" .. o end
@@ -1391,6 +1394,8 @@ local function BuildTracker()
     t.head = T.Text(t, "GameFontNormalSmall", T.GOLD)
     t.head:SetPoint("TOPLEFT", 12, -8)
     t.head:SetWidth(TRACKER_W - 44)
+    t.head:SetJustifyH("LEFT")
+    t.head:SetWordWrap(false) -- a long dungeon name is cut short, never a second line under the fold button
     -- Folds the tracker to what matters most: where, the next step, the batch you are on and
     -- what is ready to hand in.
     t.fold = T.Button(t, "-", 20, function()
@@ -1409,11 +1414,11 @@ local function BuildTracker()
     t.fold:SetPoint("TOPRIGHT", -6, -5)
     t.fold.tip = "Folds the tracker to the next step, the batch you are on and what is ready to hand in, or shows it all again."
     t.body = T.Text(t, "GameFontHighlightSmall")
-    t.body:SetWidth(TRACKER_W - 20)
+    t.body:SetWidth(TRACKER_W - 24) -- the same room on the right as on the left
     t.body:SetSpacing(3)
     t.foot = T.Text(t, "GameFontHighlightSmall", T.MUTED)
     t.foot:SetWidth(TRACKER_W - 30) -- clear of the size grip in the corner
-    t.foot:SetText("Click: pin the next step. Right-click: the route")
+    t.foot:SetText("Click: pin step. Right-click: route")
     -- Left-click (not a drag): a map pin on the next step, no window needed. Right-click opens the route.
     t:SetScript("OnMouseDown", function(self) self.downAt = { self:GetLeft(), self:GetTop() } end)
     t:SetScript("OnMouseUp", function(self, button)
@@ -1436,11 +1441,17 @@ function RefreshTracker()
     t:SetShown(not hidden)
     if hidden then return end -- nothing to work out for a tracker nobody sees; closing the window refreshes it
     local level, rec = Level(), Recommend()
-    t.head:SetText(string.format("Lv %d   %s%s, %s", level, (db.detour == rec.key) and "Detour: " or "", rec.zone, rec.hub))
+    -- One short line: where the route has you, and its levels. A dungeon you chose to run now says Detour; a
+    -- side branch is a zone like any other. The camp is on the Now line, and your level is on your own frame.
+    local dungeon = rec.kind == "dungeon"
+    t.head:SetText(string.format("%s%s  |cff999999%s|r", (dungeon and db.detour == rec.key) and "Detour: " or "",
+        dungeon and rec.hub or rec.zone, RangeText(rec)))
     local open, lines, essential = OpenTasks(rec), {}, {}
     local step = NextStep()
     if step then
-        lines[#lines + 1] = string.format("%sNext:|r %s  |cff999999%s (%.1f, %.1f)|r", T.Accent(), step.title, step.zone or "",
+        -- The zone only when it is not the heading's: the line stays short enough not to wrap.
+        local away = step.zone and step.zone ~= (not dungeon and rec.zone or nil) and (step.zone .. " ") or ""
+        lines[#lines + 1] = string.format("%sNext:|r %s  |cff999999%s(%.0f, %.0f)|r", T.Accent(), step.title, away,
             step.x, step.y)
         essential[#essential + 1] = lines[#lines]
     end
@@ -1448,8 +1459,9 @@ function RefreshTracker()
     local plan = CurrentBatch(rec, level)
     if plan then
         -- The batch you are on: each quest with what to do with it.
-        lines[#lines + 1] = string.format("%sNow:|r %s  |cff999999%d of %d handed in|r", T.Accent(), plan.batch.label,
-            plan.done, plan.total)
+        -- The camp by name: its batch number says little now that the route goes by where you stand.
+        lines[#lines + 1] = string.format("%sNow:|r %s  |cff999999%d/%d handed in|r", T.Accent(),
+            plan.batch.name or plan.batch.label, plan.done, plan.total)
         essential[#essential + 1] = lines[#lines]
         -- Quests you are working on come first, with what is left of each ("3/10  Farmer slain").
         local shown, all = 0, #plan.pickup + #plan.work + #plan.handin
@@ -1529,7 +1541,7 @@ function RefreshTracker()
     local folded = db.tracker.collapsed
     if folded and #open == 0 then table.insert(essential, 1, lines[1]) end
     t.fold.label:SetText(folded and "+" or "-")
-    t.foot:SetText(folded and "Folded: + shows all. Click: pin the next step" or "Click: pin the next step. Right-click: the route")
+    t.foot:SetText(folded and "Folded: + shows all. Click: pin step" or "Click: pin step. Right-click: route")
     t.body:SetText(table.concat(folded and essential or lines, "\n"))
     t.body:ClearAllPoints()
     t.body:SetPoint("TOPLEFT", 12, -(8 + t.head:GetStringHeight() + 6))

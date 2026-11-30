@@ -82,7 +82,7 @@ local EVENTS = Set("ADDON_LOADED PLAYER_LOGIN PLAYER_LOGOUT PLAYER_ENTERING_WORL
     .. "PET_STABLE_SHOW PET_STABLE_UPDATE GUILD_RECIPE_KNOWN_BY_MEMBERS GROUP_ROSTER_UPDATE "
     .. "CONFIRM_XP_LOSS HARDCORE_DEATHS PLAYER_TARGET_CHANGED UPDATE_MOUSEOVER_UNIT QUEST_ACCEPTED CALENDAR_UPDATE_EVENT_LIST "
     .. "CHAT_MSG_ADDON GUILD_ROSTER_UPDATE TRADE_SHOW TRADE_ACCEPT_UPDATE TRADE_CLOSED PLAYER_ROLES_ASSIGNED "
-    .. "PLAYER_SOFT_INTERACT_CHANGED NAME_PLATE_UNIT_ADDED NAME_PLATE_UNIT_REMOVED")
+    .. "PLAYER_SOFT_INTERACT_CHANGED NAME_PLATE_UNIT_ADDED NAME_PLATE_UNIT_REMOVED PLAYER_CAMPING PLAYER_QUITING UNIT_AURA QUEST_REMOVED")
 
 local M = {}
 
@@ -392,6 +392,26 @@ function UnitXP() return W.xp end
 function UnitXPMax() return W.xpMax end
 function GetXPExhaustion() return W.rested > 0 and W.rested or nil end
 function IsResting() return W.resting end
+function CancelLogout() Called("CancelLogout") end
+function GetMaxPlayerLevel() return 60 end
+-- W.health = { now, most }, W.mana = { now, most }
+function UnitHealth() return W.health and W.health[1] or 100 end
+function UnitHealthMax() return W.health and W.health[2] or 100 end
+function UnitPower(_, kind) return (kind == nil or kind == 0) and W.mana and W.mana[1] or 0 end
+function UnitPowerMax(_, kind) return (kind == nil or kind == 0) and W.mana and W.mana[2] or 0 end
+-- W.auras = { "Food", "Drink" ... }: the player's buffs by name
+C_UnitAuras = {
+    GetAuraDataByIndex = function(unit, i)
+        local name = unit == "player" and W.auras and W.auras[i]
+        return name and { name = name, spellId = 1000 + i } or nil
+    end,
+}
+-- W.skills = { { name, isHeader, rank, max } ... }: the character's skill lines
+function GetNumSkillLines() return #(W.skills or {}) end
+function GetSkillLineInfo(i)
+    local s = W.skills[i]
+    return s[1], s[2] or false, true, s[3] or 0, 0, 0, s[4] or 0
+end
 function GetMoney() return W.money end
 function GetRealZoneText() return W.zone end
 function GetSubZoneText() return W.subzone end
@@ -517,7 +537,17 @@ C_QuestLog = {
         return {}
     end,
     IsPushableQuest = function(id) return W.pushable and W.pushable[id] or false end,
-    SetSelectedQuest = function(id) Called("SetSelectedQuest", id) end,
+    SetSelectedQuest = function(id) Called("SetSelectedQuest", id) W.selectedQuest = id end,
+    GetSelectedQuest = function() return W.selectedQuest end,
+    SetAbandonQuest = function() Called("SetAbandonQuest", W.selectedQuest) end,
+    AbandonQuest = function()
+        Called("AbandonQuest", W.selectedQuest)
+        for i, q in ipairs(W.questLog or {}) do
+            if q.questID == W.selectedQuest then table.remove(W.questLog, i) break end
+        end
+    end,
+    IsFailed = function(id) return W.failedQuests and W.failedQuests[id] or false end,
+    IsQuestFlaggedCompleted = function(id) return W.doneQuests and W.doneQuests[id] or false end,
     GetSuggestedGroupSize = function(id) return W.groupQuests and W.groupQuests[id] or 0 end,
     GetInfo = function(i) return W.questLog and W.questLog[i] end,
     GetTitleForQuestID = function(id) return W.questTitles and W.questTitles[id] end,
@@ -542,6 +572,15 @@ C_Container = {
         return { itemID = item.id, quality = item.quality, stackCount = item.count or 1, hyperlink = "item:" .. item.id,
             hasNoValue = item.noValue or false, isLocked = false }
     end,
+    -- W.bags[bag][slot].starts = questID: the item starts that quest
+    GetContainerItemQuestInfo = function(bag, slot)
+        local item = W.bags[bag] and W.bags[bag][slot]
+        return { isQuestItem = item and item.class == 12 or false, questID = item and item.starts or nil, isActive = false }
+    end,
+    PickupContainerItem = function(bag, slot)
+        Called("PickupContainerItem", bag, slot)
+        W.cursor = { bag = bag, slot = slot }
+    end,
     UseContainerItem = function(bag, slot)
         Called("UseContainerItem", bag, slot)
         local item = W.bags[bag] and W.bags[bag][slot]
@@ -565,6 +604,12 @@ local function FindItem(id)
     end
 end
 C_Item = {
+    -- item.class, item.subclass: its Enum.ItemClass and subclass (W.instant[id] for one not in the bags, such as a worn weapon)
+    GetItemInfoInstant = function(id)
+        local item = FindItem(id) or (W.instant and W.instant[id])
+        if not item then return nil end
+        return id, "", "", "", 0, item.class or 15, item.subclass or 0
+    end,
     GetItemInfo = function(link)
         local item = FindItem(link)
         if not item then return nil end
@@ -690,7 +735,10 @@ function GetTargetTradeMoney() return tostring(W.trade and W.trade.got or 0) end
 function GetTradePlayerItemLink(i) return W.trade and W.trade.items and i == 1 and "|Hitem:2589|h[Linen Cloth]|h" or nil end
 function GetTradeTargetItemLink() return nil end
 INVSLOT_AMMO = 0
-function GetInventoryItemID(_, slot) return slot == 0 and W.ammo and 2512 or nil end
+function GetInventoryItemID(_, slot)
+    if slot == 0 then return W.ammo and 2512 or nil end
+    return W.equipped and W.equipped[slot] or nil
+end
 function GetInventoryItemCount(_, slot) return slot == 0 and W.ammo or 0 end
 
 C_GossipInfo = {
@@ -717,6 +765,13 @@ function GetQuestReward(i) Called("GetQuestReward", i) end
 function CancelDuel() Called("CancelDuel") end
 function AcceptGroup() Called("AcceptGroup") end
 function StaticPopup_Hide(which) Called("StaticPopup_Hide", which) end
+StaticPopupDialogs = StaticPopupDialogs or {}
+function StaticPopup_Show(which) Called("StaticPopup_Show", which) W.popup = which end
+function ClearCursor() W.cursor = nil end
+function DeleteCursorItem()
+    Called("DeleteCursorItem")
+    if W.cursor then W.bags[W.cursor.bag][W.cursor.slot] = nil W.cursor = nil end
+end
 -- W.friendList = { { name = "Ann", connected = true, level = 60, className = "Priest" } ... }
 C_FriendList = {
     IsFriend = function(guid) return W.friends[guid] or false end,

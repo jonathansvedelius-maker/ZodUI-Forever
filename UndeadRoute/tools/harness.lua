@@ -66,7 +66,7 @@ C_QuestLog = {
     GetNumQuestLogEntries = function()
         local n = 0
         for _ in pairs(inlog) do n = n + 1 end
-        return n
+        return n, n -- entries (headers too, of which there are none here), quests
     end,
     GetInfo = function(i)
         local ids = {}
@@ -230,6 +230,18 @@ do
     UndeadRouteTracker.body.text = stale
 end
 say("tracker: " .. plain(peek().head.text) .. " / " .. plain(peek().body.text):gsub("\n", " / "))
+-- Lines short enough not to wrap: the Next line does not name the zone the heading already names, and the Now
+-- line names the camp without its batch number.
+do
+    local head, body = plain(peek().head.text), plain(peek().body.text)
+    local zoneName = head:match("^(.-)%s%s")
+    local nextLine, nowLine = body:match("Next:[^\n]*"), body:match("Now:[^\n]*")
+    assert(nextLine and nowLine, "the tracker has no Next and Now lines: " .. body)
+    assert(not nextLine:find(zoneName, 1, true), "the Next line repeats the heading's zone: " .. nextLine)
+    assert(nextLine:find("%(%d+, %d+%)$"), "the Next line does not end in whole coordinates: " .. nextLine)
+    assert(not nowLine:find("batch %d+ of"), "the Now line carries a batch number: " .. nowLine)
+    assert(nowLine:find("%d+/%d+ handed in$"), "the Now line does not end in its count: " .. nowLine)
+end
 
 local function show(key, max)
     for i, s in ipairs(ns.Stages) do
@@ -778,6 +790,10 @@ do
     assert(UndeadRouteDB.detour == "desolace" and told("side branch: Desolace"), "/route follow did not start a side branch")
     assert(plain(UndeadRouteTracker.head.text):find("Desolace", 1, true), "the tracker does not lead into the side branch: "
         .. plain(UndeadRouteTracker.head.text))
+    -- Its heading is one short line: the zone and its levels. A zone you chose is no detour, and the camp is on the Now line.
+    local sideHead = plain(UndeadRouteTracker.head.text)
+    assert(not sideHead:find("Detour", 1, true) and not sideHead:find("Lv ", 1, true) and sideHead:find("^Desolace%s+%d+%-%d+$"),
+        "a side branch's heading is not its zone and levels alone: " .. sideHead)
     assert(UndeadRoute.Status().stage:find("Desolace", 1, true), "the route does not lead into the side branch")
     fire("ZONE_CHANGED_NEW_AREA")
     assert(UndeadRouteDB.detour == "desolace", "a zone change ended the side branch")
@@ -1401,5 +1417,115 @@ do
     assert(UndeadRouteDB.guide.theme == "Classic" and #seen == 5, "five picks did not come back to Classic")
     SlashCmdList.UNDEADROUTE("guide")
     say("looks: " .. table.concat(seen, ", "))
+end
+
+-- Planning from where you stand: a level 42 new to Stranglethorn, where every level band is open at once.
+do
+    local I = ns.I
+    local stv
+    for _, stage in ipairs(ns.Stages) do if stage.key == "stv" then stv = stage end end
+    assert(stv and #stv.batches > 10, "no Stranglethorn stage to test planning from where you stand")
+    local function find(name)
+        for i, task in ipairs(stv.tasks) do
+            if task.id and I.QuestName(task.quest) == name then return task, i end
+        end
+        error("Stranglethorn has no quest called " .. name)
+    end
+    local savedLevel, savedZone, savedMap, savedPos, savedFocus = level, zone, mapId, C_Map.GetPlayerMapPosition, UndeadRouteDB.focus
+    local savedLog = {}
+    for id, v in pairs(inlog) do savedLog[id] = v end
+    for id in pairs(inlog) do inlog[id] = nil end
+    UndeadRouteDB.focus = nil
+    local levelWas = I.Level() -- a level-up earlier holds the level the route reads
+    I.SetLevel(42)
+    level, zone, mapId = 42, "Stranglethorn Vale", 1434
+    local px, py = 0, 0
+    C_Map.GetPlayerMapPosition = function() return { GetXY = function() return px / 100, py / 100 end } end
+    local function standAt(x, y) px, py = x, y end
+
+    -- A quest far under you stays while it opens one that is not: Tiger Mastery leads to Big Game Hunter (43).
+    -- So does the quest before it, further up the chain; with that handed in, Tiger Mastery is there to take.
+    local welcome, wi = find("Welcome to the Jungle")
+    assert(I.TaskState(stv, wi, level) == "do", "the low quest at the head of the chain is dropped: " .. I.TaskState(stv, wi, level))
+    local welcomeWas = completed[welcome.id]
+    completed[welcome.id] = true
+    local tiger, ti = find("Tiger Mastery (part 1)")
+    assert(tiger.lv + 6 <= level, "Tiger Mastery (part 1) is not far under level 42")
+    assert(I.TaskState(stv, ti, level) == "do", "a low quest that opens Big Game Hunter is dropped: " .. I.TaskState(stv, ti, level))
+    assert(I.Badges(tiger, level):find("opens", 1, true), "a kept low quest does not say what it opens: " .. I.Badges(tiger, level))
+    assert(I.TaskState(stv, ti, 50) == "low", "at 50 nothing Tiger Mastery opens is worth it, yet it is kept")
+    say("chains: Tiger Mastery (part 1) kept at 42" .. plain(I.Badges(tiger, level)) .. ", low at 50")
+
+    -- Whichever camp you stand in, its givers come first; and every quest you can take there, whatever its batch.
+    local hubs = { { "Grom'gol", 32, 28 }, { "Booty Bay", 27, 77 }, { "Nesingwary's", 36, 11 } }
+    for _, hub in ipairs(hubs) do
+        standAt(hub[2], hub[3])
+        local taken, batches, n = {}, {}, 0
+        while true do
+            local step = I.NextStep(stv)
+            if not (step and step.kind == "pickup" and I.Dist(step.x, step.y, hub[2], hub[3]) <= 5) then break end
+            local task = find(step.name)
+            assert(task.lv <= level + 2, hub[1] .. ": sent to pick up a quest far over you, " .. step.name .. " (" .. task.lv .. ")")
+            assert(not taken[task.id], hub[1] .. ": the same pick-up twice, " .. step.name)
+            taken[task.id], inlog[task.id] = true, true
+            if not batches[task.batch] then batches[task.batch] = true n = n + 1 end
+        end
+        local count = 0
+        for _ in pairs(taken) do count = count + 1 end
+        assert(count >= 3, "standing in " .. hub[1] .. " the route does not start with its givers (" .. count .. " picked up)")
+        assert(n >= 2, hub[1] .. ": only one batch's quests are offered where you stand")
+        for i, task in ipairs(stv.tasks) do
+            if task.id and task.x and not taken[task.id] and I.TaskState(stv, i, level) == "do" and task.lv <= level + 2 then
+                assert(task.map ~= mapId or I.Dist(task.x, task.y, hub[2], hub[3]) > 5,
+                    hub[1] .. ": left without " .. I.QuestName(task.quest))
+            end
+        end
+        say(string.format("where you stand: %s, %d quests picked up from %d batches", hub[1], count, n))
+        for id in pairs(taken) do inlog[id] = nil end
+    end
+
+    -- With a quest in your log and no giver by you, its objectives come before a walk to another camp's givers.
+    local water = find("Enemies in the Water")
+    inlog[water.id] = true
+    standAt(28, 40)
+    local step = I.NextStep(stv)
+    assert(step and step.kind == "work" and step.id == water.id, "a quest in your log does not come before far givers: "
+        .. tostring(step and step.title))
+    -- Its batch is the one the window shows.
+    local plan = I.CurrentBatch(stv, level)
+    assert(plan and plan.batch == water.batch, "the NOW box is not on the batch the arrow is on")
+    -- Among givers the pick-ups come first, unless the log is full: then what you carry does.
+    standAt(32, 28)
+    step = I.NextStep(stv)
+    assert(step and step.kind == "pickup", "standing among givers with a quest in the log, no pick-up: " .. tostring(step and step.title))
+    C_QuestLog.GetMaxNumQuestsCanAccept = function() return 1 end
+    step = I.NextStep(stv)
+    assert(step and step.kind == "work", "a full log, and still sent to pick up: " .. tostring(step and step.title))
+    C_QuestLog.GetMaxNumQuestsCanAccept = nil
+    -- Ready to hand in and standing by where it goes: that first, whatever there is to pick up.
+    inlog[water.id] = "complete"
+    local t = water.quest.turnin
+    assert(t, "Enemies in the Water has no place to hand in")
+    standAt(t[2], t[3])
+    step = I.NextStep(stv)
+    assert(step and step.kind == "handin" and step.id == water.id, "standing by the hand-in, it is not first: "
+        .. tostring(step and step.title))
+    -- Ready, far from it, and nothing else in the log: the hand-in still comes before another camp's givers.
+    standAt(28, 50)
+    step = I.NextStep(stv)
+    assert(step and step.kind == "handin", "a finished quest waits for far givers: " .. tostring(step and step.title))
+    inlog[water.id] = nil
+    -- Nothing in the log and no giver by you: the nearest camp with quests is next.
+    standAt(30, 70)
+    step = I.NextStep(stv)
+    assert(step and step.kind == "pickup" and I.Dist(step.x, step.y, 27, 77) <= 6, "not the nearest camp next: "
+        .. tostring(step and step.title))
+    say("where you stand: work in your log first, then hand in, then the nearest camp (" .. step.title .. ")")
+
+    for id in pairs(inlog) do inlog[id] = nil end
+    for id, v in pairs(savedLog) do inlog[id] = v end
+    completed[welcome.id] = welcomeWas
+    I.SetLevel(levelWas)
+    level, zone, mapId, C_Map.GetPlayerMapPosition, UndeadRouteDB.focus = savedLevel, savedZone, savedMap, savedPos, savedFocus
 end
 say("ALL OK")

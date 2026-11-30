@@ -11,10 +11,14 @@ local ADDON, ns = ...
 -- A chest is known by its name (English names only).
 -- The game's settings are changed only while the module is on, and put back when it is
 -- switched off, unless you changed one yourself since.
+-- NaowhForever_QoL's Glimmer does the same with the same game settings. While Glimmer is on,
+-- it owns those settings (each would undo the other's every second), and this lights up only
+-- what Glimmer has switched off, so one object never gets two glows.
 
 local M = ns:NewModule("spotter", {
     title = "Object glow",
     desc = "A pillar of light rises from quest objects (gold) and chests (blue) near you, so you don't walk past them. Other objects get the game's small icon.",
+    conflicts = { "NaowhForever_QoL" },
     defaults = { enabled = false, quest = true, chest = true, sound = true, range = 30, was = {}, put = {} },
     options = {
         { type = "check", key = "quest", label = "Make quest objects glow" },
@@ -24,8 +28,43 @@ local M = ns:NewModule("spotter", {
             format = function(v) return v .. " yards" end },
         { type = "note", lines = 3, text = "The game shows one object at a time: the one it would interact with, the nearest around you. "
             .. "Switching the module off puts the game's settings back to what they were." },
+        { type = "note", lines = 3, text = function() return M.GlimmerNote() end },
     },
 })
+
+-- NaowhForever_QoL's Glimmer, when it is on: nil otherwise.
+local function Glimmer()
+    local nf = rawget(_G, "NaowhForever")
+    local g = type(nf) == "table" and nf.Glimmer
+    if type(g) ~= "table" or type(g.On) ~= "function" then return nil end
+    local ok, on = pcall(g.On)
+    return ok and on and g or nil
+end
+
+-- Whether Glimmer lights up this kind already ("quest" or "chest").
+function M.GlimmerHas(kind)
+    local g = Glimmer()
+    if not g then return false end
+    local s = g.Settings
+    if type(s) ~= "table" or type(s.Get) ~= "function" then return true end -- can't tell: leave it to Glimmer
+    local ok, v = pcall(s.Get, kind)
+    return not ok or v and true or false
+end
+
+function M.GlimmerNote()
+    if not Glimmer() then
+        if ns.AddOnLoaded("NaowhForever_QoL") then
+            return "NaowhForever_QoL's Glimmer lights up the same objects. It is off now; if you switch it on, Object glow steps back for what Glimmer shows."
+        end
+        return ""
+    end
+    local q, c = M.GlimmerHas("quest"), M.GlimmerHas("chest")
+    local what = (q and c) and "quest objects and chests" or q and "quest objects" or c and "chests" or nil
+    if what then
+        return "NaowhForever_QoL's Glimmer is on and lights up " .. what .. ", so Object glow leaves those and the game's settings to it."
+    end
+    return "NaowhForever_QoL's Glimmer is on, so Object glow leaves the game's settings to it and lights up what Glimmer doesn't."
+end
 
 local SPARKLE = 984391 -- the game's sparkle (world/skillactivated/tradeskillnodes/sparkle.blp)
 local BASE = "Interface\\Cooldown\\star4" -- the soft light where the pillar meets the object
@@ -80,7 +119,7 @@ function M:Apply()
     end
     pending = false
     local was, put = self.db.was, self.db.put
-    if self.enabled then
+    if self.enabled and not Glimmer() then
         for cvar, w in pairs(self:Wanted()) do
             local now = Get(cvar)
             local keep = w.raise and tonumber(now) and tonumber(now) >= tonumber(w.value)
@@ -163,7 +202,7 @@ end
 
 -- "quest", "chest", "test" (an ordinary object while testing) or nil.
 function M:Kind(name, id, unit)
-    if self.db.quest then
+    if self.db.quest and not M.GlimmerHas("quest") then
         if Questie(id) or TooltipSaysQuest(unit) then return "quest" end
         if type(name) == "string" and #name >= 4 then
             local low = name:lower()
@@ -172,7 +211,7 @@ function M:Kind(name, id, unit)
             end
         end
     end
-    if self.db.chest and M.IsChest(name) then return "chest" end
+    if self.db.chest and not M.GlimmerHas("chest") and M.IsChest(name) then return "chest" end
     if self.testing then return "test" end -- /zod spotter test: every object, to see the look (no sound)
     return nil
 end

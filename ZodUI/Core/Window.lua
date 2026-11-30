@@ -14,7 +14,7 @@ local M = ns.Motion
 --   { type = "cycle",  key, label, choices = { { value, label } ... } }
 --   { type = "button", label, text, click = function(module) }
 --   { type = "header", label }
---   { type = "note",   text, lines }
+--   { type = "note",   text, lines }         text: a string, or a function giving one ("" hides the note)
 
 local WIDTH, HEIGHT = 900, 580
 local TITLE_H, NAV_W, PAD = 30, 170, 10
@@ -946,12 +946,20 @@ local function BuildOptions(holder, mod)
             fs:SetTextColor(T.GOLD[1], T.GOLD[2], T.GOLD[3])
             y = y + 20
         elseif opt.type == "note" then
-            local fs = Label(opt.text, 0)
-            fs:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
-            fs:SetWidth(OPT_W)
-            fs:SetWordWrap(true)
-            fs:SetSpacing(2)
-            y = y + (opt.lines or 2) * 15 + 6
+            -- text may be a function, for a note that depends on what is installed; "" leaves it out
+            local text = opt.text
+            if type(text) == "function" then
+                local ok, v = pcall(text)
+                text = ok and type(v) == "string" and v or ""
+            end
+            if text ~= "" then
+                local fs = Label(text, 0)
+                fs:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
+                fs:SetWidth(OPT_W)
+                fs:SetWordWrap(true)
+                fs:SetSpacing(2)
+                y = y + (opt.lines or 2) * 15 + 6
+            end
         end
     end
     if mod.defaults and mod.options and #mod.options > 0 then

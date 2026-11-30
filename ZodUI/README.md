@@ -1,6 +1,6 @@
 # ZodUI
 
-A companion suite for WoW Forever. One window, opened with `/zod`, and thirty-one small modules behind it. Each module has its own switch and settings under **Settings**.
+A companion suite for WoW Forever. One window, opened with `/zod`, and fifty-three small modules behind it. Each module has its own switch and settings under **Settings**.
 
 ZodUI leaves action bars, unit frames, bags and nameplates to the addons that already do them. It covers what you check and do between fights while leveling.
 
@@ -55,7 +55,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Healer mode | Joining a group as its healer puts on your healing equipment set (the game's own sets), and leaving the group puts back what you wore; swaps asked for in combat wait for it to end. `/zod healer set <name>`, `/zod heal` | on |
 | Quest items | Vendor never sells an item a quest in your log asks for, or one Undead Route's class quests will need; the tooltip names the quest | on |
 | Break reminder | A nudge after a while of play without a pause | off |
-| Skill-ups | Today's skill points on Home | on |
+| Skill-ups | Today's skill points on Home; weapon skills far under the most your level allows, and a notice when you pick up such a weapon | on |
 | Screenshots | Purple loot, a first visit to a zone, a new standing | off |
 | Guild loans | Who you lent gold to and who you owe; shared with guild members who run ZodUI, who agree to each loan and to it being paid back. `/zod loans` | on |
 | Pet coach | For hunters: mood, loyalty, food, training points and XP on Home; notices; a key that feeds the pet; your stabled pets and which foods each eats (tooltips, `/zod pet`) | on |
@@ -66,7 +66,10 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Story | Your character's life day by day: levels, first visits, dungeons and who came along, deaths, good finds, new standings. `/zod story`, `/zod story export` | on |
 | Guild network | ZodUI in your guild talks to each other: rares and world bosses someone sees in your zone (`/zod guild rares`, `/zod guild way`), who else has a quest (`/zod guild quest`), who runs ZodUI (`/zod guild`) | on |
 | Game settings | A few of the game's own settings, put back when unticked | off |
-| Object glow | A pillar of light on quest objects (gold) and chests (blue) near you, so you don't walk past them; the game shows one object at a time. `/zod spotter test` | off |
+| Object glow | A pillar of light on quest objects (gold) and chests (blue) near you, so you don't walk past them; the game shows one object at a time. With NaowhForever_QoL's Glimmer on, it leaves the game's settings and what Glimmer lights up to Glimmer. `/zod spotter test` | off |
+| Rest stop | Logging out outside an inn or a city is said while the game counts down, with a click that cancels it; eating or drinking, a notice and a sound the moment you are full | on |
+| Reagents | Says when you run low on the reagents your class's spells use (Ankh, Soul Shards, runes, Rebirth seeds, powders, candles, symbols), from the level each spell is learned, and names them on Home. `/zod reagents`, `/zod reagents skip <name>` | on |
+| Quest cleanup | The grey and failed quests in your log and the quest items no quest needs any more, on one page; a click gives one up or destroys it, after a question. Says when the log is nearly full. `/zod cleanup` | on |
 
 A module starts switched off when an installed addon already does its job: the Info bar and Invites next to NaowhForever_QoL, and Vendor next to NaowhForever_QoL or EllesmereUIQoL. Settings says so on that module's page, and you can switch it on anyway. The two item-count lines in tooltips start unticked next to NaowhForever_QoL for the same reason.
 

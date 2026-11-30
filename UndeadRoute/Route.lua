@@ -91,7 +91,7 @@ local memoDepth = 0
 local function Remember(on)
     if on then
         memoDepth = memoDepth + 1
-        if memoDepth == 1 then memo = { done = {}, inlog = {}, complete = {}, state = {}, started = {} } end
+        if memoDepth == 1 then memo = { done = {}, inlog = {}, complete = {}, state = {}, started = {}, opens = {}, next = {} } end
     else
         memoDepth = math.max(0, memoDepth - 1)
         if memoDepth == 0 then memo = nil end
@@ -776,8 +776,47 @@ local function Started(stage)
     return v
 end
 
+-- Levels over a quest at which it gives little XP and the route lets it go.
+local LOW = 6
+
+-- The quest a low quest is still worth doing for: the first one it opens, straight away or further down its
+-- chain, that is not low itself and that you can still do. nil when it opens nothing of the kind.
+local openedBy -- quest id -> the route's quests that need it
+local function Opens(id, level, depth)
+    local kept = memo and memo.opens
+    if kept and kept[id] ~= nil then return kept[id] or nil end
+    if not openedBy then
+        openedBy = {}
+        local seen = {}
+        for _, stage in ipairs(ns.Stages or {}) do
+            for _, task in ipairs(stage.tasks or {}) do
+                if task.id and task.quest and not seen[task.id] then
+                    seen[task.id] = true
+                    for _, need in ipairs(task.quest.needs or {}) do
+                        for _, n in ipairs(type(need) == "table" and need or { need }) do
+                            openedBy[n] = openedBy[n] or {}
+                            table.insert(openedBy[n], task)
+                        end
+                    end
+                end
+            end
+        end
+    end
+    depth = depth or 0
+    local found
+    for _, t in ipairs(openedBy[id] or {}) do
+        if not QuestDone(t.id) and not db.tasks["q" .. t.id] and not Closed(t.quest) then
+            if not (t.lv and level >= t.lv + LOW) then found = t break end
+            found = depth < 10 and Opens(t.id, level, depth + 1) or nil
+            if found then break end
+        end
+    end
+    if kept then kept[id] = found or false end
+    return found
+end
+
 -- "done", "inlog", "skipped" (you clicked it away), "closed" (no longer offered), "locked" (a quest before it is not
--- handed in), "later" (too high yet), "low" (6+ levels under you: little XP) or "do".
+-- handed in), "later" (too high yet), "low" (6+ levels under you: little XP, and it opens nothing better) or "do".
 local function TaskStateNow(stage, i, level)
     local task = stage.tasks[i]
     if task.id then
@@ -785,7 +824,7 @@ local function TaskStateNow(stage, i, level)
         if InLog(task.id) then return "inlog" end
         if db.tasks["q" .. task.id] then return "skipped" end
         if Closed(task.quest) then return "closed" end
-        if task.lv and level >= task.lv + 6 then return "low" end
+        if task.lv and level >= task.lv + LOW and not Opens(task.id, level) then return "low" end
         if not NeedsMet(task.quest) then return "locked" end
         if task.req and task.req > level then return "later" end
         return "do"
@@ -1095,10 +1134,21 @@ local function ReadyToHandIn()
 end
 ns.ReadyToHandIn = ReadyToHandIn
 
+-- Levels over you a quest may be for the route to send you to pick it up outside the batch you are on.
+local AHEAD = 2
+
+-- Whether two givers stand in one camp.
+local function SameCamp(a, b)
+    return a.x and b.x and a.map == b.map and Dist(a.x, a.y, b.x, b.y) <= HUB
+end
+
+local NextStep -- (stage) -> the next place to walk to: set below
+
 -- What a stage's batch asks of you now. Each entry of pickup, work, handin and waiting is
 -- { task, i (its place in stage.tasks), state }. done and total count the batch's own quests
 -- (skipped, closed and low-XP ones aside); quests in your log from other batches of the stage join
--- work and handin with `other` set, since you carry them anyway.
+-- work and handin with `other` set, since you carry them anyway; and quests of other batches you can pick up
+-- in the same camp join pickup with `other` set, since you are there anyway.
 local function BatchPlan(stage, batch, level)
     local plan = { batch = batch, pickup = {}, work = {}, handin = {}, waiting = {}, done = 0, total = 0 }
     local mine = {}
@@ -1120,17 +1170,28 @@ local function BatchPlan(stage, batch, level)
         if ts ~= "skipped" and ts ~= "closed" and ts ~= "low" then plan.total = plan.total + 1 end
     end
     for i, task in ipairs(stage.tasks) do
-        if task.id and not mine[i] and TaskState(stage, i, level) == "inlog" then
+        local ts = task.id and not mine[i] and TaskState(stage, i, level)
+        if ts == "inlog" then
             local list = Complete(task.id) and plan.handin or plan.work
             list[#list + 1] = { task = task, i = i, state = "inlog", other = true }
+        elseif ts == "do" and task.batch and (not task.lv or task.lv <= level + AHEAD) then
+            for _, j in ipairs(batch.idx) do
+                if SameCamp(stage.tasks[j], task) then
+                    plan.pickup[#plan.pickup + 1] = { task = task, i = i, state = "do", other = true }
+                    break
+                end
+            end
         end
     end
     return plan
 end
 
--- The batch to work on now: the first with a quest to pick up or in your log. Returns its plan or nil.
+-- The batch to work on now: the one the next step belongs to; when there is no step to walk to, the first with
+-- a quest to pick up or in your log. Returns its plan or nil.
 local function CurrentBatch(stage, level)
     level = level or Level()
+    local step = NextStep(stage)
+    if step and step.batch and step.batch.idx then return BatchPlan(stage, step.batch, level) end
     for _, batch in ipairs(stage.batches or {}) do
         for _, i in ipairs(batch.idx) do
             local ts = TaskState(stage, i, level)
@@ -1179,15 +1240,18 @@ local function ObjectiveLines(task, indent)
     return out
 end
 
--- Levels over a quest at which it is still worth it but should be done soon: at 6 over it turns "low".
+-- Levels over a quest at which it is still worth it but should be done soon: at LOW over it turns "low".
 local LOW_SOON = 4
 
 -- Short labels on a quest line: a blue reward, and a quest about to give little XP.
 local function Badges(task, level)
     local parts = {}
     if task.quest and HasBlue(task.quest) then parts[#parts + 1] = "|cff66b3ffblue reward|r" end
-    if task.lv and level >= task.lv + LOW_SOON and level < task.lv + 6 then
+    if task.lv and level >= task.lv + LOW_SOON and level < task.lv + LOW then
         parts[#parts + 1] = "|cffe6cc8clow XP soon|r"
+    elseif task.lv and task.id and level >= task.lv + LOW then
+        local opens = Opens(task.id, level) -- kept though it is low: say what for
+        if opens then parts[#parts + 1] = "|cffe6cc8clow XP, opens " .. QuestName(opens.quest) .. "|r" end
     end
     return #parts > 0 and ("  " .. table.concat(parts, "  ")) or ""
 end
@@ -1311,49 +1375,96 @@ local function Focused(stage, level)
     end
 end
 
--- The next thing to walk to on a stage (the recommended one if none is given), batch by
--- batch: pick up the batch's quests, then go to their objectives, then hand them in together.
+-- Whether the quest log has no room for another quest (false when the client does not say).
+local function LogFull()
+    local log = C_QuestLog
+    if not (log and log.GetNumQuestLogEntries and log.GetMaxNumQuestsCanAccept) then return false end
+    local _, quests = log.GetNumQuestLogEntries()
+    local max = log.GetMaxNumQuestsCanAccept()
+    quests, max = Plain(quests), Plain(max)
+    return type(quests) == "number" and type(max) == "number" and max > 0 and quests >= max
+end
+
+-- The next thing to walk to on a stage, planned from where you stand:
+--   1. a quest ready to hand in whose hand-in you stand by;
+--   2. a quest to pick up in the camp you stand in, or of a batch you already carry a quest of, the nearest giver
+--      first. Any batch's quests count, as long as they are not more than AHEAD levels over you;
+--   3. the objectives of the quests in your log: the nearest camp, or one several of them share;
+--   4. the hand-ins in this zone, in their walking order;
+--   5. the nearest giver anywhere else on the stage, which is the camp to go to next;
+--   6. a hand-in in another zone.
+-- When the game does not say where you are (an instance), "the camp you stand in" is the camp of the first batch
+-- with a quest to pick up or in your log, and the stage's own order stands in for the nearest.
 -- Returns { key, map, x, y, zone, title } or nil.
-local function NextStep(stage)
-    local rec, level = stage or Recommend(), Level()
+local function PlanStep(rec, level)
     local focus = Focused(rec, level)
     if focus then
         focus.focused = true
         return Together(rec, focus, level)
     end
-    for _, batch in ipairs(rec.batches or {}) do
-        -- The nearest giver first; then the best camp (the nearest, or one where several of your quests are
-        -- worked on); then the hand-ins in their walking order.
-        local pickup, objective, handin, open
-        local givers, works = {}, {}
-        for _, j in ipairs(batch.idx) do
-            local task = rec.tasks[j]
+    local here = Here()
+    local at = here and here.x and here or nil
+    local live, works, ready, open, first = {}, {}, {}, {}, nil
+    for j, task in ipairs(rec.tasks) do
+        local batch = task.id and task.batch
+        if batch and batch.idx then
             local ts = TaskState(rec, j, level)
-            if ts == "do" then
-                open = true
-                if task.x then givers[#givers + 1] = { task = task } end
-            elseif ts == "inlog" then
-                open = true
-                if Complete(task.id) then
-                    handin = handin or StepPlace(task, "handin")
-                else
-                    works[#works + 1] = task
-                end
+            if ts == "inlog" then
+                live[batch], first = true, first or batch
+                if Complete(task.id) then ready[task.id] = task else works[#works + 1] = task end
+            elseif ts == "do" then
+                first = first or batch
+                if task.x then open[#open + 1] = task end
             end
         end
-        if #givers > 0 then pickup = StepPlace(WalkSort(rec, level, givers, "pickup")[1].task, "pickup") end
-        local w = BestWork(rec, level, works)
-        if w then objective = StepPlace(w.task, "do", w.at) end
-        if handin and not (pickup or objective) then
-            -- The batch is all handing in now: go to the first stop of the walking order that is one of its own.
-            local own = {}
-            for _, j in ipairs(batch.idx) do own[rec.tasks[j].id or 0] = true end
-            for _, e in ipairs(ReadyToHandIn()) do
-                if own[e.id] and e.place then handin = StepPlace(e.task, "handin") break end
-            end
-        end
-        if open and (pickup or objective or handin) then return pickup or Together(rec, objective, level) or handin end
     end
+    if not first then return end
+    local function Near(task)
+        if live[task.batch] then return true end
+        if at then return SameCamp(at, task) end
+        if task.batch == first then return true end
+        for _, j in ipairs(first.idx) do
+            if SameCamp(rec.tasks[j], task) then return true end
+        end
+        return false
+    end
+    local near, far, full = {}, {}, LogFull() -- a full log: no pick-up comes before what empties it
+    for _, task in ipairs(open) do
+        if task.batch == first or live[task.batch] or not task.lv or task.lv <= level + AHEAD then
+            local list = (not full and Near(task)) and near or far
+            list[#list + 1] = { task = task }
+        end
+    end
+    -- The nearest hand-in in this zone, and the nearest one that takes you out of it.
+    local handin, away
+    if next(ready) then
+        for _, e in ipairs(ReadyToHandIn()) do
+            local task = ready[e.id]
+            local place = task and StepPlace(task, "handin")
+            if place then
+                local inZone = not rec.maps or Has(rec.maps, place.map) or (at and at.map == place.map)
+                if inZone then handin = handin or place else away = away or place end
+            end
+        end
+    end
+    if handin and at and SameCamp(at, handin) then return handin end
+    if #near > 0 then return StepPlace(WalkSort(rec, level, near, "pickup")[1].task, "pickup") end
+    local w = BestWork(rec, level, works)
+    local objective = w and StepPlace(w.task, "do", w.at)
+    if objective then return Together(rec, objective, level) end
+    if handin then return handin end
+    if #far > 0 then return StepPlace(WalkSort(rec, level, far, "pickup")[1].task, "pickup") end
+    return away
+end
+
+-- The same for the recommended stage when none is given; worked out once a refresh.
+NextStep = function(stage)
+    local rec = stage or Recommend()
+    local kept = memo and memo.next
+    if kept and kept[rec] ~= nil then return kept[rec] or nil end
+    local step = PlanStep(rec, Level())
+    if kept then kept[rec] = step or false end
+    return step
 end
 
 -- The quests of a dungeon stage still to do: all of them, and those with a blue reward.
