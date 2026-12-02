@@ -2,13 +2,13 @@
 ## Title: Undead Route
 ## Notes: Step-by-step 1-60 leveling route for WoW Forever, every race and class of both factions. Type /route.
 ## Author: Jonathan
-## Version: 1.28.0
+## Version: 1.29.0
 ## IconTexture: Interface\AddOns\UndeadRoute\Media\Icon
 ## AddonCompartmentFunc: UndeadRoute_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: UndeadRoute_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: UndeadRoute_OnAddonCompartmentLeave
-## OptionalDeps: ZodUI, ForeverDB, ForeverDungeonJournal
-## SavedVariables: UndeadRouteRecordDB
+## OptionalDeps: ZodUI, ForeverDungeonJournal
+## SavedVariables: UndeadRouteRecordDB, UndeadRouteCacheDB
 ## SavedVariablesPerCharacter: UndeadRouteDB
 
 Data.lua

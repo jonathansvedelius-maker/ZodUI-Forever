@@ -19,6 +19,11 @@ Undead Route ships no quest data of other addons. At login it builds its quest l
 Without ForeverDB the route still names the zones and hubs, and says at login which addons are missing.
 `/route data` lists them, each marked on or missing.
 
+Building the list takes a few seconds, so it is kept between logins (in your own saved variables, on your computer
+only) and built again only when ForeverDB, ForeverDungeonJournal, Undead Route or the route's maps change. With a
+kept list ForeverDB is not loaded at all, which saves its loading time and memory. `/route rebuild` forgets the
+kept list; the next `/reload` builds it again.
+
 ## The quest recorder
 
 As you play, Undead Route records what the game shows of each quest you take: who gives it and where, its rewards and

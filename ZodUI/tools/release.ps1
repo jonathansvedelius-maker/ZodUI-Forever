@@ -6,11 +6,16 @@
 #   .\ZodUI\tools\release.ps1 UndeadRoute     one
 
 param(
-    [string[]]$Addon = @('ZodUI', 'UndeadRoute')
+    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad')
 )
 
 # The folder that holds the addon repos (ZodUI, UndeadRoute): two up from this script, in ZodUI\tools.
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+
+# Addons that live inside another repo instead of in a folder of their own under $Root.
+# !!!ZodUILoad times how long each addon loads (ZodUI shows it: /zod load); its name makes the game load it first.
+$Inside = @{ '!!!ZodUILoad' = 'ZodUI\LoadTimer' }
+function Source($name) { if ($Inside.ContainsKey($name)) { return Join-Path $Root $Inside[$name] } return Join-Path $Root $name }
 
 $ErrorActionPreference = 'Stop'
 $failed = $false
@@ -35,7 +40,7 @@ $outDir = Join-Path $Root 'releases'
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
 foreach ($name in $Addon) {
-    $src = Join-Path $Root $name
+    $src = Source $name
     if (-not (Test-Path (Join-Path $src "$name.toc"))) {
         Write-Host "${name}: no $name.toc in $src, skipped." -ForegroundColor Yellow
         $failed = $true

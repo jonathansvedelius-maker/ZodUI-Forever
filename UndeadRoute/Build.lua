@@ -1,4 +1,4 @@
-local _, ns = ...
+local ADDON, ns = ...
 
 -- The quest lists, built at login from the quest data of addons the player has installed, so none of their
 -- data ships with Undead Route:
@@ -375,17 +375,42 @@ local function RaceSide(mask)
     return side, whole and 0 or mask
 end
 
--- Is world point (x, y) inside any of the loops (even-odd, so holes count)?
-local function Inside(loops, x, y)
-    local inside = false
-    for _, loop in ipairs(loops) do
-        local n = #loop
-        local jx, jy = loop[n - 1], loop[n]
-        for i = 1, n - 1, 2 do
-            local ix, iy = loop[i], loop[i + 1]
-            if (iy > y) ~= (jy > y) and x < (jx - ix) * (y - iy) / (jy - iy) + ix then inside = not inside end
-            jx, jy = ix, iy
+-- Is world point (x, y) inside the outline's loops (even-odd, so holes count)? An edge can only be crossed by
+-- a ray at a height between its two ends, so the edges are kept in BANDS bands by height (made the first time
+-- the outline is asked) and only the band of y is tried: a zone's outline has thousands of edges, a band a few.
+-- outline: { ui, minX, minY, maxX, maxY, loops, bands }.
+local BANDS = 64
+local function Inside(outline, x, y)
+    local y0, y1 = outline[3], outline[5]
+    local scale = y1 > y0 and BANDS / (y1 - y0) or 0
+    local bands = outline[7]
+    if not bands then
+        bands = {}
+        for b = 1, BANDS do bands[b] = {} end
+        for _, loop in ipairs(outline[6]) do
+            local n = #loop
+            local jx, jy = loop[n - 1], loop[n]
+            for i = 1, n - 1, 2 do
+                local ix, iy = loop[i], loop[i + 1]
+                local lo, hi = iy, jy
+                if lo > hi then lo, hi = hi, lo end
+                local first = math.min(BANDS, math.floor((lo - y0) * scale) + 1)
+                local last = math.min(BANDS, math.floor((hi - y0) * scale) + 1)
+                for b = first, last do
+                    local band = bands[b]
+                    local k = #band
+                    band[k + 1], band[k + 2], band[k + 3], band[k + 4] = ix, iy, jx, jy
+                end
+                jx, jy = ix, iy
+            end
         end
+        outline[7] = bands
+    end
+    local band = bands[math.min(BANDS, math.floor((y - y0) * scale) + 1)]
+    local inside = false
+    for i = 1, #band, 4 do
+        local ix, iy, jx, jy = band[i], band[i + 1], band[i + 2], band[i + 3]
+        if (iy > y) ~= (jy > y) and x < (jx - ix) * (y - iy) / (jy - iy) + ix then inside = not inside end
     end
     return inside
 end
@@ -419,6 +444,20 @@ function ns.FromForeverDB(F, stages)
             table.insert(outlines[z.c], { z.ui, x0, y0, x1, y1, z.w })
         end
     end
+    -- Each continent's maps, the smallest first (the lower id of two the same size): the first one around a
+    -- point is the smallest around it.
+    local smallestFirst, sizeOf = {}, {}
+    for id, r in pairs(rect) do
+        sizeOf[id] = (r[4] - r[2]) * (r[5] - r[3])
+        smallestFirst[r[1]] = smallestFirst[r[1]] or {}
+        table.insert(smallestFirst[r[1]], id)
+    end
+    for _, ids in pairs(smallestFirst) do
+        table.sort(ids, function(a, b)
+            if sizeOf[a] ~= sizeOf[b] then return sizeOf[a] < sizeOf[b] end
+            return a < b
+        end)
+    end
     local function ZoneOfArea(a) -- a sub-zone's zone map
         for _ = 1, 8 do
             if not a or a <= 0 then return nil end
@@ -439,22 +478,30 @@ function ns.FromForeverDB(F, stages)
         local m = hint and In(hint, cont, x, y) and hint
         if not m then
             for _, o in ipairs(outlines[cont] or none) do
-                if x >= o[2] and x <= o[4] and y >= o[3] and y <= o[5] and Inside(o[6], x, y) then m = o[1] break end
+                if x >= o[2] and x <= o[4] and y >= o[3] and y <= o[5] and Inside(o, x, y) then m = o[1] break end
             end
         end
         if not m then -- no outline (Ironforge, the Undercity): the smallest map around it
-            local best
-            for id, r in pairs(rect) do
-                if In(id, cont, x, y) then
-                    local size = (r[4] - r[2]) * (r[5] - r[3])
-                    if not best or size < best or (size == best and id < m) then m, best = id, size end
-                end
+            for _, id in ipairs(smallestFirst[cont] or none) do
+                if In(id, cont, x, y) then m = id break end
             end
         end
         if m then return m, Pct(m, x, y) end
     end
     -- Every spot of an npc / object key ("c123", "o45"): { { map, x, y }, ... }; one = the first only.
+    -- The same mob is asked for by many quests, so each answer is worked out once (and must not be written on).
+    local spotsMemo = {}
+    local SpotsOfNew
     local function SpotsOf(key, hint, one)
+        local memoKey = key .. (one and "!" or ":") .. (hint or 0)
+        local list = spotsMemo[memoKey]
+        if not list then
+            list = SpotsOfNew(key, hint, one)
+            spotsMemo[memoKey] = list
+        end
+        return list
+    end
+    function SpotsOfNew(key, hint, one)
         local list = {}
         for m, pts in pairs(spm[key] or none) do
             for i = 1, #pts - 1, 2 do
@@ -608,7 +655,7 @@ function ns.FromForeverDB(F, stages)
                 -- Grouped into 10% squares; the three fullest are the camps, each at the middle of its points.
                 local cells, order = {}, {}
                 for _, p in ipairs(pts) do
-                    local key = p[1] .. ":" .. math.floor(p[2] / 10) .. ":" .. math.floor(p[3] / 10)
+                    local key = p[1] * 1000000 + (math.floor(p[2] / 10) + 500) * 1000 + math.floor(p[3] / 10) + 500
                     local c = cells[key]
                     if not c then c = { p[1], 0, 0, 0 } cells[key] = c order[#order + 1] = c end
                     c[2], c[3], c[4] = c[2] + p[2], c[3] + p[3], c[4] + 1
@@ -818,14 +865,173 @@ local function Load(name)
     return ok and done and true or false
 end
 
--- Builds ns.Dungeons, ns.ClassQuests, ns.ZoneQuests and ns.NeedLimit unless they are already there (the tests'
--- Generated.lua). Returns how: "built", "given", or nil and what is missing.
+---------------------------------------------------------------------------
+-- The built lists, kept between logins. Building reads all of ForeverDB (12 MB of Lua the game must load first)
+-- and takes seconds; the result only changes when the data, this addon or the route's maps do. So it is kept in
+-- UndeadRouteCacheDB (saved per account, on this computer only: nothing of it ships) and read back at login.
+--
+-- Kept as text, one piece per dungeon list, class and zone, each "return { ... }": the lists in use are written
+-- on later (the recorder, the route), and text read afresh at every login cannot pick that up. A piece that
+-- does not read, or a key that differs, builds everything again.
+---------------------------------------------------------------------------
+
+-- Raise when a change to this file changes what is built: the lists kept by an older build are then left alone.
+-- (tools/run.js stops the tests when this file changed and the number did not.)
+ns.BUILD = 1
+
+local RESERVED = {}
+for word in ("and break do else elseif end false for function if in local nil not or repeat return then true until while goto"):gmatch("%a+") do
+    RESERVED[word] = true
+end
+
+local function Number(v)
+    if v ~= v then return "0/0" end
+    if v == math.huge then return "1/0" end
+    if v == -math.huge then return "-1/0" end
+    if v == math.floor(v) and math.abs(v) < 2 ^ 53 then return string.format("%.0f", v) end
+    local s = string.format("%.14g", v)
+    if tonumber(s) ~= v then s = string.format("%.17g", v) end
+    return s
+end
+
+-- A value as Lua text that reads back the same: tables of numbers, texts and true / false. Keys in a fixed order,
+-- so the same value is always the same text.
+function ns.Serialize(v)
+    local out, n = {}, 0
+    local function put(s) n = n + 1 out[n] = s end
+    local function write(x)
+        local t = type(x)
+        if t == "number" then
+            put(Number(x))
+        elseif t == "string" then
+            put(string.format("%q", x))
+        elseif t == "boolean" then
+            put(x and "true" or "false")
+        elseif t == "table" then
+            put("{")
+            local len = 0
+            while x[len + 1] ~= nil do
+                len = len + 1
+                write(x[len])
+                put(",")
+            end
+            local keys = {}
+            for k in pairs(x) do
+                local kt = type(k)
+                if not (kt == "number" and k >= 1 and k <= len and k == math.floor(k)) and (kt == "number" or kt == "string") then
+                    keys[#keys + 1] = k
+                end
+            end
+            table.sort(keys, function(a, b)
+                local ta, tb = type(a), type(b)
+                if ta ~= tb then return ta == "number" end
+                return a < b
+            end)
+            for _, k in ipairs(keys) do
+                if type(k) == "number" then
+                    put("[" .. Number(k) .. "]=")
+                elseif k:find("^[%a_][%w_]*$") and not RESERVED[k] then
+                    put(k .. "=")
+                else
+                    put("[" .. string.format("%q", k) .. "]=")
+                end
+                write(x[k])
+                put(",")
+            end
+            put("}")
+        else
+            put("nil")
+        end
+    end
+    write(v)
+    return "return " .. table.concat(out)
+end
+
+-- The table a text from ns.Serialize holds, or nil when it does not read. Run with nothing in reach, so a text
+-- that is not ours can call nothing.
+function ns.Deserialize(text)
+    if type(text) ~= "string" then return nil end
+    local fn
+    if loadstring then
+        fn = loadstring(text)
+        if fn and setfenv then setfenv(fn, {}) end
+    else
+        fn = load(text, "kept quests", "t", {})
+    end
+    if not fn then return nil end
+    local ok, value = pcall(fn)
+    return ok and type(value) == "table" and value or nil
+end
+
+local function Metadata(name, field)
+    local get = (C_AddOns and C_AddOns.GetAddOnMetadata) or GetAddOnMetadata
+    if not get then return nil end
+    local ok, value = pcall(get, name, field)
+    return ok and type(value) == "string" and value ~= "" and value or nil
+end
+
+-- What the kept lists were built from: this build and addon version, ForeverDB's and ForeverDungeonJournal's
+-- versions, and the route's maps. nil where the game does not say the versions: nothing is kept then.
+local function CacheKey(stages)
+    local own, data = Metadata(ADDON, "Version"), Metadata("ForeverDB", "Version")
+    if not (own and data) then return nil end
+    local journal = type(_G.ForeverDungeonJournal_NS) == "table" and (Metadata("ForeverDungeonJournal", "Version") or "?") or "-"
+    local seen, maps = {}, {}
+    for _, stage in ipairs(stages or {}) do
+        for _, m in ipairs(stage.maps or {}) do
+            if not seen[m] then seen[m] = true maps[#maps + 1] = m end
+        end
+    end
+    table.sort(maps)
+    return table.concat({ ns.BUILD, own, data, journal, table.concat(maps, ",") }, "|")
+end
+
+local function ReadKept(key)
+    local store = UndeadRouteCacheDB
+    if type(store) ~= "table" or store.key ~= key or type(store.class) ~= "table" or type(store.zone) ~= "table" then return false end
+    local dungeons, needLimit = ns.Deserialize(store.dungeons), ns.Deserialize(store.needLimit)
+    if not (dungeons and needLimit) then return false end
+    local classQuests, zoneQuests = {}, {}
+    for cid, text in pairs(store.class) do
+        local list = ns.Deserialize(text)
+        if not list then return false end
+        classQuests[cid] = list
+    end
+    for map, text in pairs(store.zone) do
+        local list = ns.Deserialize(text)
+        if not list then return false end
+        zoneQuests[map] = list
+    end
+    ns.Dungeons, ns.ClassQuests, ns.ZoneQuests, ns.NeedLimit = dungeons, classQuests, zoneQuests, needLimit
+    return true
+end
+
+local function Keep(key, dungeons, classQuests, zoneQuests, needLimit)
+    local store = { key = key, dungeons = ns.Serialize(dungeons), needLimit = ns.Serialize(needLimit), class = {}, zone = {} }
+    for cid, list in pairs(classQuests) do store.class[cid] = ns.Serialize(list) end
+    for map, list in pairs(zoneQuests) do store.zone[map] = ns.Serialize(list) end
+    UndeadRouteCacheDB = store
+end
+
+-- /route rebuild: forgets the kept lists, so the next login builds them again.
+function ns.ForgetQuests(print)
+    if type(UndeadRouteCacheDB) == "table" then UndeadRouteCacheDB.key = nil end
+    print("the kept quest list is forgotten. /reload builds it again from your addons.")
+end
+
+-- Makes ns.Dungeons, ns.ClassQuests, ns.ZoneQuests and ns.NeedLimit unless they are already there (the tests'
+-- Generated.lua). Returns how: "saved" (the kept lists), "built", "given", or nil and what is missing.
 function ns.LoadQuests()
     if ns.ZoneQuests then
         ns.questSource = "given"
         return "given"
     end
-    -- ForeverDB loads on demand: asked for here.
+    local key = CacheKey(ns.AllStages or ns.Stages)
+    if key and ReadKept(key) then
+        ns.questSource, ns.questMissing = "saved", {}
+        return "saved"
+    end
+    -- ForeverDB loads on demand: asked for here, only when the lists must be built.
     Load("ForeverDB")
     local F = _G.ForeverDB
     local missing = {}
@@ -854,6 +1060,12 @@ function ns.LoadQuests()
         if ok then
             ns.Dungeons, ns.ClassQuests, ns.ZoneQuests, ns.NeedLimit = dungeons, classQuests, zoneQuests, needLimit
             ns.questSource, ns.questMissing = "built", missing
+            -- Kept now, before anything writes on the lists. A failure to keep them is not a failure to build.
+            if key then
+                if not pcall(Keep, key, dungeons, classQuests, zoneQuests, needLimit) then UndeadRouteCacheDB = nil end
+            elseif type(UndeadRouteCacheDB) ~= "table" then
+                UndeadRouteCacheDB = nil
+            end
             return "built"
         end
         missing[#missing + 1] = "(their data did not read: " .. tostring(dungeons) .. ")"

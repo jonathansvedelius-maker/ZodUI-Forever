@@ -63,6 +63,12 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.70.0", {
+        "/zod load login lists what each addon costs from login until ten seconds in the world, counted frame by frame by the game's addon profiler. /zod load now also names the addon that loaded just before each one.",
+    } },
+    { "0.69.0", {
+        "New: /zod load lists which addons take longest to load, slowest first, with the average over your last five loads. The timing comes from a small companion addon, !!!ZodUILoad, which loads before every other addon; install it next to ZodUI.",
+    } },
     { "0.68.0", {
         "New: Rest stop. Logging out outside an inn or a city is said while the game counts down, with a click that cancels it; eating or drinking, a notice and a sound the moment you are full.",
         "New: Reagents. Running low on the reagents your class's spells use (Ankhs, Soul Shards, runes, Rebirth seeds, powders, candles, symbols) is said once and named on Home. /zod reagents",

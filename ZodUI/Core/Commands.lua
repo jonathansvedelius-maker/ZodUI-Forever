@@ -21,6 +21,7 @@ ns.ACTIONS = {
         { "Notices", buttons = { { "The last ones", "notices" }, { "Sample", "test" } } },
         { "Errors since login", buttons = { { "Show", "errors" }, { "Forget", "errors clear" } } },
         { "What ZodUI itself costs while you play", buttons = { { "Start", "perf start" }, { "Show", "perf" }, { "Stop", "perf stop" } } },
+        { "Which addons take longest to load", buttons = { { "Slowest", "load" }, { "All", "load all" }, { "At login", "load login" } } },
         { "Modules", buttons = { { "List", "modules" }, { "Version", "version" }, { "What's new", "news" } } },
         { "Safe mode: every module off", buttons = { { "On", "safe" }, { "Off", "safe off" } } },
         { "Move the notices and bars", buttons = { { "Unlock", "unlock" }, { "Lock", "lock" }, { "Reset", "reset" } } },

@@ -18,6 +18,9 @@ $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 $ErrorActionPreference = 'Stop'
 $addons = @('ZodUI', 'UndeadRoute')
+# Optional addons released as zips of their own beside the two (their source is already in ZodUI's folder):
+# name -> its folder under $Root. Not part of the release tag.
+$extras = [ordered]@{ '!!!ZodUILoad' = 'ZodUI\LoadTimer' }
 $work = Join-Path $Root "public\$Repo"
 
 # Whether a gh command succeeds; its error text is not an error here (PowerShell 5 stops on a native command's stderr).
@@ -81,9 +84,14 @@ if (Succeeds { gh release view $tag --repo "$login/$Repo" }) {
     return
 }
 $global:LASTEXITCODE = 0 # the failed release check above left its code; release.ps1 sets 1 only when it fails
-& (Join-Path $PSScriptRoot 'release.ps1') -Addon $addons
+& (Join-Path $PSScriptRoot 'release.ps1') -Addon ($addons + @($extras.Keys))
 if ($LASTEXITCODE -ne 0) { throw "the zips could not be built; no release made." }
-$zips = foreach ($v in $versions) { Join-Path $Root ("releases\" + ($v -replace ' ', '-') + ".zip") }
-$notes = "Download both zips and unpack them into ``World of Warcraft\_forever_\Interface\AddOns``. See the README for what else to install.`n`n" + ($versions -join "`n")
+$zips = @(foreach ($v in $versions) { Join-Path $Root ("releases\" + ($v -replace ' ', '-') + ".zip") })
+$extraVersions = foreach ($name in $extras.Keys) {
+    $v = (Select-String -LiteralPath (Join-Path (Join-Path $Root $extras[$name]) "$name.toc") -Pattern '^## Version:\s*(.+)$').Matches.Groups[1].Value.Trim()
+    $zips += Join-Path $Root "releases\$name-$v.zip"
+    "$name $v (optional)"
+}
+$notes = "Download the ZodUI and UndeadRoute zips and unpack them into ``World of Warcraft\_forever_\Interface\AddOns``. !!!ZodUILoad is optional: it times how long each addon loads, for /zod load. See the README for what else to install.`n`n" + (@($versions) + @($extraVersions) -join "`n")
 gh release create $tag @zips --repo "$login/$Repo" --title $label --notes $notes --target main | Out-Null
 Write-Host "released $tag" -ForegroundColor Green

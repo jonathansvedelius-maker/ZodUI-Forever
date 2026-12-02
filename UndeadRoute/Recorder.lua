@@ -375,10 +375,14 @@ function R.Data(print)
     local count = 0
     for _, list in pairs(ns.ZoneQuests or {}) do count = count + #list end
     print(string.format("quest list: %s, %d zone quests. It is read at login from these addons:",
-        ns.questSource == "built" and "read from your addons" or ns.questSource == "given" and "built in" or "none", count))
+        ns.questSource == "built" and "read from your addons"
+            or ns.questSource == "saved" and "read from your addons (kept from the last time; /route rebuild reads them again)"
+            or ns.questSource == "given" and "built in" or "none", count))
     for _, s in ipairs(ns.QUEST_SOURCES or {}) do
         local on = (C_AddOns and C_AddOns.IsAddOnLoaded and C_AddOns.IsAddOnLoaded(s[1])) or (IsAddOnLoaded and IsAddOnLoaded(s[1]))
-        print(string.format("  %s%s|r%s%s", on and "|cff59d973" or "|cffff5959", on and "on " or "missing ", s[2],
+        -- With a kept list ForeverDB is not loaded at all: that is the point, not something missing.
+        local kept = not on and s[3] and ns.questSource == "saved"
+        print(string.format("  %s%s|r%s%s", (on or kept) and "|cff59d973" or "|cffff5959", on and "on " or kept and "not loaded, not needed: " or "missing ", s[2],
             s[3] and "" or " (optional: class quest objectives)"))
     end
     local all = R.Counts()

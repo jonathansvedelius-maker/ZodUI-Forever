@@ -14,6 +14,7 @@ Two addons for WoW Forever:
    - **Behövs för Undead Route:** [ForeverDB](https://www.curseforge.com/wow/addons/forever-db). Rutten läser sin uppdragslista ur den.
    - **Rekommenderas:** ForeverDungeonJournal, för dungeon-kartorna i ZodUI och dungeon-belöningarna i rutten.
    - **Valfritt:** Forever Leveling BiS (ZodUI:s Hand-me-downs och uppgraderingar i Loot shout) och Codex Forever (Alt-klick på föremål).
+   - **Valfritt:** `!!!ZodUILoad-….zip` från samma release, om du vill se vilka addons som laddar långsammast (`/zod load`). Packa upp den bredvid de andra.
 4. Starta spelet. Klicka på **AddOns** vid karaktärsvalet och kolla att allt är påslaget.
 5. I spelet: `/zod` öppnar ZodUI och `/route` öppnar rutten. `/route data` visar om uppdragslistan hittades.
 
@@ -21,7 +22,7 @@ Two addons for WoW Forever:
 
 ## Install (English)
 
-Download both zips from **[Releases](../../releases/latest)** and unpack them into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI` and `AddOns\UndeadRoute`. Undead Route needs [ForeverDB](https://www.curseforge.com/wow/addons/forever-db); ForeverDungeonJournal is recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`, `/route`, and `/route data` to check the quest list was found.
+Download both zips from **[Releases](../../releases/latest)** and unpack them into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI` and `AddOns\UndeadRoute`. Undead Route needs [ForeverDB](https://www.curseforge.com/wow/addons/forever-db); ForeverDungeonJournal is recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`, `/route`, and `/route data` to check the quest list was found. Optional: unpack `!!!ZodUILoad-….zip` from the same release too, and `/zod load` shows which addons load slowest.
 
 ## Help the route
 

@@ -80,6 +80,9 @@ function GetBindLocation() return "Tarren Mill" end
 local waypoints, arrow = 0, nil
 C_Map = { GetBestMapForUnit = function() return mapId end }
 C_Timer = { After = function(_, fn) fn() end }
+local flying = false
+function IsFlying() return flying end
+function UnitOnTaxi() return false end
 local alerts = {}
 UIErrorsFrame = { AddMessage = function(_, msg) alerts[#alerts + 1] = msg end }
 SlashCmdList = {}
@@ -586,9 +589,23 @@ assert(trainAlert, "no trainer reminder in Orgrimmar")
 flush("entering Orgrimmar with spells to train")
 fire("TRAINER_CLOSED")
 assert(UndeadRouteDB.train == nil, "trainer reminder not cleared")
--- Arriving in a route zone for the first time.
+-- Arriving in a route zone for the first time, flying in: nothing while flying over it, the
+-- reminder once you land (checked every 2 seconds, so the timer is held here and run by hand).
 zone, mapId = "Arathi Highlands", 1417
+flying = true
+local realAfter, landingChecks = C_Timer.After, {}
+C_Timer.After = function(_, fn) landingChecks[#landingChecks + 1] = fn end
 fire("ZONE_CHANGED_NEW_AREA")
+assert(#out == 0, "zone reminders printed while flying: " .. table.concat(out, " / "))
+assert(#landingChecks == 1, "no landing check while flying")
+fire("ZONE_CHANGED_NEW_AREA") -- the next zone flown over: still one check, not two
+assert(#landingChecks == 1, "a second landing check started")
+table.remove(landingChecks, 1)() -- 2 s later, still in the air
+assert(#out == 0 and #landingChecks == 1, "landing check did not wait while still flying")
+flying = false
+table.remove(landingChecks, 1)() -- landed
+assert(#landingChecks == 0, "landing check kept running after landing")
+C_Timer.After = realAfter
 local arrived = false
 for _, line in ipairs(out) do if line:find("Arrived in Arathi Highlands", 1, true) then arrived = true end end
 assert(arrived, "no arrival reminder")
@@ -1232,6 +1249,77 @@ do
     local _, D = Build(function(F) F.qx[783][3] = { 7 } end)
     assert(D.Requires[7][1] == 783 and #(D.Requires[783] or {}) == 0, "a loop of prerequisites is not cut at the link to the higher level")
     say("quest lists built from ForeverDB at login; without it the route says it is missing")
+
+    -- The built lists are kept (UndeadRouteCacheDB) and read back at the next login, as long as the quest-data
+    -- addons, this addon and the route's maps are the same: ForeverDB is then not even loaded.
+    local version = { UndeadRoute = "1.0", ForeverDB = "2026-01-01" }
+    local loaded = {}
+    asked = {}
+    C_AddOns = {
+        IsAddOnLoaded = function(name) return loaded[name] or false end,
+        LoadAddOn = function(name) asked[name] = true loaded[name] = true ForeverDB = Sample() return true end,
+        GetAddOnMetadata = function(name, field) return field == "Version" and version[name] or nil end,
+    }
+    local function Fresh() -- as after a /reload: no lists, ForeverDB not loaded
+        ns.Dungeons, ns.ClassQuests, ns.ZoneQuests, ns.NeedLimit, ns.questSource = nil, nil, nil, nil, nil
+        ForeverDB, asked, loaded = nil, {}, {}
+        return ns.LoadQuests()
+    end
+    local function Whole() return ns.Serialize({ ns.Dungeons, ns.ClassQuests, ns.ZoneQuests, ns.NeedLimit }) end
+    UndeadRouteCacheDB = nil
+    assert(Fresh() == "built" and asked.ForeverDB, "with nothing kept the lists are not built")
+    assert(type(UndeadRouteCacheDB) == "table" and type(UndeadRouteCacheDB.key) == "string", "the built lists are not kept")
+    local built = Whole()
+    assert(ByIdIn(ns.ZoneQuests[1429])[783], "the sample's quests are not there")
+    ByIdIn(ns.ZoneQuests[1429])[783].name = "changed after the build" -- the recorder and the route write on the lists
+    assert(Fresh() == "saved" and not asked.ForeverDB and ForeverDB == nil, "the kept lists are not used, or ForeverDB is loaded anyway")
+    assert(Whole() == built, "the kept lists are not the built ones (or kept what was written on them later)")
+    assert(ns.questSource == "saved", "the source does not say the lists were kept ones")
+    out = {}
+    SlashCmdList.UNDEADROUTE("data")
+    assert(plain(table.concat(out, " ")):find("kept from the last time", 1, true), "/route data does not say the list was a kept one: " .. plain(table.concat(out, " ")))
+    -- Numbers and texts come back as they were: fractions, the Skyborne's race bits (2^32), quotes, line breaks, holes.
+    local odd = { 48.2, 2 ^ 33, -0.1, 1 / 3, "a \"quoted\" text\nwith a line break and a \\", [7] = "after a hole", part = { A = 1, H = 2 },
+        [1429] = { true, false }, ["not a name"] = 1, ["end"] = 2 }
+    local back = assert(ns.Deserialize(ns.Serialize(odd)), "what was written does not read")
+    assert(back[1] == 48.2 and back[2] == 2 ^ 33 and back[3] == -0.1 and back[4] == 1 / 3 and back[7] == "after a hole"
+        and back.part.H == 2 and back[1429][1] == true and back[1429][2] == false and back["not a name"] == 1 and back["end"] == 2
+        and back[6] == nil and ns.Serialize(back) == ns.Serialize(odd), "a value does not come back as it was written")
+    assert(ns.Deserialize("return {") == nil and ns.Deserialize("return 5") == nil and ns.Deserialize(5) == nil
+        and ns.Deserialize("error('x')") == nil and ns.Deserialize("return { print }")[1] == nil,
+        "a broken kept list is not refused, or it can reach the game's functions")
+    -- Anything that changes what would be built makes the kept lists stale.
+    version.ForeverDB = "2026-02-02"
+    assert(Fresh() == "built" and asked.ForeverDB, "new ForeverDB data does not rebuild the lists")
+    assert(Fresh() == "saved", "the rebuilt lists are not kept")
+    version.UndeadRoute = "1.1"
+    assert(Fresh() == "built", "a new version of the route does not rebuild the lists")
+    local stages = ns.AllStages or ns.Stages
+    local extra = { maps = { 99999 } }
+    stages[#stages + 1] = extra
+    assert(Fresh() == "built", "a new map on the route does not rebuild the lists")
+    stages[#stages] = nil
+    assert(Fresh() == "built" and Fresh() == "saved", "the lists are not rebuilt and kept again")
+    -- A kept list that does not read is built again, not an error; so is one from a file cut short.
+    local zone = next(UndeadRouteCacheDB.zone)
+    UndeadRouteCacheDB.zone[zone] = "return { broken"
+    assert(Fresh() == "built" and asked.ForeverDB and ns.Deserialize(UndeadRouteCacheDB.zone[zone]), "a broken kept list is not built again")
+    UndeadRouteCacheDB.class = nil
+    assert(Fresh() == "built", "kept lists with a part missing are not built again")
+    UndeadRouteCacheDB = "not a table"
+    assert(Fresh() == "built" and type(UndeadRouteCacheDB) == "table", "a broken saved file stops the build")
+    -- /route rebuild forgets the kept lists.
+    out = {}
+    SlashCmdList.UNDEADROUTE("rebuild")
+    assert(UndeadRouteCacheDB.key == nil and plain(table.concat(out, " ")):find("/reload", 1, true), "/route rebuild does not forget the kept lists")
+    assert(Fresh() == "built", "after /route rebuild the lists are not built again")
+    -- Where the game does not say an addon's version there is nothing to tell stale lists by: built every time.
+    C_AddOns.GetAddOnMetadata = nil
+    UndeadRouteCacheDB = nil
+    assert(Fresh() == "built" and Fresh() == "built" and (UndeadRouteCacheDB == nil or UndeadRouteCacheDB.key == nil),
+        "without addon versions the lists are kept anyway")
+    UndeadRouteCacheDB = nil
+    say("built quest lists are kept between logins and rebuilt when the data, the route or its maps change")
     ForeverDB, C_AddOns = nil, nil
     ns.Dungeons, ns.ClassQuests, ns.ZoneQuests, ns.NeedLimit, ns.questSource, ns.questMissing = table.unpack(keep, 1, 6)
     out = {}

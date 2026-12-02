@@ -20,9 +20,14 @@ const files = fs.readFileSync(path.join(addonDir, tocName), "utf8").split(/\r?\n
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => line.replace(/\\/g, "/"));
 
+// The load timer companion (LoadTimer\!!!ZodUILoad) is its own addon; test.lua loads it on its own.
+const companionDir = path.join(addonDir, "LoadTimer");
+const companionToc = path.join(companionDir, "!!!ZodUILoad.toc");
+const companion = fs.existsSync(companionToc) ? fs.readFileSync(companionToc, "utf8").split(/\r?\n/)
+    .map((line) => line.trim()).filter((line) => line && !line.startsWith("#")).map((line) => line.replace(/\\/g, "/")) : [];
 // Syntax the game's Lua 5.1 does not have but this VM (5.3) would accept.
 let bad = 0;
-for (const file of files) {
+for (const file of files.concat(companion.map((f) => "LoadTimer/" + f))) {
     const lines = fs.readFileSync(path.join(addonDir, file), "utf8").split(/\r?\n/);
     lines.forEach((line, i) => {
         const code = line.replace(/--.*$/, "").replace(/"(?:[^"\\]|\\.)*"/g, '""');
@@ -54,6 +59,7 @@ function run(code, name) {
 
 const quote = (file) => "[==========[" + fs.readFileSync(path.join(addonDir, file), "utf8") + "]==========]";
 run("ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}", "files");
+run("COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}", "companion");
 run(fs.readFileSync(path.join(__dirname, "stub.lua"), "utf8"), "stub.lua");
 const script = process.argv.includes("--bench") ? "bench.lua" : "test.lua";
 run(fs.readFileSync(path.join(__dirname, script), "utf8"), script);

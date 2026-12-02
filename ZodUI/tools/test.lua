@@ -6400,6 +6400,182 @@ do
     check(ns.api.Theme.Window == T.Window, "plugins (Undead Route) get the same window frame")
 end
 
+---------------------------------------------------------------------------
+say("--- load times (the !!!ZodUILoad companion and /zod load)")
+do
+    reset()
+    local savedDB = ZodUILoadDB
+    ZodUILoadDB = nil
+    slash("load")
+    check(printed("!!!ZodUILoad"), "/zod load without the companion says what to install")
+
+    -- Loads the companion as the game would, with a clock we move by hand, and
+    -- returns a function that sends its frame an event after `ms` milliseconds.
+    local now, realClock = 0, debugprofilestop
+    local function Boot()
+        debugprofilestop = function() return now end
+        local before = #W.frames
+        assert(#COMPANION_FILES > 0, "no companion files")
+        for _, file in ipairs(COMPANION_FILES) do
+            assert(load(file[2], "@" .. file[1]))("!!!ZodUILoad", {})
+        end
+        local frame
+        for i = before + 1, #W.frames do
+            if W.frames[i].scripts.OnEvent then frame = W.frames[i] end
+        end
+        assert(frame, "the companion made no event frame")
+        return function(ms, event, ...)
+            now = now + ms
+            if frame.events[event] then frame.scripts.OnEvent(frame, event, ...) end
+        end, frame
+    end
+
+    local send = Boot()
+    check(ZodUILoadDB == nil, "the companion makes no saved table before the game hands over its saved variables")
+    send(1, "ADDON_LOADED", "!!!ZodUILoad")
+    send(10, "ADDON_LOADED", "Alpha")
+    send(200, "ADDON_LOADED", "Beta")
+    send(40, "ADDON_LOADED", "Gamma")
+    send(5, "PLAYER_LOGIN")
+    reset()
+    slash("load")
+    check(printed("No load measured yet"), "/zod load before the first time in the world says to wait")
+    send(300, "PLAYER_ENTERING_WORLD", false, true)
+    send(5000, "ADDON_LOADED", "Blizzard_Later")
+    local run = ZodUILoadDB and ZodUILoadDB.runs and ZodUILoadDB.runs[1]
+    check(run and run.kind == "reload", "a run is kept, marked as a reload")
+    local byName = {}
+    for _, r in ipairs(run and run.rows or {}) do byName[r[1]] = r[2] end
+    check(byName.Alpha == 10 and byName.Beta == 200 and byName.Gamma == 40, "each addon gets the time since the one before it")
+    check(byName["!!!ZodUILoad"] == nil, "the companion leaves itself out")
+    check(run and run.addons == 256 and run.world == 300, "the addons' total and the wait until in the world: "
+        .. tostring(run and run.addons) .. ", " .. tostring(run and run.world))
+    check(run and run.late and run.late[1] == "Blizzard_Later", "an addon loaded on demand later is listed, not timed")
+
+    reset()
+    slash("load")
+    check(printed("250 ms in 3 addons") and printed("reload"), "/zod load sums up the last load")
+    local order = {}
+    for _, line in ipairs(W.printed) do
+        local name = plain(line):match("^%s*%d+%.%s+(%S+)")
+        if name then order[#order + 1] = name end
+    end
+    check(order[1] == "Beta" and order[2] == "Gamma" and order[3] == "Alpha", "slowest first: " .. table.concat(order, ", "))
+    check(printed("Blizzard_Later"), "and names what loaded later")
+    local function lineOf(name)
+        for _, line in ipairs(W.printed) do
+            local p = plain(line)
+            if p:match("^%s*%d+%.%s+(%S+)") == name then return p end
+        end
+        return ""
+    end
+    check(lineOf("Beta"):find("after Alpha", 1, true) and lineOf("Gamma"):find("after Beta", 1, true),
+        "each addon names the one that loaded just before it: " .. lineOf("Beta"))
+    check(lineOf("Alpha"):find("loaded first", 1, true), "the first one says so: " .. lineOf("Alpha"))
+
+    -- A second login: an average appears once there are two loads.
+    ZodUILoadDB.runs[1].at = W.clock - 60
+    now = 0
+    send = Boot()
+    send(1, "ADDON_LOADED", "!!!ZodUILoad")
+    send(30, "ADDON_LOADED", "Alpha")
+    send(100, "ADDON_LOADED", "Beta")
+    send(1, "PLAYER_LOGIN")
+    send(1, "PLAYER_ENTERING_WORLD", true, false)
+    check(#ZodUILoadDB.runs == 2 and ZodUILoadDB.runs[1].kind == "login", "the newest load comes first, a fresh login marked so")
+    reset()
+    slash("load")
+    check(printed("Beta") and printed("avg 150 ms over 2"), "/zod load shows the average over the kept loads")
+
+    for _ = 1, 6 do
+        now = 0
+        send = Boot()
+        send(1, "ADDON_LOADED", "!!!ZodUILoad")
+        send(1, "ADDON_LOADED", "Alpha")
+        send(1, "PLAYER_LOGIN")
+        send(1, "PLAYER_ENTERING_WORLD", false, true)
+    end
+    check(#ZodUILoadDB.runs == 5, "only the last five loads are kept: " .. #ZodUILoadDB.runs)
+
+    ZodUILoadDB.runs = {}
+    local names = {}
+    for i = 1, 20 do names[i] = { "Addon" .. i, i } end
+    ZodUILoadDB.runs[1] = { at = W.clock, kind = "login", rows = names, addons = 210, world = 10 }
+    reset()
+    slash("load")
+    local function listed()
+        local seen = {}
+        for _, line in ipairs(W.printed) do
+            local name = plain(line):match("^%s*%d+%.%s+(%S+)")
+            if name then seen[#seen + 1] = name end
+        end
+        return seen
+    end
+    local few = listed()
+    check(few[1] == "Addon20" and #few < 20 and printed("/zod load all"), "/zod load shows the slowest few and says how to see all: " .. #few)
+    reset()
+    slash("load all")
+    local every = listed()
+    check(#every == 20 and every[20] == "Addon1", "/zod load all shows every addon: " .. #every)
+    reset()
+    slash("load login")
+    check(printed("No login work measured"), "/zod load login without a measurement says so")
+
+    -- Login work: what each addon does from PLAYER_LOGIN until ten seconds in the world, summed frame by
+    -- frame from the game's addon profiler. A frame's cost is read in the frame after it.
+    local last, peak = {}, { Alpha = 60, Beta = 300 }
+    C_AddOnProfiler = {
+        IsEnabled = function() return true end,
+        GetAddOnMetric = function(name, metric)
+            if metric == 3 then return last[name] or 0 end
+            if metric == 4 then return peak[name] or 0 end
+            return 0
+        end,
+        GetOverallMetric = function() return 1 end,
+    }
+    ZodUILoadDB.runs = {}
+    now = 0
+    local frame
+    send, frame = Boot()
+    local function tick(ms, cost)
+        now, last = now + ms, cost
+        if frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, ms / 1000) end
+    end
+    check(frame.scripts.OnUpdate ~= nil, "with the game's profiler the companion follows every frame")
+    send(1, "ADDON_LOADED", "!!!ZodUILoad")
+    send(10, "ADDON_LOADED", "Alpha")
+    send(10, "ADDON_LOADED", "Beta")
+    tick(100, { Alpha = 50, Beta = 20 })   -- a frame of loading
+    send(1, "PLAYER_LOGIN")
+    tick(10, { Alpha = 5, Beta = 300 })    -- read after login, but it is what the frame before it cost
+    tick(10, { Alpha = 7, Beta = 100 })
+    send(1, "PLAYER_ENTERING_WORLD", true, false)
+    local loginRun = ZodUILoadDB.runs[1]
+    check(loginRun and loginRun.login == nil, "the login work is not written before its ten seconds are over")
+    tick(5000, { Alpha = 1, Beta = 2, Gamma = 9 })
+    tick(6000, { Alpha = 100, Beta = 100 })
+    check(frame.scripts.OnUpdate == nil, "after ten seconds in the world the companion stops following frames")
+    tick(10, { Alpha = 1000 })
+    local work = {}
+    for _, r in ipairs(loginRun.login or {}) do work[r[1]] = r end
+    check(work.Alpha and work.Alpha[2] == 108 and work.Beta and work.Beta[2] == 202,
+        "login work is each addon's cost in the frames from login on: " .. tostring(work.Alpha and work.Alpha[2]) .. ", " .. tostring(work.Beta and work.Beta[2]))
+    check(work.Beta and work.Beta[3] == 300 and work.Gamma == nil, "with its costliest frame; an addon that was not loaded is not followed")
+    check(loginRun.before and loginRun.before.Alpha == 55 and loginRun.before.Beta == 320, "what the frames before login cost is kept apart")
+    reset()
+    slash("load login")
+    order = listed()
+    check(order[1] == "Beta" and order[2] == "Alpha" and printed("202 ms") and printed("costliest frame 300 ms"),
+        "/zod load login lists the login work, most first: " .. table.concat(order, ", "))
+    reset()
+    slash("load")
+    check(printed("/zod load login"), "/zod load points at the login work once there is some")
+    C_AddOnProfiler = nil
+
+    debugprofilestop = realClock
+    ZodUILoadDB = savedDB
+end
+
 say("")
 say(passed .. " checks passed, " .. failed .. " failed")
 if failed > 0 then error("FAILED", 0) end

@@ -122,6 +122,7 @@ Every command below is also a button on the Commands page (`/zod commands`, unde
 | `/zod modules` | List the modules and whether they are on |
 | `/zod errors` | What failed since login; `/zod errors clear` forgets it |
 | `/zod perf` | What ZodUI itself costs while you play, by module and event: `/zod perf start`, `/zod perf`, `/zod perf stop` |
+| `/zod load` | Which addons take longest to load, slowest first, with the average over the last five loads; `/zod load all` lists every one; `/zod load login` what each addon then costs from login until ten seconds in the world. Needs the companion addon `!!!ZodUILoad` (in `LoadTimer/`), which loads before all others |
 | `/zod reset` | Put the windows back where they started |
 
 The minimap button opens the window (right-click: Settings). ZodUI is also in the addon compartment, and under Options > Keybindings > ZodUI you can bind keys to open it, to search, to open the to-do list and to unlock the frames.

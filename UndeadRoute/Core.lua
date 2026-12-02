@@ -111,10 +111,30 @@ local function RemindClass(quiet)
     end
 end
 
+-- Flying (a flying mount or a flight path): the zones below are only passed over.
+local function Airborne()
+    return (IsFlying and IsFlying()) or (UnitOnTaxi and UnitOnTaxi("player")) or false
+end
+
 -- Standing in a city with open city quests, or in a zone with quests to pick up for a dungeon in range (or opening
 -- within two levels), or a class quest: say so, once per session each.
+-- Not while flying: every zone flown over would add its hints to the chat. The reminders wait until you land,
+-- and then come for the zone you are in.
 local told = {}
+local landing = false
 local function RemindHere()
+    if Airborne() then
+        if not landing and C_Timer and C_Timer.After then
+            landing = true
+            local function Check()
+                if Airborne() then return C_Timer.After(2, Check) end
+                landing = false
+                RemindHere()
+            end
+            C_Timer.After(2, Check)
+        end
+        return
+    end
     local mapId = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
     if not mapId then return end
     local level = Level()
@@ -589,6 +609,8 @@ SlashCmdList["UNDEADROUTE"] = function(msg)
         ns.ToggleGuide()
     elseif msg == "data" then
         ns.Recorder.Data(Print)
+    elseif msg == "rebuild" then
+        ns.ForgetQuests(Print)
     elseif msg == "minimap" then
         db.minimap.hidden = (not db.minimap.hidden) or nil
         if mini then mini:SetShown(not db.minimap.hidden) end
