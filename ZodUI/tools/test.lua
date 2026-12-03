@@ -6483,6 +6483,28 @@ do
     send(1, "PLAYER_LOGIN")
     send(1, "PLAYER_ENTERING_WORLD", true, false)
     check(#ZodUILoadDB.runs == 2 and ZodUILoadDB.runs[1].kind == "login", "the newest load comes first, a fresh login marked so")
+    local flags = ZodUILoadDB.runs[1].flags
+    check(flags and flags[1] == true and flags[2] == false, "what the game said about the load is kept, to check the label by")
+
+    -- A /reload the game does not flag: the session (GetSessionTime, which a /reload does not restart) began
+    -- long before this load, so it is a reload; at a fresh login the session is as old as the loading.
+    local function LoadWith(session, initial, reloading)
+        GetSessionTime = function() return session end
+        now = 0
+        send = Boot()
+        send(1, "ADDON_LOADED", "!!!ZodUILoad")
+        send(3000, "PLAYER_LOGIN")
+        send(500, "PLAYER_ENTERING_WORLD", initial, reloading)
+        GetSessionTime = nil
+        return ZodUILoadDB.runs[1]
+    end
+    local r = LoadWith(900, true, false)
+    check(r.kind == "reload" and r.flags[3] == 900, "a load 15 minutes into the session is a reload, whatever the flags say")
+    check(LoadWith(5, true, false).kind == "login", "a load as old as its session is a login")
+    check(LoadWith(5, false, true).kind == "reload", "the game's reload flag still counts")
+    table.remove(ZodUILoadDB.runs, 1)
+    table.remove(ZodUILoadDB.runs, 1)
+    table.remove(ZodUILoadDB.runs, 1)
     reset()
     slash("load")
     check(printed("Beta") and printed("avg 150 ms over 2"), "/zod load shows the average over the kept loads")
@@ -6545,12 +6567,16 @@ do
     send(1, "ADDON_LOADED", "!!!ZodUILoad")
     send(10, "ADDON_LOADED", "Alpha")
     send(10, "ADDON_LOADED", "Beta")
-    tick(100, { Alpha = 50, Beta = 20 })   -- a frame of loading
+    send(10, "ADDON_LOADED", "Delta")
+    -- As the game does it (seen in its traces): the loading, PLAYER_LOGIN and PLAYER_ENTERING_WORLD all come before
+    -- the first drawn frame, and the profiler's figures run two frames behind: the first two readings are the
+    -- loading screen's (after a /reload the first is 0 and the second holds it all).
     send(1, "PLAYER_LOGIN")
-    tick(10, { Alpha = 5, Beta = 300 })    -- read after login, but it is what the frame before it cost
-    tick(10, { Alpha = 7, Beta = 100 })
     send(1, "PLAYER_ENTERING_WORLD", true, false)
     local loginRun = ZodUILoadDB.runs[1]
+    tick(100, { Alpha = 50, Beta = 20, Delta = 30 })
+    tick(10, { Alpha = 5, Beta = 300 })    -- a 10 ms frame cannot have cost 300 ms: it is the loading screen's too
+    tick(10, { Alpha = 7, Beta = 100 })
     check(loginRun and loginRun.login == nil, "the login work is not written before its ten seconds are over")
     tick(5000, { Alpha = 1, Beta = 2, Gamma = 9 })
     tick(6000, { Alpha = 100, Beta = 100 })
@@ -6562,11 +6588,18 @@ do
         "login work is each addon's cost in the frames from login on: " .. tostring(work.Alpha and work.Alpha[2]) .. ", " .. tostring(work.Beta and work.Beta[2]))
     check(work.Beta and work.Beta[3] == 300 and work.Gamma == nil, "with its costliest frame; an addon that was not loaded is not followed")
     check(loginRun.before and loginRun.before.Alpha == 55 and loginRun.before.Beta == 320, "what the frames before login cost is kept apart")
+    -- The loading screen is one long frame that holds the loading and the login handlers together: it is part
+    -- of each addon's row, in a column of its own, and an addon that only cost something there is listed too.
+    check(work.Alpha and work.Alpha[4] == 55 and work.Beta and work.Beta[4] == 320, "each row has the loading screen's share too")
+    check(work.Delta and work.Delta[2] == 0 and work.Delta[4] == 30, "an addon that only cost something in the loading screen is listed")
     reset()
     slash("load login")
     order = listed()
-    check(order[1] == "Beta" and order[2] == "Alpha" and printed("202 ms") and printed("costliest frame 300 ms"),
-        "/zod load login lists the login work, most first: " .. table.concat(order, ", "))
+    check(order[1] == "Beta" and order[2] == "Alpha" and order[3] == "Delta", "/zod load login lists the most costly first, loading screen and after together: "
+        .. table.concat(order, ", "))
+    check(printed("522 ms") and printed("loading screen 320 ms") and printed("after 202 ms") and printed("costliest frame 300 ms"),
+        "/zod load login shows each addon's total, its loading-screen part and the part after it")
+    check(printed("405 ms in the loading screen") and printed("310 ms after it"), "/zod load login sums both parts up")
     reset()
     slash("load")
     check(printed("/zod load login"), "/zod load points at the login work once there is some")
@@ -6574,6 +6607,63 @@ do
 
     debugprofilestop = realClock
     ZodUILoadDB = savedDB
+end
+
+---------------------------------------------------------------------------
+say("--- one entry per character (Forever's surnames, a realm the game does not always say)")
+do
+    -- Forever names have two parts; UnitFullName gives both (elsewhere its second part is the realm).
+    check(ns.FullNameOf("Zod", "Shock", "CAMWOWEU5Realm2PvP") == "Zod Shock", "a surname is part of the name")
+    check(ns.FullNameOf("Zod", "CAMWOWEU5Realm2PvP", "CAMWOWEU5Realm2PvP") == "Zod" and ns.FullNameOf("Zod", "", "x") == "Zod"
+        and ns.FullNameOf("Zod", nil, "x") == "Zod", "a realm or nothing in the second part is not a surname")
+    -- The realm: the game's, else the one it said last time, else the one most saved characters have.
+    local db = { chars = { a = { realm = "" }, b = { realm = "Big Realm" }, c = { realm = "Big Realm" }, d = { realm = "Other" } } }
+    check(ns.RealmFor("Now Realm", db) == "Now Realm" and db.realm == "Now Realm", "the game's realm is used and remembered")
+    check(ns.RealmFor("", db) == "Now Realm", "an empty realm falls back to the one remembered")
+    db.realm = nil
+    check(ns.RealmFor("", db) == "Big Realm" and ns.RealmFor(nil, { chars = {} }) == "", "and then to the realm most saved characters have")
+
+    -- The entries the empty realm split, as in the game's saved file: the newest wins, the older fill in.
+    local me = { guid = "Player-1-AAA", first = "Zod", surname = "Shock", class = "PALADIN", race = "Undead", faction = "Horde", level = 46 }
+    local chars = {
+        ["Zod-"] = { name = "Zod", realm = "", class = "PALADIN", race = "Undead", faction = "Horde", level = 46, seen = 200,
+            zone = "Riverglades", gear = { "new" } },
+        ["Zod-Big Realm"] = { name = "Zod", realm = "Big Realm", class = "PALADIN", race = "Undead", faction = "Horde", level = 35, seen = 100,
+            zone = "Wetlands", gear = { "old" }, saved = { mc = 1 } },
+        ["Zod Moo-Big Realm"] = { name = "Zod", surname = "Moo", guid = "Player-1-BBB", class = "PALADIN", race = "Undead", level = 20, seen = 50 },
+        ["Zod-Elsewhere"] = { name = "Zod", class = "MAGE", race = "Undead", level = 10, seen = 90 },
+        ["Lootz-"] = { name = "Lootz", realm = "", class = "HUNTER", race = "Orc", faction = "Horde", level = 1, seen = 300 },
+        ["Lootz-Big Realm"] = { name = "Lootz", realm = "Big Realm", class = "HUNTER", race = "Orc", faction = "Horde", level = 1, seen = 150, items = { [1] = 2 } },
+        ["Zodi-Big Realm"] = { name = "Zodi", realm = "Big Realm", class = "WARLOCK", race = "Undead", level = 1, seen = 80 },
+    }
+    local key = ns.MergeChars(chars, "Zod Shock-Big Realm", me)
+    local zod = chars[key]
+    check(key == "Zod Shock-Big Realm" and zod and zod.level == 46 and zod.zone == "Riverglades" and zod.gear[1] == "new",
+        "this character's old entries become one under its new key, the newest winning")
+    check(zod and zod.saved and zod.saved.mc == 1 and zod.guid == "Player-1-AAA" and zod.surname == "Shock",
+        "what only the older one had is kept, and the entry learns its GUID and surname")
+    check(chars["Zod-"] == nil and chars["Zod-Big Realm"] == nil, "the old entries are gone")
+    check(chars["Zod Moo-Big Realm"] and chars["Zod-Elsewhere"], "another character of the same first name (a GUID, a surname or another class) is left alone")
+    local lootz = 0
+    for _, c in pairs(chars) do if c.name == "Lootz" then lootz = lootz + 1 end end
+    check(lootz == 1 and (chars["Lootz-"] or {}).items and chars["Lootz-"].items[1] == 2,
+        "an alt's split entries are joined too, into its newest, before it logs in again")
+    check(chars["Zodi-Big Realm"], "an alt with one entry is left as it is")
+    -- A character with a known GUID: an entry of another GUID is never this one, even with the same name.
+    chars = { ["Zod Shock-"] = { name = "Zod", surname = "Shock", guid = "Player-1-AAA", class = "PALADIN", race = "Undead", level = 40, seen = 10 },
+        ["Zod Shock-Big Realm"] = { name = "Zod", surname = "Shock", guid = "Player-9-ZZZ", class = "PALADIN", race = "Undead", level = 40, seen = 20 } }
+    ns.MergeChars(chars, "Zod Shock-Big Realm", me)
+    check(chars["Zod Shock-Big Realm"] and chars["Zod Shock-Big Realm"].guid == "Player-9-ZZZ" and chars["Zod Shock-"]
+        and chars["Zod Shock-"].guid == "Player-1-AAA" and ns.MergeChars(chars, "Zod Shock-Big Realm", me) == "Zod Shock-Big Realm",
+        "entries with different GUIDs are never joined")
+    -- One that levelled past this one cannot be an old copy of it.
+    chars = { ["Zod-"] = { name = "Zod", class = "PALADIN", race = "Undead", level = 50, seen = 10 } }
+    ns.MergeChars(chars, "Zod Shock-Big Realm", me)
+    check(chars["Zod-"] ~= nil, "an entry higher in level than this character is not taken for it")
+
+    -- The Characters page shows the surname, so two Zods can be told apart.
+    check(ns.CharLabel({ name = "Zod", surname = "Shock" }, "k") == "Zod Shock" and ns.CharLabel({ name = "Zod" }, "k") == "Zod"
+        and ns.CharLabel({}, "Key-Realm") == "Key-Realm", "the page names a character with its surname")
 end
 
 say("")

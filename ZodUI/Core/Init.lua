@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.70.0"
+ns.version = "0.70.2"
 ns.modules = {} -- by key
 ns.order = {} -- in load order, which is the order Settings lists them
 ns.errors = {}
@@ -507,13 +507,122 @@ function Start(m, held, because)
     return held
 end
 
+---------------------------------------------------------------------------
+-- Which saved entry is this character. On Forever a name has two parts ("Zod Shock"): UnitFullName gives the
+-- second (elsewhere its second part is the realm), and several characters can share the first. The realm can
+-- come back empty at login, which once split one character into "Zod-<realm>" and "Zod-". So the key is the
+-- full name and a realm that is never empty when it was ever known, every entry keeps its GUID, and the entries
+-- the empty realm split are joined once.
+---------------------------------------------------------------------------
+
+local function Plain(v)
+    return type(v) == "string" and not (issecretvalue and issecretvalue(v)) and v or nil
+end
+
+-- "Zod Shock" from UnitFullName's two parts; a second part that is the realm (or empty) is not a surname.
+function ns.FullNameOf(first, second, normalizedRealm)
+    if second and second ~= "" and second ~= normalizedRealm and not second:find("^%s*$") then return first .. " " .. second end
+    return first
+end
+
+-- The realm for the key: the game's, else the one it said last time, else the one most saved characters have.
+function ns.RealmFor(realm, db)
+    if realm and realm ~= "" then
+        db.realm = realm
+        return realm
+    end
+    if db.realm and db.realm ~= "" then return db.realm end
+    local count, best = {}, nil
+    for _, char in pairs(db.chars or {}) do
+        local r = type(char) == "table" and char.realm
+        if type(r) == "string" and r ~= "" then
+            count[r] = (count[r] or 0) + 1
+            if not best or count[r] > count[best] or (count[r] == count[best] and r < best) then best = r end
+        end
+    end
+    return best or ""
+end
+
+-- The newest of the entries wins; a field only an older one has is filled in from it.
+local function Join(entries)
+    table.sort(entries, function(a, b) return (a[2].seen or 0) > (b[2].seen or 0) end)
+    local base = entries[1][2]
+    for i = 2, #entries do
+        for k, v in pairs(entries[i][2]) do
+            if base[k] == nil then base[k] = v end
+        end
+    end
+    return base
+end
+
+-- An entry from before surnames and GUIDs were kept that can be `me`: same first name, class, race and side, and
+-- no higher in level (an old copy cannot have levelled past the one playing).
+local function OldCopy(c, me)
+    return type(c) == "table" and c.guid == nil and c.surname == nil and c.name == me.first and c.class == me.class
+        and (c.race == nil or me.race == nil or c.race == me.race) and (c.faction == nil or me.faction == nil or c.faction == me.faction)
+        and (c.level or 0) <= (me.level or 0)
+end
+
+-- Joins this character's entries under `key` and returns it. me: { guid, first, surname, class, race, faction, level }.
+-- Entries of other characters' that the empty realm split (same name, class and race, nothing else to tell them
+-- by) are joined into their newest too, so an alt shows once before it logs in again.
+function ns.MergeChars(chars, key, me)
+    local mine = {}
+    for k, c in pairs(chars) do
+        if type(c) == "table" and (k == key or (me.guid and c.guid == me.guid) or OldCopy(c, me)) then
+            if not (k == key and c.guid and me.guid and c.guid ~= me.guid) then mine[#mine + 1] = { k, c } end
+        end
+    end
+    if #mine > 0 and not (chars[key] and chars[key].guid and me.guid and chars[key].guid ~= me.guid) then
+        local base = Join(mine)
+        for _, e in ipairs(mine) do chars[e[1]] = nil end
+        chars[key] = base
+        base.guid, base.surname = me.guid or base.guid, me.surname or base.surname
+    end
+    local groups = {}
+    for k, c in pairs(chars) do
+        if k ~= key and type(c) == "table" and c.guid == nil and c.surname == nil and c.name and c.class then
+            local g = c.name .. "|" .. c.class .. "|" .. (c.race or "") .. "|" .. (c.faction or "")
+            groups[g] = groups[g] or {}
+            table.insert(groups[g], { k, c })
+        end
+    end
+    for _, list in pairs(groups) do
+        if #list > 1 then
+            local base = Join(list)
+            for _, e in ipairs(list) do chars[e[1]] = nil end
+            chars[list[1][1]] = base
+        end
+    end
+    return key
+end
+
+-- A character's name on the pages: with its surname, so two of the same first name can be told apart.
+function ns.CharLabel(char, key)
+    if char.name and char.surname then return char.name .. " " .. char.surname end
+    return char.name or key
+end
+
 local function Login()
-    local name, realm = ns.MyName(), GetRealmName and GetRealmName() or "?"
-    ns.charKey = (name or "?") .. "-" .. (realm or "?")
+    local name = ns.MyName()
+    local first, second
+    if UnitFullName then
+        local ok, a, b = pcall(UnitFullName, "player")
+        if ok then first, second = Plain(a), Plain(b) end
+    end
+    local normalized = GetNormalizedRealmName and Plain(GetNormalizedRealmName())
+    local full = ns.FullNameOf(name or "?", first == name and second or nil, normalized)
+    local realm = ns.RealmFor(GetRealmName and Plain(GetRealmName()), ns.db)
+    local surname = full ~= (name or "?") and full:sub(#(name or "?") + 2) or nil
+    local className, classFile = ns.MyClass()
+    ns.charKey = ns.MergeChars(ns.db.chars, full .. "-" .. realm, { guid = UnitGUID and Plain(UnitGUID("player")), first = name,
+        surname = surname, class = classFile, race = ns.Plain(UnitRace("player")), faction = UnitFactionGroup and Plain(UnitFactionGroup("player")),
+        level = ns.Level() })
     local char = ns.db.chars[ns.charKey] or {}
     ns.db.chars[ns.charKey] = char
-    local className, classFile = ns.MyClass()
     char.name, char.realm, char.class, char.className = name, realm, classFile, className
+    char.surname = surname
+    char.guid = UnitGUID and Plain(UnitGUID("player")) or char.guid
     char.race = ns.Plain(UnitRace("player"))
     if ns.T and ns.T.ApplyAccent then ns.T.ApplyAccent(ns.db.general.accent, classFile) end -- before any frame is built
     if ns.T and ns.T.ApplyLook then ns.T.ApplyLook(ns.db.general.look) end

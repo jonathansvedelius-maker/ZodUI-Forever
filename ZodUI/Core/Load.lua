@@ -100,40 +100,60 @@ end
 
 -- { name, ms, costliest frame } rows of the newest load's login work that are well formed, or nil when it
 -- was not measured (no profiler in this client, or its ten seconds in the world are not over yet).
+-- Rows are { name, after, peak, screen, total }: the ms after the loading screen, the costliest frame, the ms in
+-- the loading screen and the two together. A load kept by the first version of the companion has no screen
+-- column: its run.before (the same frames) stands in, with the addons that only cost something there.
 local function LoginRows(run)
     if type(run.login) ~= "table" then return nil end
-    local out = {}
+    local out, seen = {}, {}
+    local before = type(run.before) == "table" and run.before or {}
     for _, r in ipairs(run.login) do
-        if type(r) == "table" and type(r[1]) == "string" and type(r[2]) == "number" then out[#out + 1] = r end
+        if type(r) == "table" and type(r[1]) == "string" and type(r[2]) == "number" and not seen[r[1]] then
+            local screen = type(r[4]) == "number" and r[4] or (type(before[r[1]]) == "number" and before[r[1]]) or 0
+            out[#out + 1] = { r[1], r[2], type(r[3]) == "number" and r[3] or 0, screen, r[2] + screen }
+            seen[r[1]] = true
+        end
+    end
+    for name, ms in pairs(before) do
+        if type(name) == "string" and type(ms) == "number" and ms > 0 and not seen[name] then
+            out[#out + 1] = { name, 0, 0, ms, ms }
+            seen[name] = true
+        end
     end
     return out
 end
 
--- The login work as lines: what each addon cost from PLAYER_LOGIN until ten seconds in the world, most first.
+-- The login work as lines, most costly first: what each addon cost in the loading screen (its loading and its
+-- login handlers, which the game runs in one long frame) and after it, until ten seconds in the world.
 function ns.LoginLines(run, all, now)
     local rows = LoginRows(run)
     table.sort(rows, function(a, b)
-        if a[2] ~= b[2] then return a[2] > b[2] end
+        if a[5] ~= b[5] then return a[5] > b[5] end
         return a[1] < b[1]
     end)
-    local total = 0
-    for _, r in ipairs(rows) do total = total + r[2] end
+    local screen, after = 0, 0
+    for _, r in ipairs(rows) do screen, after = screen + r[4], after + r[2] end
+    local total = screen + after
     local when = type(run.at) == "number" and ns.Ago((now or time()) - run.at) or "unknown"
     local kind = run.kind == "reload" and "reload" or "login"
-    local lines = { string.format("login work of the last load (%s, %s): %s in %d addons, from login until 10s in the world.",
-        kind, when, Ms(total), #rows) }
+    local lines = { string.format("login work of the last load (%s, %s), %d addons: %s in the loading screen, %s after it until 10s in the world.",
+        kind, when, #rows, Ms(screen), Ms(after)) }
     local shown = all and #rows or math.min(MOST, #rows)
     for i = 1, shown do
-        local name, ms, peak = rows[i][1], rows[i][2], rows[i][3]
-        local line = string.format("%d. %s  %s", i, name, Ms(ms))
-        if total > 0 then line = line .. string.format("  %d%%", math.floor(ms / total * 100 + 0.5)) end
-        if type(peak) == "number" and peak > 0 then line = line .. "  |cff999999costliest frame " .. Ms(peak) .. "|r" end
-        lines[#lines + 1] = line
+        local name, ms, peak, inScreen, sum = rows[i][1], rows[i][2], rows[i][3], rows[i][4], rows[i][5]
+        local line = string.format("%d. %s  %s", i, name, Ms(sum))
+        if total > 0 then line = line .. string.format("  %d%%", math.floor(sum / total * 100 + 0.5)) end
+        local parts = {}
+        if inScreen >= 0.05 then parts[#parts + 1] = "loading screen " .. Ms(inScreen) end
+        if ms >= 0.05 then parts[#parts + 1] = "after " .. Ms(ms) end
+        if peak > 0 then parts[#parts + 1] = "costliest frame " .. Ms(peak) end
+        lines[#lines + 1] = line .. "  |cff999999" .. table.concat(parts, ", ") .. "|r"
     end
     if shown < #rows then
         lines[#lines + 1] = string.format("|cff999999%d more: /zod load login all|r", #rows - shown)
     end
-    lines[#lines + 1] = "|cff999999Counted by the game's addon profiler, frame by frame. An addon's costliest frame is of the whole session so far.|r"
+    lines[#lines + 1] = "|cff999999Counted by the game's addon profiler, frame by frame. The loading screen holds each addon's loading and its login"
+        .. " handlers together; the game does not tell them apart. The costliest frame is of the whole session so far.|r"
     return lines
 end
 

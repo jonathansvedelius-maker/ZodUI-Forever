@@ -63,6 +63,13 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.70.2", {
+        "Fixed: a character could be listed twice on the Characters page (the game sometimes gives no realm name at login). The copies are joined into one at your next login, and a character is now shown with its surname.",
+        "/zod load login: the loading screen's share is now right after a /reload too (the game's profiler reports it a frame later than thought). Update the !!!ZodUILoad companion too.",
+    } },
+    { "0.70.1", {
+        "/zod load login now includes what each addon cost in the loading screen, where the game runs both its loading and its login handlers, next to what it cost after; a /reload is no longer listed as a login. Update the !!!ZodUILoad companion too.",
+    } },
     { "0.70.0", {
         "/zod load login lists what each addon costs from login until ten seconds in the world, counted frame by frame by the game's addon profiler. /zod load now also names the addon that loaded just before each one.",
     } },

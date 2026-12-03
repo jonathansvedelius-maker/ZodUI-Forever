@@ -314,14 +314,14 @@ ns.AddPage({
             for _, p in ipairs(char.profs or {}) do profs[#profs + 1] = p.name .. " " .. p.rank end
             local rested = M:Rested(char)
             rows[#rows + 1] = {
-                "|c" .. ns.ClassHex(char.class) .. (char.name or "?") .. "|r",
+                "|c" .. ns.ClassHex(char.class) .. ns.CharLabel(char, "?") .. "|r",
                 char.level or "?",
                 char.zone or "-",
                 rested and (math.floor(rested * 100) .. "%" .. (M:FullIn(char) and ("  |cff999999" .. FullText(M:FullIn(char)) .. "|r") or "")) or "-",
                 ns.Money(char.money or 0, true),
                 table.concat(profs, ", "),
                 key == ns.charKey and "now" or Ago(char.seen),
-                data = key, level = char.level or 0, money = char.money or 0, name = char.name or key,
+                data = key, level = char.level or 0, money = char.money or 0, name = ns.CharLabel(char, key),
                 seen = key == ns.charKey and time() or (char.seen or 0),
             }
         end
