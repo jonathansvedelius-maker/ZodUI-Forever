@@ -120,5 +120,6 @@ function ns.Toast(msg, opts)
     table.insert(stack, 1, toast)
     while #stack > MOST do Drop(stack[#stack]) end
     Layout(true, toast)
-    M.Piece(toast, 0, M.NORMAL, M.RISE) -- fades in and rises into its place; the others glide down
+    -- Fades in and rises into its place, slowly enough to catch the eye (0.2 s went by unseen); the others glide down.
+    M.Piece(toast, 0, M.SLOW, M.RISE)
 end

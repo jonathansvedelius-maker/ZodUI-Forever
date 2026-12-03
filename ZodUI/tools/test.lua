@@ -3328,7 +3328,9 @@ do
     ns.Toast("first")
     ns.Toast("second")
     local a, b = ns.toasts[1], ns.toasts[2]
-    pump(0.5)
+    pump(0.2)
+    check(a:GetAlpha() > 0 and a:GetAlpha() < 1, "a notice is still fading in after 0.2 s (it takes 0.4): " .. a:GetAlpha())
+    pump(0.3)
     check(#ns.toasts == 2 and a ~= b and a:IsShown() and a:GetAlpha() == 1, "two notices fade in")
     pump(20)
     check(#ns.toasts == 0 and not a:IsShown() and not b:IsShown(), "they fade out and leave")

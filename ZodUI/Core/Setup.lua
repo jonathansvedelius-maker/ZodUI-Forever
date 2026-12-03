@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.70.3", {
+        "Notices fade in more slowly (0.4 s), so you see them arrive.",
+    } },
     { "0.70.2", {
         "Fixed: a character could be listed twice on the Characters page (the game sometimes gives no realm name at login). The copies are joined into one at your next login, and a character is now shown with its surname.",
         "/zod load login: the loading screen's share is now right after a /reload too (the game's profiler reports it a frame later than thought). Update the !!!ZodUILoad companion too.",
