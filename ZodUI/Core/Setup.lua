@@ -63,6 +63,18 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.72.0", {
+        "New art: an icon for every page in the list on the left, in your accent or the game's yellow, and a new ZodUI logo.",
+        "Milestones have a medal: gold when reached, grey until then, and on the notice. In the Dungeon guide a skull marks each boss, grey once it is dead.",
+    } },
+    { "0.71.0", {
+        "Widgets: what a module knows, on the screen itself. Your to-do list (tick a line off with a click), reminders counting down, goals as bars, the session, Next up, Undead Route, bags and gear, and every module that has a Home card. To do, Reminders and Goals start on the screen, down the left, and show only while they have something to say.",
+        "Each widget has its own edit mode: right-click it. Drag it, size it with the mouse wheel, and set its width, lines, text size, background, title bar, what it does in a fight and its own settings. /zod edit does it for all of them at once, with a list to put widgets on the screen or take them off; the Widgets page does the same from the window.",
+        "/zod todo buy arrows adds a to-do from chat (also /zod todo daily ... and weekly ...). /zod widgets goals on, /zod edit goals.",
+    } },
+    { "0.70.4", {
+        "/zod load login ends with a check: how much of what the game counted for all addons was put on one. The !!!ZodUILoad companion (1.5.0) now reads only the addons that are busy each frame, so it costs less of the login it measures. Update the companion too.",
+    } },
     { "0.70.3", {
         "Notices fade in more slowly (0.4 s), so you see them arrive.",
     } },

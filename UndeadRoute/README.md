@@ -52,4 +52,4 @@ later ones take what they use from `ns.I` and `ns.Motion`. `Motion.lua` is the s
 list built by `node tools/lua.js tools/gen.lua "<WoW>/_forever_/Interface/AddOns" Generated.lua` from the addons
 installed on that machine (ForeverDB is needed, the others are read when they are there); it is never shipped or
 committed. The test of the ForeverDB reader uses real rows copied into `tools/foreverdb-sample.lua`.
-`node tools/icon.js` draws the icon and the arrow.
+`node tools/icon.js` draws the arrow; `tools/icons.py` in the ZodUI repo makes the icon.

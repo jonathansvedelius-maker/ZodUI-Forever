@@ -189,6 +189,7 @@ function M:SetSpacing(s) self.spacing = s self.dirty = true gen = gen + 1 end
 function M:SetJustifyH(j) self.justify = j self.dirty = true end
 function M:SetJustifyV() end
 function M:GetStringWidth() return TextWidth(self) end
+function M:GetUnboundedStringWidth() return TextWidth(self) end
 function M:GetStringHeight() return TextHeight(self, self.w) end
 
 -- Textures -------------------------------------------------------------
@@ -248,6 +249,8 @@ end
 function M:RegisterForDrag() H:drag(self.id) end
 function M:SetMovable() end
 function M:SetClampedToScreen() end
+function M:SetFrameLevel(level) self.level = level end -- kept, not drawn: later frames already sit on top
+function M:GetFrameLevel() return self.level or 1 end
 function M:StartMoving() self.moving = true end
 function M:StopMovingOrSizing() self.moving = false end
 function M:SetScrollChild(child) self.scrollChild, child.scrollOf = child, self gen = gen + 1 end

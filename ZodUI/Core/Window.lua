@@ -29,6 +29,18 @@ local query, back = "", nil -- what the title bar's search box holds, and the pa
 
 local NavButton -- below
 
+-- The pages with an icon of their own in the list, Media\Icons\<page key>; a plugin's page gets the Modules one.
+local NAV_ICON = {}
+for key in ("home session history questlog cleanup kills loot deaths rolls runs zones story coach milestones gold rep "
+    .. "alts items notes remind goals raids loans board widgets commands setup settings"):gmatch("%S+") do NAV_ICON[key] = key end
+
+-- A page's name and icon in the list, in the colour T.NavColor gives.
+local function TintNav(b, on)
+    local c = T.NavColor(on)
+    b.label:SetTextColor(c[1], c[2], c[3])
+    b.icon:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
+end
+
 function ns.AddPage(page)
     ns.pages[page.key] = page
     pageList[#pageList + 1] = page
@@ -276,8 +288,7 @@ local function Select(key, arg, opening)
         local on = b.page == page
         b.bg:SetVertexColor(T.SURFACE[1], T.SURFACE[2], T.SURFACE[3], on and 1 or 0)
         b.mark:SetShown(on)
-        local c = T.NavColor(on)
-        b.label:SetTextColor(c[1], c[2], c[3])
+        TintNav(b, on)
     end
     RefreshNow(arg)
     -- Only here, on a change of page: the redraw every second must never lift the rows in again.
@@ -344,6 +355,11 @@ local function Build()
     find.hint = T.Text(find, "GameFontHighlightSmall", T.MUTED)
     find.hint:SetPoint("LEFT", 8, 0)
     find.hint:SetText("Search ZodUI")
+    find.icon = find.edit:CreateTexture(nil, "OVERLAY")
+    find.icon:SetTexture(T.ICONS .. "search")
+    find.icon:SetVertexColor(T.MUTED[1], T.MUTED[2], T.MUTED[3], 1)
+    find.icon:SetSize(12, 12)
+    find.icon:SetPoint("RIGHT", -4, 0)
     find.edit:SetScript("OnTextChanged", function(self)
         local text = (self:GetText() or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
         find.hint:SetShown(text == "")
@@ -472,8 +488,13 @@ function NavButton(f, page)
         b.mark:SetSize(3, NAV_ROW)
         b.mark:Hide()
         b.label = T.Text(b, "GameFontHighlight")
-        b.label:SetPoint("LEFT", 14, 0)
+        b.icon = b:CreateTexture(nil, "ARTWORK")
+        b.icon:SetTexture(T.ICONS .. (NAV_ICON[page.key] or "setup"))
+        b.icon:SetSize(16, 16)
+        b.icon:SetPoint("LEFT", 12, 0)
+        b.label:SetPoint("LEFT", 34, 0)
         b.label:SetText(page.title)
+        TintNav(b, false)
         b:SetScript("OnClick", function(self) Select(self.page.key) end)
         b:SetScript("OnEnter", function(self)
             if self.page ~= current then self.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 0.6) end

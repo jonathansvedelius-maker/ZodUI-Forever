@@ -58,6 +58,44 @@ function M:Find(part, add, has)
     end
 end
 
+-- /zod notes buy arrows (or /zod todo buy arrows): a line on this character's list without opening the window.
+-- /zod todo daily feed the pet, /zod todo weekly raid consumables.
+function M:Slash(arg)
+    local text = (arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local kind, rest = text:match("^(%a+)%s+(.+)$")
+    kind = kind and kind:lower()
+    local daily, weekly = kind == "daily", kind == "weekly"
+    if daily or weekly then text = rest end
+    if self:Add(text, "char", daily, weekly) then
+        ns.Print("on your to-do list: " .. text:gsub("|", ""):sub(1, MAX_LEN) .. (daily and " (daily)" or (weekly and " (weekly)") or ""))
+    else
+        ns.Print("use /zod todo <what>, for example /zod todo buy arrows. Also /zod todo daily <what> and /zod todo weekly <what>.")
+    end
+end
+ns.pluginCommands = ns.pluginCommands or {}
+ns.pluginCommands.todo = function(rest)
+    if (rest or ""):gsub("%s", "") == "" then
+        ns.Show("notes")
+    elseif M.enabled then
+        M:Slash(rest)
+    else
+        ns.Print("To do is off. /zod notes on switches it on.")
+    end
+end
+
+-- For the widget on the screen: both lists as they are now, and ticking one off as the page does.
+function M:Lists()
+    Roll()
+    return List("char"), List("account")
+end
+
+function M:Tick(note, on)
+    note.done = on or nil
+    note.day = on and ns.Today() or nil
+    note.week = on and Week() or nil
+    ns.Refresh()
+end
+
 function M:Card()
     Roll()
     local lines = {}

@@ -154,6 +154,14 @@ function ns.LoginLines(run, all, now)
     end
     lines[#lines + 1] = "|cff999999Counted by the game's addon profiler, frame by frame. The loading screen holds each addon's loading and its login"
         .. " handlers together; the game does not tell them apart. The costliest frame is of the whole session so far.|r"
+    -- The companion's check (1.5.0 on): what the game summed for all addons against what was put on one, and how
+    -- often every addon had to be read.
+    local check = run.check
+    if type(check) == "table" and type(check[1]) == "number" and type(check[2]) == "number" and type(check[3]) == "number"
+        and type(run.frames) == "number" then
+        lines[#lines + 1] = string.format("|cff999999Check: %s of the game's %s for all addons put on an addon; every addon read in %d of %d frames.|r",
+            Ms(check[2]), Ms(check[1]), check[3], run.frames)
+    end
     return lines
 end
 

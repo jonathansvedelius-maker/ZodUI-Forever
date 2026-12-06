@@ -11,6 +11,9 @@
     <Binding name="ZODUI_UNLOCK" category="ZodUI">
         ZodUI_Unlock()
     </Binding>
+    <Binding name="ZODUI_EDIT" category="ZodUI">
+        ZodUI_EditWidgets()
+    </Binding>
     <Binding name="ZODUI_GUIDE" category="ZodUI">
         ZodUI_Guide("")
     </Binding>

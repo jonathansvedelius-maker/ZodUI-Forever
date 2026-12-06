@@ -175,7 +175,9 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; backgro
     function wowHtml(s) {
         let out = "", open = 0;
         const esc = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-        for (const part of String(s).split(/(\|c[0-9a-fA-F]{8}|\|r|\n)/)) {
+        for (const part of String(s).split(/(\|c[0-9a-fA-F]{8}|\|r|\|T[^|]+\|t|\n)/)) {
+            const pic = /^\|T.*\\Media\\([^:]+):(\d+)/i.exec(part); // a picture in the text, one of the addon's own
+            if (pic) { out += '<img src="/media/' + esc(pic[1].replace(/\\/g, "/")) + '" style="height:' + pic[2] + 'px;vertical-align:middle">'; continue; }
             if (part === "\n") out += "<br>";
             else if (part === "|r") { if (open) { out += "</span>"; open--; } }
             else if (/^\|c[0-9a-fA-F]{8}$/.test(part)) { out += '<span style="color:#' + part.slice(4) + '">'; open++; }

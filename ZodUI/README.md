@@ -81,6 +81,19 @@ Under **Settings > General**: an accent colour (gold, your class colour or one o
 
 The search box in the title bar (or `/zod find linen`) looks through everything at once: pages, settings, items, to-dos, reminders, goals and characters. Click a result to go there.
 
+## Widgets on the screen
+
+What a module knows can sit on the screen itself, so you do not have to open the window for it. To do, Reminders and Goals start there, one under the other down the left, and show only while they have something to say:
+
+- **To do**: your open to-dos; a click ticks one off.
+- **Reminders**: each one counting down, with a bar for how far along the wait is; a click removes one that rang.
+- **Goals**: a bar for each goal.
+- **Session**, **Next up**, **Undead Route**, **Bags and gear**, and one for every module that has a card on Home (Gold, Characters, Reputation, Loot, Dungeon runs and the rest).
+
+Each widget has its own edit mode: right-click it. It gets a gold frame to drag it by (the mouse wheel sizes it) and a panel with its size, width, lines, text size, background, title bar, border, what it does in a fight (stays, fades or hides), which way it grows, and the settings only it has. `/zod edit` does this for every widget at once, with a list to put widgets on the screen or take them off; the **Widgets** page does the same from the window. Shift-drag a widget's title to move it without edit mode.
+
+`/zod widgets goals on` and `/zod widgets goals off` switch one from chat, `/zod widgets list` names them, and `/zod todo buy arrows` adds a to-do without opening the window.
+
 `/zod unlock` shows a gold box for each ZodUI frame that sits on the screen by itself (the notices, the info bar). Drag the boxes where you want them, then `/zod lock`. `/zod reset` puts everything back.
 
 `/zod export` gives all your settings as one line of text to keep or pass on, and `/zod import` takes such a line. Only settings travel, never gold, notes or anything about a character.
@@ -98,6 +111,9 @@ Every command below is also a button on the Commands page (`/zod commands`, unde
 | `/zod export`, `/zod import` | Your settings as text, and taking over such a text |
 | `/zod find <text>` | Search pages, settings and what the modules hold |
 | `/zod unlock`, `/zod lock` | Drag the notices, the info bar and the loot rolls into place |
+| `/zod edit`, `/zod edit goals` | Edit the widgets on the screen: all of them, or one |
+| `/zod widgets`, `/zod widgets goals on` | Choose which widgets are on the screen |
+| `/zod todo buy arrows` | Add a to-do from chat; `/zod todo daily ...`, `/zod todo weekly ...` |
 | `/zod remind 21:30 raid` | A reminder for a time of day |
 | `/zod remind every 30 stretch` | A reminder that repeats |
 | `/zod remind snooze` | Ten more minutes for the reminders that rang |
@@ -125,7 +141,7 @@ Every command below is also a button on the Commands page (`/zod commands`, unde
 | `/zod load` | Which addons take longest to load, slowest first, with the average over the last five loads; `/zod load all` lists every one; `/zod load login` what each addon then costs from login until ten seconds in the world. Needs the companion addon `!!!ZodUILoad` (in `LoadTimer/`), which loads before all others |
 | `/zod reset` | Put the windows back where they started |
 
-The minimap button opens the window (right-click: Settings). ZodUI is also in the addon compartment, and under Options > Keybindings > ZodUI you can bind keys to open it, to search, to open the to-do list and to unlock the frames.
+The minimap button opens the window (right-click: Settings). ZodUI is also in the addon compartment, and under Options > Keybindings > ZodUI you can bind keys to open it, to search, to open the to-do list, to unlock the frames and to edit the widgets.
 
 ## Development
 

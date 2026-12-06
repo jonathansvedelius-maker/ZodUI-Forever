@@ -61,6 +61,9 @@ ns.ACTIONS = {
         { "Watch for a word", field = "word", buttons = { { "Watch", "chat watch" }, { "Stop", "chat unwatch" } } },
         { "Since login", buttons = { { "Whispers", "chat whispers" }, { "Mentions", "chat mentions" } } },
     } },
+    { title = "To do", module = "notes", rows = {
+        { "A to-do", field = "buy arrows", need = true, buttons = { { "Add", "todo" }, { "Daily", "todo daily" }, { "Weekly", "todo weekly" } } },
+    } },
     { title = "Reminders", module = "remind", rows = {
         { "A reminder", field = "20 check the auction", need = true, buttons = { { "Add", "remind" } } },
         { "Your reminders", buttons = { { "List", "remind list" }, { "Snooze", "remind snooze" }, { "Clear", "remind clear" } } },

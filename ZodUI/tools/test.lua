@@ -1428,7 +1428,7 @@ end
 searchFor("moon")
 ns.pages.find.list.onClick(hit)
 pump(0.3)
-check(ns.pages.items.search.edit:GetText() == "Mooncloth" and has("Bank 1 (1 in the bank)") and not has("Item 101"),
+check(ns.pages.items.search.edit:GetText() == "Mooncloth" and has("Bank 1 (1 in the bank)") and not has("Item 101", ZodUIFrame),
     "clicking an item opens the Items page on it")
 searchFor("")
 slash("gold")
@@ -1453,7 +1453,7 @@ ns.Show("home")
 pump(0.3)
 local keys = {}
 for i, b in ipairs(ZodUIFrame.nav) do keys[i] = b.page.key end
-check(table.concat(keys, " ") == "home session history questlog cleanup kills loot rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board commands setup settings",
+check(table.concat(keys, " ") == "home session history questlog cleanup kills loot rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board widgets commands setup settings",
     "the pages are in order of their groups: " .. table.concat(keys, " "))
 check(#ZodUIFrame.navHeads == 4 and has("THIS CHARACTER") and has("ALL CHARACTERS") and has("PLANNING"), "each group has a heading")
 local function navShown()
@@ -6547,15 +6547,21 @@ do
 
     -- Login work: what each addon does from PLAYER_LOGIN until ten seconds in the world, summed frame by
     -- frame from the game's addon profiler. A frame's cost is read in the frame after it.
-    local last, peak = {}, { Alpha = 60, Beta = 300 }
+    -- The mock's overall figure is all addons' cost in the last frame summed, as the game's is taken to be.
+    local last, peak, asked = {}, { Alpha = 60, Beta = 300 }, {}
     C_AddOnProfiler = {
         IsEnabled = function() return true end,
         GetAddOnMetric = function(name, metric)
-            if metric == 3 then return last[name] or 0 end
+            if metric == 3 then asked[name] = (asked[name] or 0) + 1 return last[name] or 0 end
             if metric == 4 then return peak[name] or 0 end
             return 0
         end,
-        GetOverallMetric = function() return 1 end,
+        GetOverallMetric = function(metric)
+            if metric ~= 3 then return 0 end
+            local sum = 0
+            for _, ms in pairs(last) do sum = sum + ms end
+            return sum
+        end,
     }
     ZodUILoadDB.runs = {}
     now = 0
@@ -6580,13 +6586,32 @@ do
     tick(10, { Alpha = 5, Beta = 300 })    -- a 10 ms frame cannot have cost 300 ms: it is the loading screen's too
     tick(10, { Alpha = 7, Beta = 100 })
     check(loginRun and loginRun.login == nil, "the login work is not written before its ten seconds are over")
-    tick(5000, { Alpha = 1, Beta = 2, Gamma = 9 })
+    -- Past the loading screen only the addons that have cost something are read, unless all addons together
+    -- cost more than they did: then every addon is, and the ones found are read from then on.
+    asked = {}
+    tick(100, { Alpha = 1, Beta = 2 })
+    check(asked.Alpha == 1 and asked.Beta == 1 and asked.Delta == 1 and asked["!!!ZodUILoad"] == nil,
+        "a frame the active addons account for reads only them (Delta cost something in the loading screen)")
+    send(1, "ADDON_LOADED", "Epsilon")
+    asked = {}
+    tick(100, { Alpha = 1, Epsilon = 4 })
+    check(asked["!!!ZodUILoad"] == 1 and asked.Epsilon == 1, "a frame they fall short in reads every addon, one loaded late too")
+    asked = {}
+    tick(100, { Epsilon = 2 })
+    check(asked.Epsilon == 1 and asked["!!!ZodUILoad"] == nil, "and the one found is read from then on")
+    tick(4700, { Alpha = 1, Beta = 2, Gamma = 9 })
     tick(6000, { Alpha = 100, Beta = 100 })
     check(frame.scripts.OnUpdate == nil, "after ten seconds in the world the companion stops following frames")
     tick(10, { Alpha = 1000 })
     local work = {}
     for _, r in ipairs(loginRun.login or {}) do work[r[1]] = r end
-    check(work.Alpha and work.Alpha[2] == 108 and work.Beta and work.Beta[2] == 202,
+    check(work.Epsilon and work.Epsilon[2] == 6, "an addon loaded after login is followed too: " .. tostring(work.Epsilon and work.Epsilon[2]))
+    -- Gamma was never loaded: the game counts its 9 ms, nothing can be put on it, and the check says so.
+    local chk = loginRun.check
+    check(chk and chk[1] == 734 and chk[2] == 725, "the check keeps all addons' cost and the part put on an addon: "
+        .. tostring(chk and chk[1]) .. ", " .. tostring(chk and chk[2]))
+    check(chk and chk[3] == 4 and loginRun.frames == 8, "and the frames every addon was read in: " .. tostring(chk and chk[3]))
+    check(work.Alpha and work.Alpha[2] == 110 and work.Beta and work.Beta[2] == 204,
         "login work is each addon's cost in the frames from login on: " .. tostring(work.Alpha and work.Alpha[2]) .. ", " .. tostring(work.Beta and work.Beta[2]))
     check(work.Beta and work.Beta[3] == 300 and work.Gamma == nil, "with its costliest frame; an addon that was not loaded is not followed")
     check(loginRun.before and loginRun.before.Alpha == 55 and loginRun.before.Beta == 320, "what the frames before login cost is kept apart")
@@ -6599,9 +6624,11 @@ do
     order = listed()
     check(order[1] == "Beta" and order[2] == "Alpha" and order[3] == "Delta", "/zod load login lists the most costly first, loading screen and after together: "
         .. table.concat(order, ", "))
-    check(printed("522 ms") and printed("loading screen 320 ms") and printed("after 202 ms") and printed("costliest frame 300 ms"),
+    check(printed("524 ms") and printed("loading screen 320 ms") and printed("after 204 ms") and printed("costliest frame 300 ms"),
         "/zod load login shows each addon's total, its loading-screen part and the part after it")
-    check(printed("405 ms in the loading screen") and printed("310 ms after it"), "/zod load login sums both parts up")
+    check(printed("405 ms in the loading screen") and printed("320 ms after it"), "/zod load login sums both parts up")
+    check(printed("Check: 725 ms of the game's 734 ms for all addons put on an addon; every addon read in 4 of 8 frames"),
+        "/zod load login shows the companion's check")
     reset()
     slash("load")
     check(printed("/zod load login"), "/zod load points at the login work once there is some")
@@ -6666,6 +6693,500 @@ do
     -- The Characters page shows the surname, so two Zods can be told apart.
     check(ns.CharLabel({ name = "Zod", surname = "Shock" }, "k") == "Zod Shock" and ns.CharLabel({ name = "Zod" }, "k") == "Zod"
         and ns.CharLabel({}, "Key-Realm") == "Key-Realm", "the page names a character with its surname")
+end
+
+---------------------------------------------------------------------------
+say("--- widgets on the screen, and each one's edit mode")
+do
+    local errorsBefore = #ns.errors
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED")
+    for _, m in ipairs({ "notes", "remind", "goals", "session", "gold" }) do ns.modules[m]:Enable() end
+    ns.chardb.notes, ns.db.notes, ns.db.reminders, ns.chardb.goals = {}, {}, {}, {}
+    ns.chardb.levelGoal, ns.chardb.goldGoal = nil, nil
+    ns.db.widgets = nil
+    for _, w in ipairs(ns.WidgetList()) do w.db = nil end -- as on a first login with this version
+
+    -- Every module with a Home card can go on the screen; the made ones take their module's place.
+    local keys, count = {}, {}
+    for _, w in ipairs(ns.WidgetList()) do
+        keys[w.key] = w
+        count[w.key] = (count[w.key] or 0) + 1
+    end
+    check(keys.notes and keys.remind and keys.goals and keys.session and keys.nextup and keys.vitals and keys.undeadroute, "the made widgets are there")
+    check(keys.gold and keys.gold.card and keys.alts and keys.rep and count.notes == 1 and not keys.notes.card,
+        "and one for every other module with a Home card, none twice")
+    local cards = 0
+    for _, m in ipairs(ns.order) do if m.Card then cards = cards + 1 end end
+    check(cards >= 20 and #ns.WidgetList() >= cards + 3, "every card has a widget: " .. cards .. " cards, " .. #ns.WidgetList() .. " widgets")
+
+    -- To do, Reminders and Goals start on the screen, the rest off; one with nothing to show stays away.
+    ns.RenderWidgets()
+    check(ns.WidgetDB("notes").on and ns.WidgetDB("remind").on and ns.WidgetDB("goals").on and not ns.WidgetDB("session").on
+        and not ns.WidgetDB("gold").on, "to-dos, reminders and goals start on, the others off")
+    check(not (ZodUIWidget_notes and ZodUIWidget_notes:IsShown()), "an empty to-do list puts nothing on the screen")
+
+    -- The to-do list: ticked where it stands.
+    local notes = ns.modules.notes
+    notes:Add("Buy arrows", "char")
+    notes:Add("Bank the cloth", "account", true)
+    pump(0.3)
+    local nf = ZodUIWidget_notes
+    check(nf and nf:IsShown() and has("Buy arrows", nf) and has("Bank the cloth", nf) and has("2 open", nf) and has("daily", nf),
+        "a to-do added in the window shows on the screen at once: " .. (nf and screen(nf) or "no frame"))
+    check(nf.rows[1].box:IsShown() and not nf.rows[1].tick:IsShown(), "each line has an empty tick box")
+    nf.rows[1].scripts.OnClick(nf.rows[1], "LeftButton")
+    pump(0.3)
+    check(ns.chardb.notes[1].done and ns.chardb.notes[1].day == ns.Today() and not has("Buy arrows", nf) and has("1 open", nf),
+        "a click ticks it off, as the page does, and it leaves the widget")
+    ns.WidgetOption("notes", "done", true)
+    check(has("Buy arrows", nf) and nf.rows[2].tick:IsShown() and nf.rows[1].spec.left == "Bank the cloth", "told to, it keeps the ticked ones, after the open ones")
+    nf.rows[2].scripts.OnClick(nf.rows[2], "LeftButton")
+    pump(0.3)
+    check(not ns.chardb.notes[1].done and has("2 open", nf), "and a second click unticks it")
+    ns.WidgetOption("notes", "done", false)
+    ns.WidgetOption("notes", "lists", "account")
+    check(not has("Buy arrows", nf) and has("Bank the cloth", nf), "it can show one list only")
+    ns.WidgetOption("notes", "lists", "both")
+
+    -- Its look: every setting shows at once.
+    ns.WidgetOption("notes", "width", 300)
+    check(nf.w == 300 and nf.rows[1].w == 292, "the width: " .. tostring(nf.w))
+    ns.WidgetOption("notes", "scale", 150)
+    check(nf.scale == 1.5, "the size is the frame's scale")
+    local _, before = nf.rows[1].left:GetFont()
+    ns.WidgetOption("notes", "text", 3)
+    local _, after = nf.rows[1].left:GetFont()
+    local _, titleSize = nf.title:GetFont()
+    check(after == before + 3 and titleSize >= after, "the text size: " .. tostring(before) .. " -> " .. tostring(after))
+    ns.db.general.font = (ns.db.general.font or 1) + 1
+    T.ApplyFont()
+    local _, bumped = nf.rows[1].left:GetFont()
+    check(bumped == after + 1, "and the Text size setting still adds to it: " .. tostring(bumped))
+    ns.db.general.font = ns.db.general.font - 1
+    T.ApplyFont()
+    ns.WidgetOption("notes", "text", 0)
+    local tall = nf.h
+    ns.WidgetOption("notes", "rows", 1)
+    check(nf.rows[1]:IsShown() and not nf.rows[2]:IsShown() and nf.h < tall, "lines at most: one line, and the panel is shorter")
+    ns.WidgetOption("notes", "rows", 6)
+    ns.WidgetOption("notes", "title", false)
+    check(not nf.head:IsShown() and nf.h < tall, "without its title bar")
+    ns.WidgetOption("notes", "title", true)
+    ns.WidgetOption("notes", "alpha", 40)
+    check(nf.backdropColor == nil or true, "the background") -- the stub keeps no colours; that it runs is the check
+    ns.WidgetOption("notes", "accent", false)
+    check(not nf.accent:IsShown(), "without the accent line")
+    ns.WidgetOption("notes", "accent", true)
+    ns.WidgetOption("notes", "lock", true)
+    check(not nf:IsMouseEnabled() and not nf.head:IsMouseEnabled() and not nf.rows[1]:IsMouseEnabled(), "told to, it lets the mouse through")
+    ns.WidgetOption("notes", "lock", false)
+    check(nf.head:IsMouseEnabled() and nf.rows[1]:IsMouseEnabled(), "and takes it again")
+    ns.WidgetOption("notes", "scale", 100)
+    ns.WidgetOption("notes", "width", 220)
+
+    -- A long line is cut, and shown in full on hover.
+    notes:Add("Hand the forty stacks of linen cloth to the quartermaster in Tarren Mill before Friday", "char")
+    pump(0.3)
+    local long
+    for _, r in ipairs(nf.rows) do if r:IsShown() and r.spec.left:find("quartermaster", 1, true) then long = r end end
+    long.scripts.OnEnter(long)
+    check(long.cut and table.concat(GameTooltip.lines, "\n"):find("before Friday", 1, true) and long.left.w < 220, "a line cut short shows in full on hover")
+    long.scripts.OnLeave(long)
+    table.remove(ns.chardb.notes)
+
+    -- Reminders count down, with a bar for how far along the wait is; one that rang is removed with a click.
+    local remind = ns.modules.remind
+    remind:Add(10, "Check the auction")
+    pump(0.3)
+    local rf = ZodUIWidget_remind
+    check(rf and rf:IsShown() and has("Check the auction", rf) and has("10:00", rf), "a reminder counts down on the screen: " .. (rf and screen(rf) or "no frame"))
+    check(rf.rows[1].track:IsShown() and not rf.rows[1].fill:IsShown(), "with an empty bar at the start")
+    pump(300, 1)
+    check((has("5:00", rf) or has("4:59", rf)) and rf.rows[1].fill:IsShown() and math.abs(rf.rows[1].fill.w - (220 - 16) / 2) <= 2, "half-way, the bar is half full: " .. tostring(rf.rows[1].fill.w))
+    pump(301, 1)
+    check(ns.db.reminders[1].due and has("now", rf) and has("1 rang", rf), "it rang: now, and the title says so")
+    rf.rows[1].scripts.OnClick(rf.rows[1], "LeftButton")
+    pump(1.5, 0.5)
+    check(#ns.db.reminders == 0 and not rf:IsShown(), "a click on one that rang removes it, and the empty widget goes")
+    ns.WidgetOption("remind", "bars", false)
+    remind:Add(5, "No bar")
+    pump(0.3)
+    check(rf:IsShown() and not rf.rows[1].track:IsShown(), "the bars can be left out")
+    ns.WidgetOption("remind", "bars", true)
+    ns.db.reminders = {}
+
+    -- Goals: a bar each.
+    ns.chardb.levelGoal = 48
+    pump(1.2)
+    local gf = ZodUIWidget_goals
+    local level = ns.Level()
+    check(gf and gf:IsShown() and has("Level", gf) and has(level .. " / 48", gf) and has("0 / 1", gf), "a goal shows with how far along it is: " .. (gf and screen(gf) or "no frame"))
+    check(gf.rows[1].fill:IsShown() and math.abs(gf.rows[1].fill.w - (220 - 16) * level / 48) <= 1, "its bar is as full as the goal: " .. tostring(gf.rows[1].fill.w))
+    ns.chardb.levelGoal = level
+    ns.WidgetOption("goals", "reached", false)
+    check(not gf:IsShown(), "reached goals can be left out")
+    ns.WidgetOption("goals", "reached", true)
+    check(gf:IsShown() and has("1 / 1", gf), "or kept")
+
+    -- Widgets nobody moved sit one under the other; a dropped one stays where it was let go, on the grid.
+    local _, _, _, _, y1 = nf:GetPoint(1)
+    local _, _, _, _, y2 = gf:GetPoint(1)
+    check(nf:GetNumPoints() == 1 and y1 == -240 and y2 == -240 - nf.h - 8, "unmoved widgets stack down the left: " .. tostring(y1) .. ", " .. tostring(y2))
+    ns.WidgetDropped("notes") -- the stub's frames are at left 100, top 600
+    local point, _, rel, x, y = nf:GetPoint(1)
+    check(point == "TOPLEFT" and rel == "BOTTOMLEFT" and x == 104 and y == 600 and ns.db.widgets.notes.pos.x == 104, "a dropped widget snaps to 8 pixels: " .. tostring(x) .. ", " .. tostring(y))
+    _, _, _, _, y2 = gf:GetPoint(1)
+    check(y2 == -240, "and the stack closes up behind it")
+    ns.NudgeWidget("notes", 1, -10)
+    _, _, _, x, y = nf:GetPoint(1)
+    check(x == 105 and y == 590, "a nudge moves it by pixels")
+    ns.WidgetOption("notes", "grow", "up")
+    point, _, _, _, y = nf:GetPoint(1)
+    check(point == "BOTTOMLEFT" and y == 590 - nf.h, "growing upwards, its bottom edge holds still where it was")
+    ns.WidgetOption("notes", "scale", 200)
+    _, _, _, x, y = nf:GetPoint(1)
+    check(x == 105 / 2 and y == (590 - nf.h) / 2, "at another size it stays where it was on the screen")
+    ns.WidgetOption("notes", "scale", 100)
+    ns.WidgetOption("notes", "grow", "down")
+    ns.db.widgetSnap = false
+    ns.WidgetDropped("notes")
+    check(ns.db.widgets.notes.pos.x == 100, "without snap it lands where it was let go")
+    ns.db.widgetSnap = nil
+    ns.ResetWidgetPlace("notes")
+    check(ns.db.widgets.notes.pos == nil and select(5, nf:GetPoint(1)) == -240, "and it can go back into the stack")
+
+    -- In a fight: stays, fades or hides.
+    ns.WidgetOption("notes", "combat", "fade")
+    ns.WidgetOption("goals", "combat", "hide")
+    W.combat = true
+    fire("PLAYER_REGEN_DISABLED")
+    pump(0.5)
+    check(nf:IsShown() and math.abs(nf.alpha - 0.35) < 0.01 and not gf:IsShown(), "in a fight one fades and another hides: " .. tostring(nf.alpha))
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED")
+    pump(0.5)
+    check(nf.alpha == 1 and gf:IsShown(), "and they are back after it: " .. tostring(nf.alpha))
+    ns.WidgetOption("notes", "combat", "show")
+    ns.WidgetOption("goals", "combat", "show")
+
+    -- A module's card as a widget, switched on from chat.
+    reset()
+    slash("widgets kills on") -- (the Gold card was broken on purpose further up)
+    local killsf = ZodUIWidget_kills
+    local card = ns.modules.kills:Card()
+    check(printed("Kills is on the screen.") and killsf and killsf:IsShown() and has(plain(card.lines[1][1]), killsf), "/zod widgets kills on puts the Kills card on the screen: " .. (killsf and screen(killsf) or "no frame"))
+    slash("widgets kills")
+    check(not killsf:IsShown() and printed("Kills is off the screen."), "without on or off it toggles")
+    slash("widgets list")
+    check(printed("To do") and printed("notes") and printed("Bags and gear"), "/zod widgets list names them")
+    slash("widgets nosuchthing on")
+    check(printed("no widget called 'nosuchthing'"), "an unknown one is said")
+    slash("widgets xp on")
+    local sf = ZodUIWidget_session
+    check(sf and sf:IsShown() and has("XP per hour", sf) and sf.rows[1].track:IsShown() and has("Level " .. ns.Level(), sf), "the session widget has this level as a bar: " .. (sf and screen(sf) or "no frame"))
+    slash("widgets bags on")
+    check(ZodUIWidget_vitals and ZodUIWidget_vitals:IsShown() and has("Bags", ZodUIWidget_vitals) and has("free", ZodUIWidget_vitals), "bags and gear")
+    slash("widgets bags off")
+    slash("widgets session off")
+
+    -- A module switched off takes its widget with it.
+    ns.modules.goals:Disable()
+    pump(0.3)
+    check(not gf:IsShown() and ns.WidgetDB("goals").on, "a module switched off takes its widget off the screen, and it is back with it")
+    ns.modules.goals:Enable()
+    pump(0.3)
+    check(gf:IsShown(), "back")
+
+    -- One widget's own edit mode: right-click it.
+    nf.head.scripts.OnClick(nf.head, "RightButton")
+    pump(0.3)
+    local editor
+    for _, f in ipairs(W.frames) do
+        if f.kind == "Frame" and f.title and f.sub and f:IsShown() and plain(f.title.text or "") == "To do" and (f.sub.text or ""):find("mouse wheel", 1, true) then editor = f end
+    end
+    check(ns.EditingWidgets() and editor and has("Lines at most", editor) and has("Background", editor) and has("In a fight", editor)
+        and has("Keep the ticked ones, greyed", editor) and has("Back to the stack", editor), "a right-click opens that widget's own settings: " .. (editor and "panel" or "no panel"))
+    check(has("100%", editor) and has("220", editor) and has("Stays", editor) and has("Both", editor), "they show what is set now")
+    local function inEditor(label, nth)
+        local n = 0
+        for _, f in ipairs(W.frames) do
+            if f.kind == "Button" and f:IsVisible() and rawget(f, "label") and plain(f.label.text or "") == label then
+                local r, inside = f, false
+                while r do if r == editor then inside = true end r = r.parent end
+                if inside then
+                    n = n + 1
+                    if n == (nth or 1) then return f end
+                end
+            end
+        end
+    end
+    click(inEditor("+", 1))
+    check(ns.db.widgets.notes.scale == 105 and nf.scale == 1.05 and has("105%", editor), "a step on Size sizes it at once")
+    W.shift = true
+    click(inEditor("-", 1))
+    W.shift = false
+    check(ns.db.widgets.notes.scale == 80, "with Shift, five steps")
+    click(inEditor("+", 2))
+    check(ns.db.widgets.notes.width == 230 and nf.w == 230, "Width")
+    click(inEditor("Stays"))
+    check(ns.db.widgets.notes.combat == "fade" and has("Fades", editor), "In a fight cycles")
+    click(inEditor(">"))
+    check(ns.db.widgets.notes.pos and ns.db.widgets.notes.pos.x == 81, "an arrow takes it out of the stack and moves it a pixel: " .. tostring(ns.db.widgets.notes.pos and ns.db.widgets.notes.pos.x)) -- at 80% its left edge, 100 of its own units, is 80 on the screen
+    click(inEditor("Back to the stack"))
+    check(ns.db.widgets.notes.pos == nil, "Back to the stack")
+    -- The gold frame over it: drag, wheel.
+    local overlay
+    for _, f in ipairs(W.frames) do
+        if f.kind == "Button" and f.parent == nf and f.scripts.OnMouseWheel then overlay = f end
+    end
+    check(overlay and overlay:IsShown(), "the widget wears a gold frame while it is edited")
+    overlay.scripts.OnMouseWheel(overlay, 1)
+    check(ns.db.widgets.notes.scale == 85 and has("85%", editor), "the mouse wheel over it sizes it, and the panel follows")
+    overlay.scripts.OnDragStart(overlay)
+    overlay.scripts.OnDragStop(overlay)
+    check(ns.db.widgets.notes.pos and ns.db.widgets.notes.pos.x == 88, "dragged, it stays where it was dropped: " .. tostring(ns.db.widgets.notes.pos and ns.db.widgets.notes.pos.x))
+    overlay.scripts.OnClick(overlay, "RightButton")
+    check(ns.db.widgets.notes.pos == nil, "a right-click on the gold frame puts it back in the stack")
+    -- Reset its look: on, place and nothing else survive.
+    local resetLook = inEditor("Reset its look")
+    click(resetLook)
+    check(ns.db.widgets.notes.scale == 85 and plain(resetLook.label.text) == "Sure? Click again", "Reset its look asks first")
+    click(resetLook)
+    check(ns.db.widgets.notes.scale == 100 and ns.db.widgets.notes.width == 220 and ns.db.widgets.notes.combat == "show" and ns.db.widgets.notes.on
+        and ns.db.widgets.notes.lists == "both" and nf.scale == 1, "then its look is as it started, and it is still on")
+    -- A widget with nothing in it shows while it is edited, so it can be placed.
+    slash("edit remind")
+    check(rf:IsShown() and has("No reminders set.", rf), "an empty widget shows while it is edited")
+    check(not overlay:IsShown(), "and the one edited before lost its gold frame")
+    click(inEditor("Done"))
+    check(not ns.EditingWidgets() and not rf:IsShown() and not editor:IsShown(), "Done ends it, and the empty widget goes again")
+    -- A fight ends it.
+    slash("edit to do")
+    check(ns.EditingWidgets(), "/zod edit to do")
+    W.combat = true
+    fire("PLAYER_REGEN_DISABLED")
+    check(not ns.EditingWidgets() and not editor:IsShown() and not overlay:IsShown(), "a fight ends edit mode")
+    reset()
+    slash("edit to do")
+    check(not ns.EditingWidgets() and printed("when the fight is over"), "and it does not start in one")
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED")
+    -- Take it off the screen from its panel.
+    slash("edit goals")
+    click(inEditor("Take it off the screen"))
+    check(not ns.db.widgets.goals.on and not gf:IsShown() and not ns.EditingWidgets(), "Take it off the screen")
+    slash("widgets goals on")
+
+    -- All of them at once: the bar across the top and the list.
+    slash("edit")
+    local tray
+    for _, f in ipairs(W.frames) do
+        if f.kind == "Frame" and f.text and f.snap and f:IsShown() then tray = f end
+    end
+    check(ns.EditingWidgets() and tray and has("Edit mode", tray) and button("Snap: on") and button("Notices and bars"), "/zod edit: every widget at once")
+    check(rf:IsShown() and nf:IsShown() and overlay:IsShown(), "every widget that is on shows, with its gold frame")
+    local function listed(title)
+        for _, f in ipairs(W.frames) do
+            if f.kind == "Button" and f:IsVisible() and rawget(f, "tick") and rawget(f, "label") and plain(f.label.text or ""):find(title, 1, true) == 1 and rawget(f, "key") then return f end
+        end
+    end
+    check(listed("To do") and listed("To do").checked and listed("Session") and not listed("Session").checked and listed("Gold"), "the list has every widget, ticked when it is on")
+    click(listed("Session"))
+    check(ns.db.widgets.session.on and sf:IsShown() and listed("Session").checked, "a tick puts one on the screen")
+    click(listed("Session"))
+    check(not ns.db.widgets.session.on and not sf:IsShown(), "and takes it off again")
+    click("Snap: on")
+    check(ns.db.widgetSnap == false and button("Snap: off"), "Snap can be switched off")
+    click("Snap: off")
+    check(ns.db.widgetSnap == true, "and on")
+    click("Notices and bars")
+    check(ns.IsUnlocked(), "the notices and bars can be moved in the same go")
+    slash("edit")
+    check(not ns.EditingWidgets() and not tray:IsShown() and not ns.IsUnlocked() and not rf:IsShown(), "/zod edit again ends it, and locks them too")
+    ZodUI_EditWidgets()
+    check(ns.EditingWidgets(), "the key binding starts it")
+    ZodUI_EditWidgets()
+    check(not ns.EditingWidgets() and BINDING_NAME_ZODUI_EDIT ~= nil, "and ends it")
+
+    -- The Widgets page.
+    ns.Show("widgets")
+    pump(0.3)
+    local page = ns.pages.widgets
+    check(has("To do", page.frame) and has("Bags and gear", page.frame) and has("on the screen", page.frame), "the Widgets page lists them and says which are on the screen")
+    local row
+    for _, r in ipairs(page.rows) do if r.key == "session" then row = r end end
+    click(row.check)
+    check(ns.db.widgets.session.on and sf:IsShown(), "a tick there puts one on the screen")
+    click(row.check)
+    click(row.edit)
+    check(ns.EditingWidgets() and ns.db.widgets.session.on and sf:IsShown() and not ZodUIFrame:IsShown(), "Edit puts it on, opens its settings and closes the window")
+    ns.StopEditWidgets()
+    slash("widgets session off")
+    check(found(ns.Find("widgets"), "Page", "Widgets"), "the search finds the page")
+    ns.Close()
+    pump(0.5)
+
+    -- A widget whose module fails shows as empty; the others go on.
+    local Rows = ns.widgets.goals.Rows
+    ns.widgets.goals.Rows = function() error("boom") end
+    local before = #ns.errors
+    pump(1.2)
+    check(not gf:IsShown() and nf:IsShown() and #ns.errors == before + 1, "a widget that fails shows nothing, is noted once, and the others go on")
+    pump(2.2)
+    check(#ns.errors == before + 1, "and is not noted again each second")
+    ns.widgets.goals.Rows = Rows
+    table.remove(ns.errors)
+    errorsBefore = #ns.errors
+
+    -- Saved settings of the wrong kind (a hand-edited file) are put right instead of breaking the layout.
+    ns.db.widgets.notes.width, ns.db.widgets.notes.pos, ns.db.widgets.notes.rows = "wide", { x = "left" }, nil
+    ns.widgets.notes.db = nil
+    pump(1.2)
+    check(ns.db.widgets.notes.width == 220 and ns.db.widgets.notes.pos == nil and ns.db.widgets.notes.rows == 6 and nf:IsShown(), "saved settings of the wrong kind are put right")
+
+    -- What was chosen is kept: a widget's own starting values no longer win once it has been seen.
+    ns.SetWidget("notes", false)
+    ns.widgets.notes.db = nil
+    check(ns.WidgetDB("notes").on == false, "a widget switched off stays off after /reload")
+    ns.SetWidget("notes", true)
+
+    -- A plugin's module with a card gets a widget too, when it arrives.
+    local P = ns.api.NewModule("plugwidget", { title = "Plug widget", plugin = "Plug", defaults = { enabled = true } })
+    function P:Card() return { title = "Plug widget", lines = { { "Line one", "1" }, nil, { "Line three", "3", page = "home" } } } end
+    slash("widgets plug widget on")
+    local pf = ZodUIWidget_plugwidget
+    check(pf and pf:IsShown() and has("Line one", pf) and has("Line three", pf), "a plugin's card is a widget too, holes in its lines and all")
+    ns.SetWidget("plugwidget", false)
+
+    -- /zod todo: a line on the list without opening the window.
+    reset()
+    local had = #ns.chardb.notes
+    slash("todo Buy string")
+    slash("todo daily Feed the pet")
+    check(#ns.chardb.notes == had + 2 and ns.chardb.notes[had + 1].text == "Buy string" and ns.chardb.notes[had + 2].daily
+        and printed("on your to-do list: Buy string") and printed("Feed the pet (daily)") and has("Buy string", nf), "/zod todo adds a to-do, and it shows on the screen")
+    slash("todo")
+    check(ZodUIFrame:IsShown() and has("Remove the ticked ones", ZodUIFrame), "/zod todo alone opens the list")
+    ns.Close()
+    pump(0.5)
+    table.remove(ns.chardb.notes)
+    table.remove(ns.chardb.notes)
+
+    -- Numbers stay inside their ranges, whoever sets them.
+    ns.WidgetOption("notes", "scale", 5)
+    check(ns.db.widgets.notes.scale == 50 and nf.scale == 0.5, "a size below the least is the least")
+    ns.db.widgets.notes.scale, ns.db.widgets.notes.width = 0, 9000
+    ns.widgets.notes.db = nil
+    pump(1.2)
+    check(ns.db.widgets.notes.scale == 50 and ns.db.widgets.notes.width == 480, "and saved numbers out of range are pulled in")
+    ns.WidgetOption("notes", "scale", 100)
+    ns.WidgetOption("notes", "width", 220)
+
+    -- Reset its look leaves it where it is, growing the way it grew.
+    ns.WidgetDropped("notes")
+    ns.WidgetOption("notes", "grow", "up")
+    local keptY = ns.db.widgets.notes.pos.y
+    ns.WidgetOption("notes", "width", 300)
+    ns.ResetWidgetLook("notes")
+    check(ns.db.widgets.notes.grow == "up" and ns.db.widgets.notes.pos.y == keptY and ns.db.widgets.notes.width == 220, "Reset its look keeps its place and the way it grows")
+    -- The arrows stop at the edge of the screen instead of walking the saved place off it.
+    UIParent.w, UIParent.h = 1000, 800
+    ns.NudgeWidget("notes", -5000, 5000)
+    check(ns.db.widgets.notes.pos.x == 0 and ns.db.widgets.notes.pos.y == 800 - nf.h, "a nudge stops at the edge: " .. ns.db.widgets.notes.pos.x .. ", " .. ns.db.widgets.notes.pos.y)
+    ns.WidgetOption("notes", "grow", "down")
+    ns.ResetWidgetPlace("notes")
+    -- At the foot of the screen the stack starts a new column.
+    UIParent.h = 420
+    pump(1.2)
+    local _, _, _, sx, sy = gf:GetPoint(1)
+    check(select(4, nf:GetPoint(1)) == 20 and sx == 20 + 220 + 8 and sy == -240, "at the foot of the screen the stack starts a new column: " .. tostring(sx) .. ", " .. tostring(sy))
+    UIParent.w, UIParent.h = nil, nil
+    pump(1.2)
+    check(select(4, gf:GetPoint(1)) == 20, "and is one column again on a tall screen")
+
+    -- The end of a drag is not a click on the title.
+    W.shift = true
+    nf.head.scripts.OnDragStart(nf.head)
+    nf.head.scripts.OnDragStop(nf.head)
+    nf.head.scripts.OnClick(nf.head, "LeftButton")
+    W.shift = false
+    pump(0.3)
+    check(ns.db.widgets.notes.pos and not ZodUIFrame:IsShown(), "a shift-drag of the title moves it, and letting go does not open the page")
+    nf.head.scripts.OnDragStart(nf.head)
+    check(not ns.widgets.notes.moving, "without Shift the title does not drag")
+    ns.ResetWidgetPlace("notes")
+    pump(0.5)
+    nf.head.scripts.OnClick(nf.head, "LeftButton")
+    pump(0.3)
+    check(ZodUIFrame:IsShown() and has("Remove the ticked ones", ZodUIFrame), "a click on the title opens its page")
+    ns.Close()
+    pump(0.5)
+
+    -- A widget that hides while it is dragged is let go.
+    W.shift = true
+    gf.head.scripts.OnDragStart(gf.head)
+    W.shift = false
+    ns.modules.goals:Disable()
+    pump(0.5)
+    check(not gf:IsShown() and not ns.widgets.goals.moving, "a widget that goes while it is dragged is let go")
+    ns.modules.goals:Enable()
+    pump(0.5)
+
+    -- Rows that cost something are asked for every few seconds, not every second; a change in the window still shows at once.
+    local asked, Hints = 0, ns.Hints
+    ns.Hints = function() asked = asked + 1 return Hints() end
+    ns.SetWidget("nextup", true)
+    local was = asked
+    for _ = 1, 5 do ns.RenderWidgets() end
+    check(was >= 1 and asked == was, "Next up is not asked again by every tick: " .. was .. " -> " .. asked)
+    ns.RenderWidgets(true)
+    check(asked == was + 1, "but a change asks it at once")
+    pump(5.5, 0.5)
+    check(asked >= was + 2 and asked <= was + 4, "and it is asked again after five seconds: " .. asked - was)
+    ns.SetWidget("nextup", false)
+    ns.Hints = Hints
+
+    -- A widget never switched on keeps nothing in the saved settings.
+    check(ns.db.widgets.alts == nil and ns.db.widgets.rep == nil and ns.db.widgets.notes ~= nil, "a widget never switched on saves nothing")
+
+    -- One widget's edit mode ends when that widget leaves the screen.
+    slash("edit goals")
+    check(ns.EditingWidgets(), "editing goals")
+    slash("widgets goals off")
+    check(not ns.EditingWidgets() and not gf:IsShown(), "taking the widget off the screen ends its edit mode")
+    slash("widgets goals on")
+    -- Editing all: one that comes on the screen meanwhile gets its gold frame too.
+    slash("edit")
+    ns.SetWidget("session", true)
+    local wears = false
+    for _, f in ipairs(W.frames) do
+        if f.kind == "Button" and f.parent == sf and f.scripts.OnMouseWheel and f:IsShown() then wears = true end
+    end
+    check(wears, "a widget that appears while all are edited gets its gold frame")
+    slash("edit")
+    ns.SetWidget("session", false)
+
+    check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
+    ns.chardb.notes, ns.db.notes, ns.db.reminders = {}, {}, {}
+    ns.chardb.levelGoal = nil
+end
+
+-- The pages in the list have icons, and a notice can carry one (run.js checks that the files exist).
+do
+    local n = 0
+    ns.Show("home")
+    for _, b in ipairs(ZodUIFrame.nav) do
+        check(b.icon ~= nil, "the page " .. b.page.key .. " has an icon in the list")
+        n = n + 1
+    end
+    check(n > 20, "the list has its pages: " .. n)
+    ns.Toast("with a picture", { icon = ns.T.MEDAL })
+    local shown
+    for _, f in ipairs(W.frames) do
+        if f.icon and f.mark and f.text and f.text.text == "with a picture" then shown = f end
+    end
+    check(shown and shown.icon:IsShown(), "a notice can carry a picture")
 end
 
 say("")

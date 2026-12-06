@@ -120,7 +120,7 @@ function M:GetFont() return "Fonts\\FRIZQT__.TTF", self.size or 10, "" end
 function M:SetFont(_, size) self.size = size end
 function M:SetWordWrap(v) self.wrap = v and true or false end
 function M:GetStringWidth()
-    local plain = (self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "")
+    local plain = (self.text or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", ""):gsub("|T.-|t", "xxx")
     return #plain * 6
 end
 function M:GetStringHeight() return 12 end

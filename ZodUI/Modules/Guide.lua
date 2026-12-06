@@ -463,6 +463,10 @@ local function MakePin(parent)
     p.num = T.Text(p, "GameFontHighlightSmall")
     p.num:SetPoint("CENTER", 0, 0)
     p.num:SetJustifyH("CENTER")
+    p.boss = p:CreateTexture(nil, "OVERLAY") -- a skull over a boss's pin; the number stays, the text refers to it
+    p.boss:SetTexture(T.ICONS .. "boss")
+    p.boss:SetSize(14, 14)
+    p.boss:SetPoint("BOTTOM", p, "TOP", 0, 1)
     p:EnableMouse(true)
     p:SetScript("OnEnter", function(self) T.ShowTip(self, self.tipTitle, self.tip) end)
     p:SetScript("OnLeave", function() T.HideTip() end)
@@ -709,6 +713,9 @@ function M:Draw(draw)
             local c = (i == cur and T.GOLD) or (i <= last and { 0.3, 0.3, 0.3 }) or (s.boss and { 0.55, 0.15, 0.12 }) or { 0.2, 0.25, 0.3 }
             T.Flat(p, c, s.optional and 0.6 or 1, i == cur and { 1, 1, 1 } or T.BORDER)
             p.num:SetText(tostring(i))
+            local grey = i <= last and 0.45 or 1
+            p.boss:SetVertexColor(grey, grey, grey, 1)
+            p.boss:SetShown(s.boss and true or false)
             p.num:SetTextColor(i == cur and 0 or 1, i == cur and 0 or 1, i == cur and 0 or 1)
             p.tipTitle = i .. ". " .. s.title .. (s.optional and " (optional)" or "") .. (i <= last and " - done" or "")
             p.tip = s.text

@@ -2,7 +2,7 @@
 ## Title: |cffffd100Zod|rUI Load Timer
 ## Notes: Times how long each addon takes to load and what it costs at login. Its name starts with !!! so the game loads it before the others. ZodUI shows the result: /zod load.
 ## Author: Jonathan
-## Version: 1.3.0
+## Version: 1.5.0
 ## SavedVariables: ZodUILoadDB
 ## IconTexture: Interface\AddOns\ZodUI\Media\Logo
 

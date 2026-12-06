@@ -62,6 +62,9 @@ local function New()
     toast.mark:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
     toast.mark:SetPoint("TOPLEFT", inset, -inset)
     toast.mark:SetSize(3, HEIGHT - 2)
+    toast.icon = toast:CreateTexture(nil, "ARTWORK")
+    toast.icon:SetSize(24, 24)
+    toast.icon:SetPoint("LEFT", 12, 0)
     toast.text = T.Text(toast, "GameFontHighlight")
     toast.text:SetPoint("LEFT", 16, 0)
     toast.text:SetJustifyH("LEFT")
@@ -100,12 +103,19 @@ function ns.Toast(msg, opts)
     local toast = table.remove(pool) or New()
     toast.click = opts and opts.click or nil
     toast.hint = opts and opts.hint or nil
+    -- opts.icon: a picture before the words. The frames are reused, so one without puts the words back.
+    local icon = opts and opts.icon
+    local left = icon and 42 or 16
+    if icon then toast.icon:SetTexture(icon) end
+    toast.icon:SetShown(icon ~= nil)
+    toast.text:ClearAllPoints()
+    toast.text:SetPoint("LEFT", left, 0)
     toast.text:SetText(msg)
     -- As wide as the words, up to 440 px; a longer notice wraps to a second line (past that it ends in ...,
     -- and the whole of it is in chat and /zod log).
-    local width = math.min(440, math.max(220, math.ceil(T.TextWidth(toast.text)) + 1 + 32))
+    local width = math.min(440, math.max(220, math.ceil(T.TextWidth(toast.text)) + 1 + left + 16))
     toast:SetWidth(width)
-    toast.text:SetWidth(width - 32)
+    toast.text:SetWidth(width - left - 16)
     local height = math.max(HEIGHT, math.ceil(toast.text:GetStringHeight() or 0) + 16)
     toast:SetHeight(height)
     toast.mark:SetHeight(height - 2 * (toast.inset or 1))

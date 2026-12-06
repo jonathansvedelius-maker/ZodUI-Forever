@@ -215,6 +215,24 @@ local function Progress(goal)
     return have >= goal.want and T.Paint(text, T.GREEN) or text, have
 end
 
+-- For the widget on the screen: every goal as { name, have, want, text }, the level and gold goals first.
+function M:Progress()
+    local out = {}
+    if ns.chardb.levelGoal then
+        local level = ns.Level() or 0
+        out[#out + 1] = { name = "Level", have = level, want = ns.chardb.levelGoal, text = level .. " / " .. ns.chardb.levelGoal }
+    end
+    if ns.chardb.goldGoal then
+        local text, have, want = GoldProgress()
+        out[#out + 1] = { name = "Gold", have = have, want = want, text = text }
+    end
+    for _, goal in ipairs(List()) do
+        local text, have = Progress(goal)
+        out[#out + 1] = { name = goal.name, have = have, want = goal.want, text = text }
+    end
+    return out
+end
+
 function M:Find(part, add, has)
     if ns.chardb.goldGoal and has("gold") then add("Goal", "Gold", ns.Money(ns.chardb.goldGoal, true), "goals") end
     for _, goal in ipairs(List()) do

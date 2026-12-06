@@ -246,7 +246,7 @@ end
 -- The minimap button and the game's addon menu (the button by the minimap)
 ---------------------------------------------------------------------------
 
-local ICON = "Interface\\AddOns\\UndeadRoute\\Media\\Icon" -- tools/icon.js draws it
+local ICON = "Interface\\AddOns\\UndeadRoute\\Media\\Icon" -- made by ZodUI's tools/icons.py
 local mini
 
 -- What a click does, from the minimap button or the addon menu: left opens the route, right the tracker.

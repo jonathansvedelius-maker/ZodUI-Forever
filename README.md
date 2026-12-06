@@ -1,5 +1,7 @@
 # ZodUI and Undead Route for WoW Forever
 
+![A hooded adventurer follows a golden trail towards a castle](ZodUI/tools/art/banner.jpg)
+
 Two addons for WoW Forever:
 
 - **ZodUI**: a companion suite in one window (`/zod`): session and XP stats, loot log and rolls, gold, your characters, a dungeon guide, alerts and more. See [ZodUI/README.md](ZodUI/README.md).

@@ -10,6 +10,9 @@ T.WHITE = "Interface\\Buttons\\WHITE8x8"
 T.TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 T.LOGO = "Interface\\AddOns\\ZodUI\\Media\\Logo" -- the hammer in a sun, 64x64
 
+T.MEDAL = "Interface\\AddOns\\ZodUI\\Media\\Medal" -- a milestone reached; MedalGrey is one that is not
+T.ICONS = "Interface\\AddOns\\ZodUI\\Media\\Icons\\" -- white 32x32 icons to tint, made by tools/icons.py
+
 T.GOLD = { 1, 0.82, 0 }
 T.WINDOW = { 0.06, 0.06, 0.08 }
 T.PANEL = { 0.10, 0.10, 0.12 }

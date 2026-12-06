@@ -87,7 +87,7 @@ function M:Check(quiet)
                 done[m.key] = time()
                 new = new + 1
                 if not quiet then
-                    ns.Alert("Milestone: " .. m.name .. ". " .. m.what .. ".")
+                    ns.Alert("Milestone: " .. m.name .. ". " .. m.what .. ".", { icon = T.MEDAL })
                     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
                     if self.db.guild and IsInGuild and IsInGuild() and send then send("Milestone: " .. m.name .. "!", "GUILD") end
                 end
@@ -149,7 +149,8 @@ ns.AddPage({
                 local ok, v = pcall(m.value)
                 state = "|cff999999" .. ns.Comma(ok and type(v) == "number" and math.max(0, v) or 0) .. " / " .. ns.Comma(m.goal) .. "|r"
             end
-            rows[#rows + 1] = { (done[m.key] and "" or "|cff999999") .. m.name .. (done[m.key] and "" or "|r"), m.what, state }
+            local medal = "|T" .. T.MEDAL .. (done[m.key] and "" or "Grey") .. ":16:16|t "
+            rows[#rows + 1] = { medal .. (done[m.key] and "" or "|cff999999") .. m.name .. (done[m.key] and "" or "|r"), m.what, state }
         end
         page.head:SetText(n .. " of " .. #M.LIST .. " milestones reached")
         page.list:SetRows(rows)

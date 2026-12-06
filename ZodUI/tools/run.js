@@ -46,6 +46,15 @@ if (fs.existsSync(twin) && fs.readFileSync(twin, "utf8") !== fs.readFileSync(pat
     process.exit(1);
 }
 
+// A page's icon is named in Core/Window.lua; a missing file shows as a green square in the game.
+const iconList = /for key in \(([\s\S]*?)\):gmatch/.exec(fs.readFileSync(path.join(addonDir, "Core", "Window.lua"), "utf8"));
+const icons = iconList ? iconList[1].replace(/[".]/g, " ").trim().split(/\s+/).concat("search", "boss") : [];
+const noIcon = icons.filter((name) => !fs.existsSync(path.join(addonDir, "Media", "Icons", name + ".tga")));
+if (icons.length < 20 || noIcon.length) {
+    console.log("Missing in Media/Icons: " + (noIcon.join(", ") || "the list in Core/Window.lua was not found"));
+    process.exit(1);
+}
+
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
 

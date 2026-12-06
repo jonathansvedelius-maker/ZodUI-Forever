@@ -43,7 +43,8 @@ function M:Add(minutes, text, every)
     if minutes < 1 or minutes > MOST then return false, "The minutes must be between 1 and " .. ns.Comma(MOST) .. " (a week)." end
     if text == "" then return false, "Type what to be reminded of." end
     local list = List()
-    list[#list + 1] = { text = text:sub(1, MAX_LEN), at = time() + minutes * 60, every = every and minutes or nil }
+    -- from: when it was set, so the widget can show how far along the wait is
+    list[#list + 1] = { text = text:sub(1, MAX_LEN), at = time() + minutes * 60, every = every and minutes or nil, from = time() }
     Sort(list)
     ns.Refresh()
     return true, "In " .. ns.Duration(minutes * 60) .. ": " .. text:sub(1, MAX_LEN) .. (every and (", then every " .. ns.Duration(minutes * 60)) or "")
@@ -65,7 +66,7 @@ function M:Snooze(minutes)
     local list, n = List(), 0
     for _, entry in ipairs(list) do
         if entry.due then
-            entry.due, entry.at = nil, time() + (minutes or SNOOZE) * 60
+            entry.due, entry.at, entry.from = nil, time() + (minutes or SNOOZE) * 60, time()
             n = n + 1
         end
     end
@@ -166,6 +167,7 @@ ns.Every(1, function()
             fired = true
             if entry.every then
                 entry.at = now + entry.every * 60 -- counted from now: one missed while away rings once, not once per round
+                entry.from = now
             else
                 entry.due = true
             end

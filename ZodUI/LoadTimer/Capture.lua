@@ -22,6 +22,13 @@ local ADDON = ...
 -- than that). So the first SCREEN readings after login are the loading screen's, the rest
 -- what came after it.
 --
+-- Asking after every addon every frame for ten seconds cost this addon some 30 ms of its own. So past the
+-- loading screen a frame asks after the addons that have cost something (the active ones) and, in one call, after
+-- all addons together. Only when the active ones add up to less than that is every other addon asked after too,
+-- and the ones that cost something join the active ones. Each frame is still split exactly, addon by addon; the
+-- profiler's session averages are not used (on this client an addon's average is not over the same frames as
+-- the overall one: !!!ZodUILoad 1.4.0, reverted). Without the overall figure every addon is read every frame.
+--
 -- Kept in ZodUILoadDB.runs, newest first, the last KEEP loads:
 --   { at = time(), kind = "login" | "reload", addons = ms from this file to PLAYER_LOGIN,
 --     world = ms from PLAYER_LOGIN until in the world, rows = { { name, ms }, ... },
@@ -30,6 +37,8 @@ local ADDON = ...
 --     login = { { name, ms after the loading screen, costliest frame ms, ms in the loading screen }, ... }
 --       (added SETTLE seconds in the world),
 --     before = { [name] = ms in the frames before login }, frames = how many were followed,
+--     check = { all addons' cost as the game summed it, the part put on an addon, frames every addon was
+--       read in, addon readings in all } over the frames followed, to check the split by,
 --     trace = the first frames: { phase (0 loading screen, 1 after it), ms since the last, all addons' cost } }
 
 local KEEP = 5
@@ -68,10 +77,33 @@ local before, after = {}, {}     -- [name] = ms in the frames before login / fro
 local SCREEN = 2                 -- readings after login that are still the loading screen's
 local sinceLogin = 0             -- readings taken since PLAYER_LOGIN, this one included
 local frames, trace, lastFrame = 0, {}, start
+local active, isActive = {}, {}  -- the addons that have cost something, read every frame past the loading screen
+local TOLERANCE = 0.005          -- ms the active ones may fall short of all addons' cost before every addon is read
+local overall, counted, sweeps, reads = 0, 0, 0, 0
 
 local function Metric(name, metric)
     local ok, value = pcall(profiler.GetAddOnMetric, name, metric)
     return ok and type(value) == "number" and value or 0
+end
+
+local function Overall(metric)
+    if not profiler.GetOverallMetric then return nil end
+    local ok, value = pcall(profiler.GetOverallMetric, metric)
+    return ok and type(value) == "number" and value or nil
+end
+
+-- Adds an addon's cost in the last frame to into and returns it; one that cost something becomes active.
+local function Read(name, into)
+    reads = reads + 1
+    local ms = Metric(name, LAST_TIME)
+    if ms > 0 then
+        into[name] = (into[name] or 0) + ms
+        if not isActive[name] then
+            isActive[name] = true
+            active[#active + 1] = name
+        end
+    end
+    return ms
 end
 
 local function Finish()
@@ -91,6 +123,7 @@ local function Finish()
         if ms > 0 then kept[name] = Round(ms) end
     end
     run.login, run.before, run.frames, run.trace = login, kept, frames, trace
+    run.check = { Round(overall), Round(counted), sweeps, reads }
 end
 
 local function OnUpdate()
@@ -98,19 +131,27 @@ local function OnUpdate()
     if loginAt then sinceLogin = sinceLogin + 1 end
     local screen = sinceLogin <= SCREEN
     local into = screen and before or after
-    for i = 1, #names do
-        local name = names[i]
-        local ms = Metric(name, LAST_TIME)
-        if ms > 0 then into[name] = (into[name] or 0) + ms end
+    local all = Overall(LAST_TIME)
+    local sum = 0
+    if screen or not all then
+        -- The loading screen, or no overall figure to check by: every addon.
+        for i = 1, #names do sum = sum + Read(names[i], into) end
+        sweeps = sweeps + 1
+    else
+        for i = 1, #active do sum = sum + Read(active[i], into) end
+        if all - sum > TOLERANCE then
+            -- Someone else cost something this frame: ask the rest, the ones found join the active ones.
+            for i = 1, #names do
+                local name = names[i]
+                if not isActive[name] then sum = sum + Read(name, into) end
+            end
+            sweeps = sweeps + 1
+        end
     end
+    overall, counted = overall + (all or sum), counted + sum
     frames = frames + 1
     if frames <= TRACE then
-        local all = 0
-        if profiler.GetOverallMetric then
-            local ok, value = pcall(profiler.GetOverallMetric, LAST_TIME)
-            all = ok and type(value) == "number" and value or 0
-        end
-        trace[frames] = { screen and 0 or 1, Round(now - lastFrame), Round(all) }
+        trace[frames] = { screen and 0 or 1, Round(now - lastFrame), Round(all or 0) }
     end
     lastFrame = now
     if worldAt and now - worldAt >= SETTLE * 1000 then Finish() end
@@ -137,6 +178,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2)
             if type(ZodUILoadDB.runs) ~= "table" then ZodUILoadDB.runs = {} end
         elseif loginAt then
             late[#late + 1] = arg1
+            if following then names[#names + 1] = arg1 end
         else
             rows[#rows + 1] = { arg1, Round(now - last) }
             names[#names + 1] = arg1
