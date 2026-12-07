@@ -46,17 +46,34 @@ if (fs.existsSync(twin) && fs.readFileSync(twin, "utf8") !== fs.readFileSync(pat
     process.exit(1);
 }
 
-// A page's icon is named in Core/Window.lua; a missing file shows as a green square in the game.
-const iconList = /for key in \(([\s\S]*?)\):gmatch/.exec(fs.readFileSync(path.join(addonDir, "Core", "Window.lua"), "utf8"));
+// A page's icon is named in Core/Skin.lua; a missing file shows as a green square in the game.
+const iconList = /for key in \(([\s\S]*?)\):gmatch/.exec(fs.readFileSync(path.join(addonDir, "Core", "Skin.lua"), "utf8"));
 const icons = iconList ? iconList[1].replace(/[".]/g, " ").trim().split(/\s+/).concat("search", "boss") : [];
 const noIcon = icons.filter((name) => !fs.existsSync(path.join(addonDir, "Media", "Icons", name + ".tga")));
 if (icons.length < 20 || noIcon.length) {
-    console.log("Missing in Media/Icons: " + (noIcon.join(", ") || "the list in Core/Window.lua was not found"));
+    console.log("Missing in Media/Icons: " + (noIcon.join(", ") || "the list in Core/Skin.lua was not found"));
     process.exit(1);
 }
 
-const L = lauxlib.luaL_newstate();
-lualib.luaL_openlibs(L);
+// Ashen Light's textures: a path in the code with no file, or a file the game can't draw.
+const ashen = new Set();
+for (const m of fs.readFileSync(path.join(addonDir, "Core", "Skin.lua"), "utf8").matchAll(/MEDIA \.\. "(\w+)"/g)) ashen.add(m[1]);
+for (const name of ashen) {
+    const file = path.join(addonDir, "Media", "Ashen", name + ".tga");
+    const d = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    const pow2 = (n) => n > 0 && (n & (n - 1)) === 0;
+    const w = d && d.readUInt16LE(12), h = d && d.readUInt16LE(14);
+    if (!d || d[2] !== 2 || d[16] !== 32 || !pow2(w) || !pow2(h) || d.length < 18 + w * h * 4 || (name.startsWith("Edge") && w !== h * 8)) {
+        console.log("Media/Ashen/" + name + ".tga: missing, or not an uncompressed 32-bit TGA with power-of-two sides");
+        process.exit(1);
+    }
+}
+if (ashen.size < 8) {
+    console.log("Media/Ashen: the texture names in Core/Skin.lua were not found");
+    process.exit(1);
+}
+
+let L;
 
 function run(code, name) {
     if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring("@" + name)) !== lua.LUA_OK
@@ -67,8 +84,15 @@ function run(code, name) {
 }
 
 const quote = (file) => "[==========[" + fs.readFileSync(path.join(addonDir, file), "utf8") + "]==========]";
-run("ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}", "files");
-run("COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}", "companion");
-run(fs.readFileSync(path.join(__dirname, "stub.lua"), "utf8"), "stub.lua");
-const script = process.argv.includes("--bench") ? "bench.lua" : "test.lua";
-run(fs.readFileSync(path.join(__dirname, script), "utf8"), script);
+// Once in each look that draws its own way: Ashen Light and the game's (TEST_LOOK in test.lua).
+for (const look of ["ashen", "game"]) {
+    console.log("=== look: " + look);
+    L = lauxlib.luaL_newstate();
+    lualib.luaL_openlibs(L);
+    run(`TEST_LOOK = "${look}"`, "look");
+    run("ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}", "files");
+    run("COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}", "companion");
+    run(fs.readFileSync(path.join(__dirname, "stub.lua"), "utf8"), "stub.lua");
+    const script = process.argv.includes("--bench") ? "bench.lua" : "test.lua";
+    run(fs.readFileSync(path.join(__dirname, script), "utf8"), script);
+}

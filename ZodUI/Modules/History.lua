@@ -125,7 +125,7 @@ ns.AddPage({
         chart.slot = slot
         for i = 1, BARS do
             local bar = chart:CreateTexture(nil, "ARTWORK")
-            bar:SetTexture(T.WHITE)
+            bar:SetTexture(T.FILL)
             bar:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.85)
             bar:SetPoint("BOTTOMLEFT", chart, "BOTTOMLEFT", 10 + (i - 1) * slot + 5, 24)
             bar:SetSize(slot - 10, 1)

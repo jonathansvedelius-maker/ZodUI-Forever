@@ -70,7 +70,7 @@ M:On("HARDCORE_DEATHS", function(self, _, name)
     local list = HardcoreList()
     table.insert(list, 1, { name = name, at = time() })
     while #list > HC_KEEP do table.remove(list) end
-    if self.db.hardcore then ns.Alert("Hardcore: " .. name .. " has died.") end
+    if self.db.hardcore then ns.Alert("Hardcore: " .. name .. " has died.", { kind = "error" }) end
     ns.Refresh()
 end)
 

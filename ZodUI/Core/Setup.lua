@@ -63,6 +63,10 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.73.0", {
+        "A new look, Ashen Light: dark slate in gold frames, on every window, widget and notice. It is on now; /zod look forever or /zod look modern goes back (Settings > General > Look), and your accent colour is there too.",
+        "Buttons show when they are pressed and when they can't be used, and notices are coloured by what they tell.",
+    } },
     { "0.72.0", {
         "New art: an icon for every page in the list on the left, in your accent or the game's yellow, and a new ZodUI logo.",
         "Milestones have a medal: gold when reached, grey until then, and on the notice. In the Dungeon guide a skull marks each boss, grey once it is dead.",

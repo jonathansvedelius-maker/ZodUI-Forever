@@ -54,6 +54,12 @@ local function New()
         toast:SetBackdropBorderColor(0.57, 0.43, 0.20, 1)
         inset = 4
     end
+    if T.look == "ashen" then
+        inset = 3
+        toast.glow = T.Glow(toast, T.GOLD, 0.3, "BORDER")
+        toast.glow:SetPoint("TOPLEFT", 3, -3)
+        toast.glow:SetPoint("BOTTOMRIGHT", -3, 3)
+    end
     toast.inset = inset
     toast:SetFrameStrata("DIALOG")
     toast:SetSize(300, HEIGHT)
@@ -104,6 +110,12 @@ function ns.Toast(msg, opts)
     toast.click = opts and opts.click or nil
     toast.hint = opts and opts.hint or nil
     -- opts.icon: a picture before the words. The frames are reused, so one without puts the words back.
+    if toast.glow then -- opts.kind: what the notice tells, as a colour
+        local c = T.KindColor(opts and opts.kind)
+        toast.mark:SetVertexColor(c[1], c[2], c[3], 1)
+        toast.glow:SetVertexColor(c[1], c[2], c[3], 0.3)
+        toast:SetBackdropBorderColor(c[1] * 0.85, c[2] * 0.85, c[3] * 0.85, 1)
+    end
     local icon = opts and opts.icon
     local left = icon and 42 or 16
     if icon then toast.icon:SetTexture(icon) end

@@ -72,7 +72,7 @@ function M:Check(quiet)
     for _, r in ipairs(self:Mine()) do
         local low = r.have < r.low
         if low and not warned[r.id] and not quiet then
-            ns.Alert(r.have == 0 and ("You are out of " .. r.name .. ".") or ("Only " .. r.have .. " " .. r.name .. " left."))
+            ns.Alert(r.have == 0 and ("You are out of " .. r.name .. ".") or ("Only " .. r.have .. " " .. r.name .. " left."), { kind = "warning" })
         end
         warned[r.id] = low
     end

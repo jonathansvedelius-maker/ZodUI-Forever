@@ -252,7 +252,8 @@ ns.AddPage({
         Roll()
         for _, b in ipairs(page.tabs) do
             local active = b.scope == scope
-            b.label:SetTextColor(active and 1 or 0.8, active and 0.82 or 0.8, active and 0 or 0.8)
+            local c = active and T.GOLD or T.DIM
+            b.label:SetTextColor(c[1], c[2], c[3])
             local open = 0
             for _, note in ipairs(List(b.scope)) do
                 if not note.done then open = open + 1 end

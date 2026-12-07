@@ -270,7 +270,9 @@ local function Push(r)
         H:texture(r.id, r.texture or "", v[1], v[2], v[3], v[4], r.coord or "", r.grad or "", r.blend or "", r.rot or 0)
     elseif r.backdrop then
         local b, e = r.bg or { 0, 0, 0, 0 }, r.edge or { 0, 0, 0, 0 }
-        H:backdrop(r.id, b[1], b[2], b[3], b[4], e[1], e[2], e[3], e[4])
+        local d = r.backdrop
+        H:backdrop(r.id, b[1], b[2], b[3], b[4], e[1], e[2], e[3], e[4], d.bgFile or "", d.edgeFile or "", d.edgeSize or 1,
+            d.insets and d.insets.left or 0)
     end
 end
 

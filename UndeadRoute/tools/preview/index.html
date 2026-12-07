@@ -231,6 +231,40 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; backgro
         if (H.dispatch) H.dispatch(id, what, a, b);
     }
 
+    // A backdrop's edge file (eight pieces in a row) as one nine-slice picture, tinted; kept by file and colour.
+    const edges = new Map();
+    function edgeImage(file, r, g, b, a, done) {
+        const key = [file, r, g, b, a].join("|");
+        if (edges.has(key)) return done(...edges.get(key));
+        const img = new Image();
+        img.onload = () => {
+            const n = img.height, t = n / 16, k = n - 2 * t, c = document.createElement("canvas");
+            c.width = c.height = k * 3;
+            const x = c.getContext("2d");
+            const put = (i, col, row, turn) => {
+                x.save();
+                x.translate(col * k + k / 2, row * k + k / 2);
+                if (turn) x.rotate(Math.PI / 2);
+                x.drawImage(img, i * n + t, t, k, k, -k / 2, -k / 2, k, k);
+                x.restore();
+            };
+            put(0, 0, 1); put(1, 2, 1); put(2, 1, 0, true); put(3, 1, 2, true);
+            put(4, 0, 0); put(5, 2, 0); put(6, 0, 2); put(7, 2, 2);
+            const shape = document.createElement("canvas");
+            shape.width = shape.height = c.width;
+            shape.getContext("2d").drawImage(c, 0, 0);
+            x.globalCompositeOperation = "multiply";
+            x.fillStyle = rgba(r, g, b, 1);
+            x.fillRect(0, 0, c.width, c.height);
+            x.globalCompositeOperation = "destination-in";
+            x.globalAlpha = a;
+            x.drawImage(shape, 0, 0);
+            edges.set(key, [c.toDataURL(), k]);
+            done(...edges.get(key));
+        };
+        img.src = file;
+    }
+
     // What wow.lua calls. Every function takes plain values only.
     const H = window.H = {
         state, saved: store.vars || "", savedQuests: store.quests || "", w: 1024, h: 768,
@@ -329,8 +363,31 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; backgro
                 }
             } else if (path) { el.classList.add("unknown"); el.title = path; }
         },
-        backdrop(id, r, g, b, a, er, eg, eb, ea) {
+        backdrop(id, r, g, b, a, er, eg, eb, ea, bgFile, edgeFile, edgeSize, inset) {
             const s = els[id].style;
+            const own = /\\AddOns\\[^\\]+\\Media\\(.+)$/i, pic = own.exec(bgFile), edge = own.exec(edgeFile);
+            let under = els[id].querySelector(":scope > .skin");
+            if (pic || edge) {
+                if (!under) {
+                    under = document.createElement("div");
+                    under.className = "skin";
+                    under.style.cssText = "position:absolute;inset:0;pointer-events:none;z-index:0";
+                    under.appendChild(document.createElement("div"));
+                    under.appendChild(document.createElement("div"));
+                    els[id].prepend(under);
+                }
+                s.background = ""; s.boxShadow = "";
+                const [fill, line] = under.children;
+                fill.style.cssText = "position:absolute;inset:" + inset + "px;opacity:" + (bgFile ? a : 0) + ";background:"
+                    + (pic ? 'url("/media/' + pic[1].replace(/\\/g, "/") + '") 0 0/100% 100%, ' : "") + rgba(r, g, b, 1) + ";background-blend-mode:multiply";
+                line.style.cssText = "position:absolute;inset:0;box-sizing:border-box";
+                if (edge) edgeImage("/media/" + edge[1].replace(/\\/g, "/"), er, eg, eb, ea, (url, cut) => {
+                    line.style.border = edgeSize + "px solid transparent";
+                    line.style.borderImage = 'url("' + url + '") ' + cut + " repeat";
+                });
+                return;
+            }
+            if (under) under.remove();
             s.background = rgba(r, g, b, a);
             s.boxShadow = "inset 0 0 0 1px " + rgba(er, eg, eb, ea);
         },

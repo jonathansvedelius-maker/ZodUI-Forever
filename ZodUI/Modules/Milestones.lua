@@ -87,7 +87,7 @@ function M:Check(quiet)
                 done[m.key] = time()
                 new = new + 1
                 if not quiet then
-                    ns.Alert("Milestone: " .. m.name .. ". " .. m.what .. ".", { icon = T.MEDAL })
+                    ns.Alert("Milestone: " .. m.name .. ". " .. m.what .. ".", { icon = T.MEDAL, kind = "success" })
                     local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
                     if self.db.guild and IsInGuild and IsInGuild() and send then send("Milestone: " .. m.name .. "!", "GUILD") end
                 end

@@ -64,7 +64,7 @@ local function Scan(count)
             seen[f.id] = f.value
             local was = standing[f.id]
             if count and was and f.reaction and f.reaction ~= was and M.db.alert then
-                ns.Alert(f.name .. ": now " .. StandingName(f.reaction) .. ".")
+                ns.Alert(f.name .. ": now " .. StandingName(f.reaction) .. ".", { kind = "success" })
             end
             standing[f.id] = f.reaction or was
         end

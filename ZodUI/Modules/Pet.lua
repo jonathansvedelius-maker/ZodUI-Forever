@@ -241,7 +241,7 @@ local function Check()
     end
 
     local dead = Plain(UnitIsDead("pet")) and true or false
-    if dead and M.db.dead and not said.dead then ns.Alert("Your pet has died.") end
+    if dead and M.db.dead and not said.dead then ns.Alert("Your pet has died.", { kind = "error" }) end
     said.dead = dead
 
     local foods, total = Foods()
@@ -253,19 +253,19 @@ local function Check()
     if h then
         local unhappy = h <= 1
         if unhappy and M.db.happy and not said.unhappy then
-            ns.Alert("Your pet is unhappy and does " .. (damage or 75) .. "% damage." .. FeedHint(foods))
+            ns.Alert("Your pet is unhappy and does " .. (damage or 75) .. "% damage." .. FeedHint(foods), { kind = "warning" })
             hinted = true
         end
         said.unhappy = unhappy
         if h == 2 and lastMood == 3 and M.db.content then
-            ns.Alert("Your pet is no longer happy: " .. (damage or 100) .. "% damage instead of 125%." .. FeedHint(foods))
+            ns.Alert("Your pet is no longer happy: " .. (damage or 100) .. "% damage instead of 125%." .. FeedHint(foods), { kind = "warning" })
             hinted = true
         end
         lastMood = h
 
         local losing = rate ~= nil and rate < 0
         if losing and M.db.loyalty and not said.losing then
-            ns.Alert("Your pet is losing loyalty. Keep it fed and happy, or it may run away.")
+            ns.Alert("Your pet is losing loyalty. Keep it fed and happy, or it may run away.", { kind = "error" })
         end
         said.losing = losing
     end
@@ -285,9 +285,9 @@ local function Check()
     local low = total < LOW_FOOD
     if low and M.db.food and not said.low and not hinted then
         if total == 0 then
-            ns.Alert("You carry no food your pet eats" .. Diet() .. ".")
+            ns.Alert("You carry no food your pet eats" .. Diet() .. ".", { kind = "warning" })
         else
-            ns.Alert(("Your pet's food is running low: %d left (%s)."):format(total, foods[1].name))
+            ns.Alert(("Your pet's food is running low: %d left (%s)."):format(total, foods[1].name), { kind = "warning" })
         end
     end
     said.low = low

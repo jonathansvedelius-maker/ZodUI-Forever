@@ -34,7 +34,7 @@ local function CheckBags()
     if total == 0 then return end
     local low = free <= M.db.bagsAt
     if low and not warned.bags then
-        ns.Alert(free == 0 and "Your bags are full." or ("Only " .. free .. " free bag slot" .. (free == 1 and "" or "s") .. " left."))
+        ns.Alert(free == 0 and "Your bags are full." or ("Only " .. free .. " free bag slot" .. (free == 1 and "" or "s") .. " left."), { kind = "warning" })
     end
     -- Warned once; again only after the bags had clearly more room (two slots over the line), so selling
     -- one thing and looting the next does not say it every time.
@@ -62,7 +62,7 @@ local function CheckAmmo()
     end
     local low = n < M.db.ammoAt
     if low and not warned.ammo then
-        ns.Alert(n == 0 and "You are out of arrows or bullets." or ("Only " .. n .. " arrows or bullets left."))
+        ns.Alert(n == 0 and "You are out of arrows or bullets." or ("Only " .. n .. " arrows or bullets left."), { kind = "warning" })
     end
     warned.ammo = low
 end
@@ -76,7 +76,7 @@ local hadRested
 local function CheckRested()
     local now = Rested()
     if M.db.rested and hadRested and hadRested > 0 and now <= 0 then
-        ns.Alert("Your rested XP has run out.")
+        ns.Alert("Your rested XP has run out.", { kind = "warning" })
     end
     hadRested = now
 end
@@ -195,7 +195,7 @@ ns.Every(5, function()
     if issecretvalue and (issecretvalue(start) or issecretvalue(duration)) then return end
     start, duration = start or 0, duration or 0
     local now = start > 0 and duration > GCD and (start + duration - GetTime()) > 1
-    if cooling and not now and M.db.hearth then ns.Alert("Your hearthstone is ready.") end
+    if cooling and not now and M.db.hearth then ns.Alert("Your hearthstone is ready.", { kind = "info" }) end
     cooling = now
 end, M)
 
@@ -205,7 +205,7 @@ function M:OnEnable()
     cooling = nil
     CheckSkills()
     ns.After(8, function()
-        if self.db.mail and HasNewMail and HasNewMail() then ns.Alert("You have mail.") end
+        if self.db.mail and HasNewMail and HasNewMail() then ns.Alert("You have mail.", { kind = "info" }) end
     end)
 end
 

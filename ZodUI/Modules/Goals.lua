@@ -68,7 +68,7 @@ local function CheckLevel(quiet, level)
     if (level or ns.Level() or 0) >= want then
         if not ns.chardb.levelDone then
             ns.chardb.levelDone = true
-            if M.db.alert and not quiet then ns.Alert("Goal reached: level " .. want .. ".") end
+            if M.db.alert and not quiet then ns.Alert("Goal reached: level " .. want .. ".", { kind = "success" }) end
         end
     else
         ns.chardb.levelDone = nil
@@ -82,7 +82,7 @@ local function CheckGold(quiet)
     if GetMoney() >= want then
         if not ns.chardb.goldDone then
             ns.chardb.goldDone = true
-            if M.db.alert and not quiet then ns.Alert("Goal reached: " .. ns.Money(want, true) .. " saved.") end
+            if M.db.alert and not quiet then ns.Alert("Goal reached: " .. ns.Money(want, true) .. " saved.", { kind = "success" }) end
         end
     else
         ns.chardb.goldDone = nil
@@ -96,7 +96,7 @@ local function Check(quiet)
         if have >= goal.want then
             if not goal.done then
                 goal.done = true
-                if M.db.alert and not quiet then ns.Alert("Goal reached: " .. goal.want .. " " .. goal.name .. ".") end
+                if M.db.alert and not quiet then ns.Alert("Goal reached: " .. goal.want .. " " .. goal.name .. ".", { kind = "success" }) end
             end
         else
             goal.done = nil

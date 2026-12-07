@@ -7,6 +7,7 @@ local T = {}
 ns.T = T
 
 T.WHITE = "Interface\\Buttons\\WHITE8x8"
+T.FILL = T.WHITE -- what a progress bar is filled with
 T.TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
 T.LOGO = "Interface\\AddOns\\ZodUI\\Media\\Logo" -- the hammer in a sun, 64x64
 
@@ -60,8 +61,9 @@ function T.Paint(text, color)
     return "|c" .. T.Hex(color) .. text .. "|r"
 end
 
-function T.Flat(frame, color, alpha, border)
-    frame:SetBackdrop({ bgFile = T.WHITE, edgeFile = T.WHITE, edgeSize = 1 })
+-- A surface: its background, its edge. `kind` (see Core\Skin.lua) says what it is for; none is a plain 1 px edge.
+function T.Flat(frame, color, alpha, border, kind)
+    frame:SetBackdrop(T.Backdrop(kind))
     frame:SetBackdropColor(color[1], color[2], color[3], alpha or 1)
     local b = border or T.BORDER
     frame:SetBackdropBorderColor(b[1], b[2], b[3], 1)
@@ -70,14 +72,16 @@ end
 -- The look (Settings > General > Look). "game": WoW Forever's own window frame on the big windows and its
 -- warm dark colours on everything else; "flat": ZodUI's flat dark grey. Like the accent, the colours are
 -- changed in place at login, before any frame is built, so a new look shows after /reload.
-T.LOOKS = { { "game", "Forever" }, { "flat", "Modern" } } -- short: the name fits its button
+-- "ashen": Ashen Light, dark slate in gold frames (Core\Skin.lua).
+T.LOOKS = { { "ashen", "Ashen Light" }, { "game", "Forever" }, { "flat", "Modern" } } -- short: the name fits its button
 T.look = "flat"
 local GAME = {
     WINDOW = { 0.176, 0.13, 0.15 }, PANEL = { 0.12, 0.09, 0.10 }, SURFACE = { 0.21, 0.155, 0.16 },
     HOVER = { 0.30, 0.22, 0.20 }, BORDER = { 0.45, 0.34, 0.18 },
 }
-function T.ApplyLook(key)
-    T.look = (key == "flat") and "flat" or "game"
+function T.ApplyLook(key, accent)
+    T.look = (key == "flat" or key == "game") and key or "ashen"
+    if T.look == "ashen" then return T.ApplyAshen(accent) end
     if T.look ~= "game" then return end
     for name, c in pairs(GAME) do T[name][1], T[name][2], T[name][3] = c[1], c[2], c[3] end
 end
@@ -88,12 +92,14 @@ T.GAME_YELLOW = { 1, 0.82, 0 }
 -- (as the Dungeon Journal's and the game's Options lists); Modern: grey, the open one in the accent.
 function T.NavColor(on)
     if T.look == "game" then return on and { 1, 1, 1 } or T.GAME_YELLOW end
+    if T.look == "ashen" then return on and { 1, 0.95, 0.82 } or T.TEXT end
     return on and T.GOLD or { 0.8, 0.8, 0.8 }
 end
 -- A group's heading in that list. With the Forever look the pages are the game's yellow, so the headings take
 -- the accent to stand apart from them; with the gold accent, which is that same yellow, a warm tan instead.
 T.HEAD_TAN = { 0.80, 0.62, 0.42 }
 function T.HeadColor()
+    if T.look == "ashen" then return T.GOLD end
     if T.look ~= "game" then return T.MUTED end
     local y, a = T.GAME_YELLOW, T.GOLD
     local same = math.abs(a[1] - y[1]) + math.abs(a[2] - y[2]) + math.abs(a[3] - y[3]) < 0.15
@@ -110,7 +116,10 @@ function T.Close(parent, onClick)
             return b
         end
     end
-    return T.Button(parent, "X", 24, onClick)
+    local b = T.Button(parent, "X", 24, onClick)
+    b.states = T.CLOSE_STATES
+    if T.look == "ashen" then T.ButtonState(b, "normal") end
+    return b
 end
 
 -- After a setting that shows only after /reload (the look, the accent colour): ask, so it is not missed.
@@ -287,6 +296,10 @@ function T.RetryArt()
 end
 
 function T.Window(frame, color, alpha, border)
+    if T.look == "ashen" then
+        T.Ornate(frame, color, alpha)
+        return false -- no title band of its own
+    end
     if T.look == "game" and (frame.gameArt or T.GameArt(frame)) then
         Framed(frame, color, alpha)
         return true
@@ -305,15 +318,21 @@ end
 
 -- /zod look: which look, where the frame came from or why there is none; and one more try.
 ns.pluginCommands = ns.pluginCommands or {}
+local NAMES = {}
+for _, look in ipairs(T.LOOKS) do NAMES[look[1]] = look[2] end
 ns.pluginCommands.look = function(arg)
-    local want = ({ forever = "game", game = "game", modern = "flat", flat = "flat" })[(arg or ""):lower():match("^%s*(%S*)")]
+    local want = ({ ashen = "ashen", forever = "game", game = "game", modern = "flat", flat = "flat" })[(arg or ""):lower():match("^%s*(%S*)")]
     if want then
         ns.db.general.look = want
-        T.AskReload("The " .. (want == "game" and "Forever" or "Modern") .. " look")
+        T.AskReload("The " .. NAMES[want] .. " look")
+        return
+    end
+    if T.look ~= "game" then
+        ns.Print("look: " .. NAMES[T.look] .. " (/zod look ashen, forever or modern switches).")
         return
     end
     local n = T.RetryArt()
-    ns.Print("look: " .. (T.look == "game" and "Forever" or "Modern") .. " (/zod look forever or modern switches). " .. T.artWhy .. "."
+    ns.Print("look: " .. NAMES[T.look] .. " (/zod look ashen, forever or modern switches). " .. T.artWhy .. "."
         .. (n > 0 and (" " .. n .. " window" .. (n == 1 and "" or "s") .. " got it now.") or ""))
 end
 
@@ -331,6 +350,10 @@ function T.Text(parent, font, color)
     fs:SetJustifyH("LEFT")
     fs:SetJustifyV("TOP")
     local path, size, flags = fs:GetFont()
+    if T.look == "ashen" and path and size then
+        size = T.StyleText(fs, font, size, flags)
+        path = fs:GetFont()
+    end
     if path and size then
         texts[fs] = size
         if Bump() ~= 0 then fs:SetFont(path, size + Bump(), flags) end
@@ -361,14 +384,15 @@ function T.ApplyFont()
     for _, fn in ipairs(ns.fontListeners or {}) do ns.Guard("text size", fn) end
 end
 
-function T.Panel(parent, color, alpha)
+function T.Panel(parent, color, alpha, kind)
     local f = CreateFrame("Frame", nil, parent, "BackdropTemplate")
-    T.Flat(f, color or T.PANEL, alpha)
+    T.Flat(f, color or T.PANEL, alpha, nil, kind or "panel")
     return f
 end
 
 -- A button's label colour when it is not greyed: the game's yellow on its red buttons, white on ZodUI's own.
 function T.ButtonText()
+    if T.look == "ashen" then return T.TEXT end
     return T.look == "game" and T.GAME_YELLOW or { 1, 1, 1 }
 end
 
@@ -383,27 +407,29 @@ function T.Button(parent, label, width, onClick)
     b = b or CreateFrame("Button", nil, parent, "BackdropTemplate")
     b.game = game or nil
     b:SetSize(width, 24)
-    if not game then T.Flat(b, T.SURFACE) end
+    if not game then T.Flat(b, T.SURFACE, 1, nil, "button") end
     b.label = T.Text(b, "GameFontHighlightSmall")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
     local c = T.ButtonText()
     b.label:SetTextColor(c[1], c[2], c[3])
     b:SetScript("OnEnter", function(self)
-        if not self.game then
-            self:SetBackdropColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 1)
-            self:SetBackdropBorderColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
-        end
+        if not (self.off and T.look == "ashen") then T.ButtonState(self, "hover") end
         if self.tip then T.ShowTip(self, self.tipTitle, self.tip) end
     end)
     b:SetScript("OnLeave", function(self)
-        if not self.game then
-            self:SetBackdropColor(T.SURFACE[1], T.SURFACE[2], T.SURFACE[3], 1)
-            self:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
-        end
+        T.ButtonState(self, self.off and T.look == "ashen" and "off" or "normal")
         if self.tip then T.HideTip() end
         if self.armed then T.Disarm(self) end -- moving away calls the click off
+        if self.onLeave then self.onLeave(self) end -- Undead Route's buttons
     end)
+    if T.look == "ashen" then
+        T.ButtonState(b, "normal")
+        b:SetScript("OnMouseDown", function(self) if not self.off then T.ButtonState(self, "pressed") end end)
+        b:SetScript("OnMouseUp", function(self)
+            if not self.off then T.ButtonState(self, self:IsMouseOver() and "hover" or "normal") end
+        end)
+    end
     -- b.confirm = "Sure?": a button that throws something away asks first. The first click
     -- changes its label to that question; only a second click within a few seconds goes through.
     b:SetScript("OnClick", function(self, ...)
@@ -438,7 +464,9 @@ end
 
 -- Greys a button out while it has nothing to act on (off = true), with why in its tooltip, or brings it back.
 function T.Off(b, off, why)
+    local was = b.off
     b.off = off or nil
+    if T.look == "ashen" and was ~= b.off then T.ButtonState(b, off and "off" or "normal") end
     if off then
         b.label:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
         b.tip = why
@@ -476,7 +504,7 @@ function T.Check(parent, label, width, onChange)
     b.box = CreateFrame("Frame", nil, b, "BackdropTemplate")
     b.box:SetSize(14, 14)
     b.box:SetPoint("LEFT", 0, 0)
-    T.Flat(b.box, T.SURFACE)
+    T.Flat(b.box, T.SURFACE, 1, nil, "box")
     b.tick = b.box:CreateTexture(nil, "OVERLAY")
     b.tick:SetTexture(T.TICK)
     b.tick:SetAllPoints(b.box)
@@ -535,7 +563,16 @@ function T.Scroll(parent)
     sf:SetScrollChild(child)
     sf.thumb = sf:CreateTexture(nil, "OVERLAY")
     sf.thumb:SetTexture(T.WHITE)
-    sf.thumb:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.6)
+    sf.thumb:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], T.look == "ashen" and 0.9 or 0.6)
+    if T.look == "ashen" then -- the groove the thumb runs in
+        sf.track = sf:CreateTexture(nil, "ARTWORK")
+        sf.track:SetTexture(T.WHITE)
+        sf.track:SetVertexColor(0, 0, 0, 0.45)
+        sf.track:SetPoint("TOPRIGHT", 0, 0)
+        sf.track:SetPoint("BOTTOMRIGHT", 0, 0)
+        sf.track:SetWidth(3)
+        sf.track:Hide()
+    end
     sf.thumb:SetWidth(3)
     sf.thumb:Hide()
     -- Keeps the scroll inside the content and places the thumb; call after the child's height changes.
@@ -545,6 +582,7 @@ function T.Scroll(parent)
         if self:GetVerticalScroll() > range then self:SetVerticalScroll(range) end
         local show = range > 1 and view > 0
         self.thumb:SetShown(show)
+        if self.track then self.track:SetShown(show) end
         if show then
             local h = math.max(20, view * view / full)
             self.thumb:SetHeight(h)
@@ -565,7 +603,7 @@ end
 
 -- A one-line text field in a flat box; the EditBox is .edit.
 function T.Edit(parent, width, height)
-    local holder = T.Panel(parent, T.SURFACE)
+    local holder = T.Panel(parent, T.look == "ashen" and T.WINDOW or T.SURFACE, 1, "box")
     holder:SetSize(width, height or 24)
     -- Forever look: the game's own input box (its rounded left, middle and right pieces) in a clear holder.
     local e
@@ -630,16 +668,16 @@ end
 
 -- A progress bar; :Set(fraction) fills it, .text is centred on it.
 function T.Bar(parent, width, height, color)
-    local bar = T.Panel(parent, T.SURFACE)
+    local bar = T.Panel(parent, T.look == "ashen" and T.WINDOW or T.SURFACE, 1, "plain")
     bar:SetSize(width, height)
     bar.width = width
     bar.fill = bar:CreateTexture(nil, "ARTWORK")
-    bar.fill:SetTexture(T.WHITE)
+    bar.fill:SetTexture(T.FILL)
     bar.fill:SetVertexColor(color[1], color[2], color[3], 0.85)
     bar.fill:SetPoint("TOPLEFT", 1, -1)
     bar.fill:SetHeight(height - 2)
     bar.extra = bar:CreateTexture(nil, "BORDER") -- a second, fainter fill behind the first (rested XP)
-    bar.extra:SetTexture(T.WHITE)
+    bar.extra:SetTexture(T.FILL)
     bar.extra:SetVertexColor(T.BLUE[1], T.BLUE[2], T.BLUE[3], 0.45)
     bar.extra:SetPoint("TOPLEFT", 1, -1)
     bar.extra:SetHeight(height - 2)
@@ -716,6 +754,8 @@ function T.Table(parent, columns, width, height, rowHeight, noSort)
     local head = CreateFrame("Frame", nil, tbl)
     head:SetPoint("TOPLEFT", 1, -1)
     head:SetSize(width - 2, ROW + 2)
+    local headGlow = T.Glow(head, T.GOLD, 0.14)
+    if headGlow then headGlow:SetAllPoints(head) end
     local headCells = Cells(head, "GameFontHighlightSmall", T.GOLD)
     -- A click on a heading sorts by that column, a second click the other way, a third goes back to the
     -- page's own order. Numbers, money and percentages sort as numbers, the rest as text.

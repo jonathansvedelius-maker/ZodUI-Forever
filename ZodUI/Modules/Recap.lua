@@ -133,7 +133,7 @@ function M:OnEnable()
         if self.db.week and data.week ~= monday then
             data.week = monday
             local text = self:LastWeek()
-            if text then ns.Alert(text) end
+            if text then ns.Alert(text, { kind = "info" }) end
         end
         if self.db.plan and stop and stop.at and time() - stop.at >= AWAY then
             local lines = self:Waiting()

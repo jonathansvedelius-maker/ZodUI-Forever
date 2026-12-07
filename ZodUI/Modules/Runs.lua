@@ -41,9 +41,9 @@ local function Entered(name)
     local n = #list
     if M.db.limit and n >= LIMIT - 1 then
         if n == LIMIT - 1 then
-            ns.Alert(n .. "th dungeon this hour. The game lets you enter " .. LIMIT .. ".")
+            ns.Alert(n .. "th dungeon this hour. The game lets you enter " .. LIMIT .. ".", { kind = "warning" })
         else
-            ns.Alert(n .. "th dungeon this hour: that is the limit. The oldest frees up in " .. ns.Duration(list[1] + HOUR - time()) .. ".")
+            ns.Alert(n .. "th dungeon this hour: that is the limit. The oldest frees up in " .. ns.Duration(list[1] + HOUR - time()) .. ".", { kind = "error" })
         end
     end
     if M.db.best then

@@ -171,7 +171,7 @@ ns.Every(1, function()
             else
                 entry.due = true
             end
-            ns.Alert("Reminder: " .. entry.text)
+            ns.Alert("Reminder: " .. entry.text, { kind = "info" })
         end
     end
     if fired then

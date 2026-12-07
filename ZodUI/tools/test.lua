@@ -104,7 +104,8 @@ W.bags[0] = {
     [4] = { id = 103, quality = 0, count = 2, price = 150 },
 }
 W.durability = { [1] = { 80, 100 }, [5] = { 60, 100 } }
-ZodUIDB = { chars = { ["Zod-Forever"] = { seen = W.clock - 2 * 86400 }, ["Alt-Forever"] = { name = "Alt", realm = "Forever", class = "MAGE", level = 31, money = 500000,
+ZodUIDB = { general = TEST_LOOK == "game" and { ashenSeen = true, look = "game" } or { look = "flat", accent = "class" },
+    chars = { ["Zod-Forever"] = { seen = W.clock - 2 * 86400 }, ["Alt-Forever"] = { name = "Alt", realm = "Forever", class = "MAGE", level = 31, money = 500000,
     xp = 1000, xpMax = 30000, rested = 3000, resting = true, seen = W.clock - 16 * 3600, zone = "Orgrimmar" } } }
 
 local ns = {}
@@ -163,7 +164,7 @@ check(ns.modules.databar.db.conflict == "NaowhForever_QoL", "the info bar is off
 check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
-check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\Logo", "the minimap button shows the logo")check(#ns.order == 53, "53 modules, got " .. #ns.order)
+check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. (TEST_LOOK == "game" and "Logo" or "Ashen\\Logo"), "the minimap button shows the logo")check(#ns.order == 53, "53 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -6320,9 +6321,66 @@ end
 
 ---------------------------------------------------------------------------
 say("--- look")
-do
+if TEST_LOOK ~= "game" then
     local T = ns.T
-    check(T.look == "game" and T.WINDOW[1] > T.WINDOW[3], "the game look is the default, in WoW Forever's warm colours")
+    check(T.look == "ashen" and ns.db.general.ashenSeen and ns.db.general.accent == "gold",
+        "everyone sees Ashen Light once, whatever they had")
+    local function has(f, kind) return f.backdrop == T.Backdrop(kind) end
+    local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+    f:SetSize(300, 200)
+    check(T.Window(f, T.WINDOW, 0.9) == false and f.trim and f.backdrop.bgFile == T.ASHEN .. "Panel", "a window has its gold frame")
+    check(not f.trim.star:IsShown(), "a small window has no jewel")
+    local trim, b0 = f.trim, T.Button(UIParent, "Go", 80, function() end)
+    T.Window(f, T.WINDOW, 0.9)
+    check(f.trim == trim, "and not two frames")
+    check(has(T.Panel(UIParent), "panel") and has(b0, "button") and T.Backdrop("nonsense").edgeSize == 1,
+        "surfaces get the edge for what they are, and one that is not known a plain one")
+    check(T.Backdrop("panel") == T.Backdrop("panel"), "one backdrop table for each kind")
+    -- A button's states.
+    local b = T.Button(UIParent, "Go", 80, function() end)
+    local function is(state) return b.bg and math.abs(b.bg[1] - T.STATES[state][1][1]) < 0.001 end
+    if b.bg == nil then
+        local set = b.SetBackdropColor
+        b.SetBackdropColor = function(self, ...) self.bg = { ... } return set(self, ...) end
+        T.ButtonState(b, "normal")
+    end
+    check(is("normal"), "a button at rest")
+    b.scripts.OnEnter(b)
+    check(is("hover"), "pointed at")
+    b.scripts.OnMouseDown(b)
+    check(is("pressed"), "pressed")
+    T.Off(b, true)
+    check(is("off"), "not to be used")
+    b.scripts.OnEnter(b)
+    check(is("off"), "and it stays so when pointed at")
+    b.scripts.OnLeave(b)
+    b.scripts.OnMouseDown(b)
+    check(is("off"), "and pressed")
+    T.Off(b, false)
+    check(is("normal"), "and to be used again")
+    -- Ink.
+    local t = T.Text(UIParent)
+    t:SetText("|cffffd100gold|r |cff999999grey|r |cffff0000red|r")
+    check(t:GetText() == T.inkGold .. "gold|r " .. T.inkDim .. "grey|r |cffff0000red|r", "gold and grey words get the look's own: " .. t:GetText())
+    t:SetText(12)
+    t:SetText(nil)
+    -- Notices.
+    ns.Toast("Done", { kind = "success" })
+    local toast = ns.toasts[1]
+    check(toast and toast.glow, "a notice glows")
+    toast.scripts.OnMouseUp(toast)
+    check(T.KindColor("success") == T.GREEN and T.KindColor() == T.GOLD, "in the colour of what it tells")
+    reset()
+    slash("look")
+    check(printed("Ashen Light"), "/zod look names it")
+    slash("look modern")
+    check(ns.db.general.look == "flat", "/zod look modern leaves it")
+    slash("look ashen")
+    check(ns.db.general.look == "ashen", "and /zod look ashen comes back")
+end
+if TEST_LOOK == "game" then
+    local T = ns.T
+    check(T.look == "game" and T.WINDOW[1] > T.WINDOW[3], "the game look, chosen before, stays, in WoW Forever's warm colours")
     -- Without the game's Options window there is no frame to copy: the flat edge stays.
     local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     check(T.Window(f, T.WINDOW, 0.9) == false and f.backdrop.edgeFile and not f.gameArt, "no Options window: the flat edge")

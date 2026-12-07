@@ -155,7 +155,7 @@ function T.Button(parent, label, width, onClick)
     b = b or CreateFrame("Button", nil, parent, "BackdropTemplate")
     b.game = game
     b:SetSize(width, 24)
-    if not game then T.Flat(b, T.SURFACE) end
+    if not game then T.Flat(b, T.SURFACE, 1, nil, "button") end -- the last is for ZodUI's Flat
     b.label = T.Text(b, "GameFontHighlightSmall")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
@@ -210,6 +210,7 @@ function T.Adopt()
     if type(Z.Flat) == "function" then T.Flat = Z.Flat end
     if type(Z.Window) == "function" then T.Window = Z.Window end
     if type(Z.Close) == "function" then T.Close = Z.Close end
+    if Z.look == "ashen" and type(Z.Button) == "function" then T.Button = Z.Button end -- its buttons have more states
     T.gameLook = Z.look == "game" or nil -- the red buttons of ZodUI's Forever look
     if type(Z.Text) == "function" then T.Text = Z.Text end
     T.zod = true
@@ -512,7 +513,7 @@ local function BuildDetail(parent)
 
     -- The NOW block: the batch to work on, what to do with each of its quests, and the next step.
     local now = CreateFrame("Frame", nil, child, "BackdropTemplate")
-    T.Flat(now, T.SURFACE, 1, { T.GOLD[1] * 0.6, T.GOLD[2] * 0.6, T.GOLD[3] * 0.6 })
+    T.Flat(now, T.SURFACE, 1, { T.GOLD[1] * 0.6, T.GOLD[2] * 0.6, T.GOLD[3] * 0.6 }, "panel")
     now:SetWidth(width)
     now.head = T.Text(now, "GameFontNormalSmall", T.GOLD)
     now.head:SetPoint("TOPLEFT", 10, -8)
@@ -538,7 +539,7 @@ local function BuildDetail(parent)
 
     -- READY TO HAND IN: every finished quest in your log, from any stage, and where it goes.
     local ready = CreateFrame("Frame", nil, child, "BackdropTemplate")
-    T.Flat(ready, T.SURFACE, 1, { BATCH_COLOR.handin[1] * 0.6, BATCH_COLOR.handin[2] * 0.6, BATCH_COLOR.handin[3] * 0.6 })
+    T.Flat(ready, T.SURFACE, 1, { BATCH_COLOR.handin[1] * 0.6, BATCH_COLOR.handin[2] * 0.6, BATCH_COLOR.handin[3] * 0.6 }, "panel")
     ready:SetWidth(width)
     ready.head = T.Text(ready, "GameFontNormalSmall", BATCH_COLOR.handin)
     ready.head:SetPoint("TOPLEFT", 10, -8)
@@ -659,7 +660,7 @@ local function TaskRow(child, i)
     row.box = CreateFrame("Frame", nil, row, "BackdropTemplate")
     row.box:SetSize(14, 14)
     row.box:SetPoint("TOPLEFT", 0, -2)
-    T.Flat(row.box, T.WINDOW)
+    T.Flat(row.box, T.WINDOW, 1, nil, "box")
     row.tick = row.box:CreateTexture(nil, "OVERLAY")
     row.tick:SetTexture(T.TICK)
     row.tick:SetAllPoints()
@@ -775,7 +776,7 @@ local function BuildMain()
     banner:SetPoint("TOPLEFT", PAD, -TITLE_H)
     banner:SetPoint("TOPRIGHT", -PAD, -TITLE_H)
     banner:SetHeight(BANNER_H)
-    T.Flat(banner, T.SURFACE)
+    T.Flat(banner, T.SURFACE, 1, nil, "panel")
     -- A click on the banner (where the route wants you) opens that stage, as Show recommended does.
     banner:EnableMouse(true)
     -- The window still drags by the banner, as by the rest of it; a drag is not a click.

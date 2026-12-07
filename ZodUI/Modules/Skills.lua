@@ -129,7 +129,7 @@ function M:CheckWeapons(quiet)
         if skill ~= held[slot] then
             held[slot] = skill
             if s and not quiet and s.max - s.rank >= self.db.lag then
-                ns.Alert("Your " .. skill .. " skill is " .. s.rank .. " of " .. s.max .. ": you will miss more with this weapon until it catches up.")
+                ns.Alert("Your " .. skill .. " skill is " .. s.rank .. " of " .. s.max .. ": you will miss more with this weapon until it catches up.", { kind = "warning" })
             end
         end
     end

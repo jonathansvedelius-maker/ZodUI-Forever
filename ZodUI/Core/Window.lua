@@ -29,16 +29,13 @@ local query, back = "", nil -- what the title bar's search box holds, and the pa
 
 local NavButton -- below
 
--- The pages with an icon of their own in the list, Media\Icons\<page key>; a plugin's page gets the Modules one.
-local NAV_ICON = {}
-for key in ("home session history questlog cleanup kills loot deaths rolls runs zones story coach milestones gold rep "
-    .. "alts items notes remind goals raids loans board widgets commands setup settings"):gmatch("%S+") do NAV_ICON[key] = key end
-
 -- A page's name and icon in the list, in the colour T.NavColor gives.
 local function TintNav(b, on)
     local c = T.NavColor(on)
     b.label:SetTextColor(c[1], c[2], c[3])
+    if T.look == "ashen" and not on then c = T.GOLD end
     b.icon:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
+    if b.glow then b.glow:SetShown(on) end
 end
 
 function ns.AddPage(page)
@@ -309,7 +306,8 @@ local function Build()
     local bar = CreateFrame("Frame", nil, f, "BackdropTemplate")
     bar:SetPoint("TOPLEFT", 0, 0)
     bar:SetSize(WIDTH, TITLE_H)
-    T.Flat(bar, T.SURFACE)
+    T.Flat(bar, T.SURFACE, 1, nil, "bar")
+    T.Rule(bar)
     if f.gameArt then -- the game's frame has a title band of its own: the title goes on it
         bar:SetBackdropColor(0, 0, 0, 0)
         bar:SetBackdropBorderColor(0, 0, 0, 0)
@@ -319,7 +317,7 @@ local function Build()
     logo:SetSize(20, 20)
     logo:SetPoint("LEFT", 8, 0)
     logo:SetTexture(T.LOGO)
-    local title = T.Text(bar, "GameFontNormal", T.GOLD)
+    local title = T.Text(bar, T.look == "ashen" and "GameFontNormalLarge" or "GameFontNormal", T.GOLD)
     title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
     title:SetText("ZodUI")
     local version = T.Text(bar, "GameFontHighlightSmall", T.MUTED)
@@ -397,7 +395,7 @@ local function Build()
     local nav = CreateFrame("Frame", nil, f, "BackdropTemplate")
     nav:SetPoint("TOPLEFT", 0, -TITLE_H + 1)
     nav:SetSize(NAV_W, HEIGHT - TITLE_H + 1)
-    T.Flat(nav, T.PANEL)
+    T.Flat(nav, T.PANEL, T.look == "ashen" and 0.75 or 1)
     f.nav = {}
     local listed = {}
     for _, page in ipairs(pageList) do
@@ -489,11 +487,13 @@ function NavButton(f, page)
         b.mark:Hide()
         b.label = T.Text(b, "GameFontHighlight")
         b.icon = b:CreateTexture(nil, "ARTWORK")
-        b.icon:SetTexture(T.ICONS .. (NAV_ICON[page.key] or "setup"))
+        b.icon:SetTexture(T.PageIcon(page.key))
         b.icon:SetSize(16, 16)
         b.icon:SetPoint("LEFT", 12, 0)
         b.label:SetPoint("LEFT", 34, 0)
         b.label:SetText(page.title)
+        b.glow = T.Glow(b, T.GOLD, 0.32, "BORDER")
+        if b.glow then b.glow:SetAllPoints(b) end
         TintNav(b, false)
         b:SetScript("OnClick", function(self) Select(self.page.key) end)
         b:SetScript("OnEnter", function(self)
@@ -599,6 +599,12 @@ local function Card(parent, i)
     card:SetPoint("TOPLEFT", ((i - 1) % 2) * (CARD_W + PAD), -math.floor((i - 1) / 2) * (CARD_H + 8))
     card.title = T.Text(card, "GameFontNormal", T.GOLD)
     card.title:SetPoint("TOPLEFT", 10, -8)
+    if T.look == "ashen" then
+        card.icon = card:CreateTexture(nil, "ARTWORK")
+        card.icon:SetSize(16, 16)
+        card.icon:SetPoint("TOPLEFT", 10, -7)
+        card.icon:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
+    end
     card.left, card.right = {}, {}
     for n = 1, CARD_LINES do
         local y = -12 - n * 17
@@ -682,7 +688,10 @@ end
 
 local function AddCard(m, list)
     local card = m:Card()
-    if card then list[#list + 1] = card end
+    if card then
+        card.icon = card.icon or m.key
+        list[#list + 1] = card
+    end
 end
 
 local function Cards()
@@ -702,7 +711,7 @@ local function Cards()
     end
     if status then -- first: what to do next is what the page is opened for
         table.insert(list, 1, {
-            title = "Undead Route",
+            title = "Undead Route", icon = "zones",
             lines = {
                 { "Stage", tostring(status.stage) .. "  |cff999999" .. tostring(status.range) .. "|r" },
                 { status.next or "Nothing on this stage has a place to walk to yet.", "" },
@@ -713,7 +722,7 @@ local function Cards()
         })
     elseif SlashCmdList and SlashCmdList["UNDEADROUTE"] then
         table.insert(list, 1, {
-            title = "Undead Route",
+            title = "Undead Route", icon = "zones",
             lines = { { "The step-by-step leveling route.", "" }, { "It follows your level, zone and quest log.", "" } },
             button = { "Open route", function() SlashCmdList["UNDEADROUTE"]("") end },
         })
@@ -724,7 +733,7 @@ local function Cards()
             local lines = {}
             for i = 1, math.min(4, #hints) do lines[i] = { hints[i].text, "", page = hints[i].page } end
             local top = hints[1]
-            table.insert(list, 1, { title = "Next up", lines = lines,
+            table.insert(list, 1, { title = "Next up", icon = "coach", lines = lines,
                 button = top.page and { "Go", function() ns.Show(top.page) end } or nil })
         end
     end
@@ -787,6 +796,10 @@ ns.AddPage({
             local card = page.cards[i] or Card(page.child, i)
             page.cards[i] = card
             card.title:SetText(spec.title)
+            if card.icon then
+                card.icon:SetTexture(T.PageIcon(spec.icon))
+                card.title:SetPoint("TOPLEFT", 31, -8)
+            end
             card.key = spec.title
             for n = 1, CARD_LINES do
                 local line = spec.lines and spec.lines[n]
@@ -842,7 +855,7 @@ local general = {
             return choices
         end)() },
         { type = "cycle", key = "look", label = "Look", reload = "The new look", choices = T.LOOKS },
-        { type = "note", text = "Forever: the game's frames, buttons and warm colours. Modern: ZodUI's flat dark look. A new look or accent colour shows after /reload.", lines = 2 },
+        { type = "note", text = "Ashen Light: dark slate in gold frames. Forever: the game's frames, buttons and warm colours. Modern: ZodUI's flat dark look. A new look or accent colour shows after /reload.", lines = 2 },
         { type = "step", key = "scale", label = "Window size (or drag its corner)", min = 70, max = 150, step = 5, format = function(v) return v .. "%" end },
         { type = "step", key = "alpha", label = "Window opacity", min = 50, max = 100, step = 5, format = function(v) return v .. "%" end },
         { type = "check", key = "remember", label = "Open the window on the page I had open last" },

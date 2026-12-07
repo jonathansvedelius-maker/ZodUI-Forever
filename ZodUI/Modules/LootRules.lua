@@ -62,7 +62,7 @@ function M:Pick(link, name, choice, mine)
     local log = Log()
     table.insert(log, 1, { at = time(), name = Short(name), link = link })
     while #log > KEEP do table.remove(log) end
-    ns.Alert(Short(name) .. " rolled Need on " .. link .. ", a Bind on Equip item, against the rules.")
+    ns.Alert(Short(name) .. " rolled Need on " .. link .. ", a Bind on Equip item, against the rules.", { kind = "error" })
 end
 
 local function Watch()
@@ -97,7 +97,7 @@ M:On("GROUP_ROSTER_UPDATE", function(self)
     for name, e in pairs(self:Known()) do
         if not seen[name] then
             seen[name] = true
-            ns.Alert(name .. " rolled Need on " .. e.link .. " against the rules, " .. ns.When(e.at, true) .. ".")
+            ns.Alert(name .. " rolled Need on " .. e.link .. " against the rules, " .. ns.When(e.at, true) .. ".", { kind = "error" })
         end
     end
 end)

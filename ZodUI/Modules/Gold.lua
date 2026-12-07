@@ -86,7 +86,7 @@ M:On("PLAYER_MONEY", function()
         session.earned = session.earned + delta
         local step = M.db.milestone or 0
         if step > 0 and math.floor(now / step) > math.floor((now - delta) / step) then
-            ns.Alert("You passed " .. ns.Money(math.floor(now / step) * step, true) .. ".")
+            ns.Alert("You passed " .. ns.Money(math.floor(now / step) * step, true) .. ".", { kind = "success" })
         end
     else
         day.spent = day.spent - delta

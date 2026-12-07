@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.72.0"
+ns.version = "0.73.0"
 ns.modules = {} -- by key
 ns.order = {} -- in load order, which is the order Settings lists them
 ns.errors = {}
@@ -255,7 +255,8 @@ function ns.Speak(msg)
 end
 
 -- A message in the middle of the screen and in chat.
--- opts (optional): { click = function, hint = text }: clicking the notice runs click, and hovering it shows hint.
+-- opts (optional): { click = function, hint = text, kind = "success" | "warning" | "error" | "info" }: clicking the notice runs
+-- click, hovering it shows hint, and kind is its colour (none: the accent).
 function ns.Alert(msg, opts)
     table.insert(ns.noticeLog, 1, { time(), msg })
     if #ns.noticeLog > LOG_MOST then table.remove(ns.noticeLog) end
@@ -447,7 +448,7 @@ local function Fill(dst, src)
     return dst
 end
 
-local GENERAL = { font = 1, minimap = true, minimapAngle = 215, welcome = true, accent = "gold", look = "game", scale = 100, combatClose = true,
+local GENERAL = { font = 1, minimap = true, minimapAngle = 215, welcome = true, accent = "gold", look = "ashen", scale = 100, combatClose = true,
     toasts = true, greet = true, hideOff = true, remember = true, alpha = 100, toastHold = 5, toastSound = false, nextUp = true, speak = false,
     motion = true }
 
@@ -624,8 +625,13 @@ local function Login()
     char.surname = surname
     char.guid = UnitGUID and Plain(UnitGUID("player")) or char.guid
     char.race = ns.Plain(UnitRace("player"))
+    -- 0.73.0 brought Ashen Light: everyone sees it once, in its own gold. /zod look goes back.
+    if not ns.db.general.ashenSeen then
+        ns.db.general.ashenSeen = true
+        ns.db.general.look, ns.db.general.accent = "ashen", "gold"
+    end
     if ns.T and ns.T.ApplyAccent then ns.T.ApplyAccent(ns.db.general.accent, classFile) end -- before any frame is built
-    if ns.T and ns.T.ApplyLook then ns.T.ApplyLook(ns.db.general.look) end
+    if ns.T and ns.T.ApplyLook then ns.T.ApplyLook(ns.db.general.look, ns.db.general.accent) end
     char.level = ns.Level()
     local away = char.seen and (time() - char.seen) -- how long this character was logged out
     char.seen = time()
