@@ -57,9 +57,15 @@ function M:Fits(ad, level)
     end
 end
 
-local function OnRoute(d)
-    local status = type(UndeadRoute) == "table" and type(UndeadRoute.Status) == "function" and select(2, pcall(UndeadRoute.Status))
-    return type(status) == "table" and type(status.stage) == "string" and status.stage:find((d.name:gsub("^The ", "")), 1, true) ~= nil
+-- How many quests you have left to do in a dungeon, from Dungeon quests; 0 when it is off or does not know.
+local function QuestsThere(d)
+    local dq = ns.modules.dungeons
+    if not (dq and dq.enabled and dq.Named and dq.Left) then return 0 end
+    local ok, n = pcall(function()
+        local known = dq.Named(d.name)
+        return known and #dq.Left(known) or 0
+    end)
+    return ok and n or 0
 end
 
 -- Whether a line asks for me; tells me when it does. Returns the notice text.
@@ -78,8 +84,9 @@ function M:Check(text, author)
     if told[key] and now - told[key] < SAME then return nil end
     if lastAt and now - lastAt < GAP then return nil end
     told[key], lastAt = now, now
+    local quests = QuestsThere(d)
     local msg = Short(author) .. " looks for " .. (roles ~= "" and ("a " .. roles) or "more") .. " for " .. d.name
-        .. (OnRoute(d) and " (on your route)" or "") .. "."
+        .. (quests > 0 and (" (" .. quests .. (quests == 1 and " quest" or " quests") .. " to do there)") or "") .. "."
     ns.Alert(msg)
     print("  " .. PlayerLink(author) .. ": " .. text)
     return msg

@@ -154,19 +154,12 @@ local function NavKey()
         .. table.concat(folded, ",")
 end
 
--- Folded, the window is its title bar and what wants doing now: the Undead Route's next step and the top
--- Next up hints. A line opens its page with the whole window again.
+-- Folded, the window is its title bar and what wants doing now: the top Next up hints. A line opens its
+-- page with the whole window again.
 local FOLD_W, FOLD_ROW, FOLD_ROWS = 360, 18, 5
 
 local function FoldedLines()
     local lines = {}
-    local route, status = UndeadRoute, nil
-    if type(route) == "table" and route.Status then
-        ns.Guard("route card", function() status = route.Status() end)
-    end
-    if status and status.next then
-        lines[1] = { text = "|cff999999Route:|r " .. status.next, open = function() route.Toggle() end }
-    end
     for _, hint in ipairs(ns.Hints()) do
         if #lines >= FOLD_ROWS then break end
         lines[#lines + 1] = { text = hint.text, page = hint.page }
@@ -702,30 +695,6 @@ local function Cards()
             local ok = ns.Run(m.cardLabel, AddCard, m, list)
             if not ok then list[#list + 1] = { title = m.title, lines = { { "Could not be shown. /zod errors", "" } } } end
         end
-    end
-    -- Undead Route, when it is installed: where the route wants you and what to walk to next.
-    local route = UndeadRoute
-    local status
-    if type(route) == "table" and route.Status then
-        ns.Guard("route card", function() status = route.Status() end)
-    end
-    if status then -- first: what to do next is what the page is opened for
-        table.insert(list, 1, {
-            title = "Undead Route", icon = "zones",
-            lines = {
-                { "Stage", tostring(status.stage) .. "  |cff999999" .. tostring(status.range) .. "|r" },
-                { status.next or "Nothing on this stage has a place to walk to yet.", "" },
-                { "Steps open", tostring(status.left or 0) },
-                (tonumber(status.ready) or 0) > 0 and { "Ready to hand in", "|cff59d973" .. status.ready .. "|r" } or nil,
-            },
-            button = { "Open route", function() route.Toggle() end },
-        })
-    elseif SlashCmdList and SlashCmdList["UNDEADROUTE"] then
-        table.insert(list, 1, {
-            title = "Undead Route", icon = "zones",
-            lines = { { "The step-by-step leveling route.", "" }, { "It follows your level, zone and quest log.", "" } },
-            button = { "Open route", function() SlashCmdList["UNDEADROUTE"]("") end },
-        })
     end
     if ns.db.general.nextUp then
         local hints = ns.Hints()

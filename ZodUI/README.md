@@ -47,13 +47,14 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Hand-me-downs | A Bind on Equip item that is no upgrade for you but is one for another of your characters is said, and named again at the mailbox (with Forever Leveling BiS). `/zod handouts` | on |
 | Milestones | Small achievements of your own from what ZodUI keeps: levels, quests, dungeons, finds, gold, zones, levels without dying. `/zod milestones` | on |
 | Guild leaderboard | This week's levels, quests, dungeons and purple finds of everyone in your guild who runs ZodUI. `/zod top` | on |
+| Dungeon quests | The dungeons worth running at your level for the quests you have left there, the ones with blue rewards first, and where each quest starts; it says so when you stand in a zone where one starts. Reads ForeverDungeonJournal's quest lists. `/zod dungeons`, `/zod dungeons sfk` | on |
 | Dungeon prep | Entering a dungeon lists your quests for it, and with others in your group who run ZodUI, which they have too and which of theirs you lack. `/zod prep`, `/zod prep share` | on |
-| Travel | Your hearthstone and when it is ready, where Undead Route sends you, and the portals mages offer in chat right now. `/zod travel`, `/zod travel uc` | on |
+| Travel | Your hearthstone and when it is ready, and the portals mages offer in chat right now. `/zod travel`, `/zod travel uc` | on |
 | Loot rules | `/zod rules` says your group's loot rules in its chat; a Need on a Bind on Equip item against them is told to you and kept, and grouping with that player again reminds you. `/zod rules log` | on |
 | Group listings | The Group Finder only shows your own layer: `/zod lfg sfk tank heal` lists your group, or you, on every layer for 15 minutes over a hidden chat channel, and other ZodUI players see it on the Chat board and in Group match. `/zod lfg`, `/zod lfg stop` | on |
 | Dungeon guide | The game hides where you stand inside a dungeon, so this shows the dungeon's own map with the route drawn on: entrance, then each boss in turn. It turns to your floor, moves on when a boss dies, and marks about where you are from the room and your last kill. Draw mode fixes the line; Share/Take pass it on as one line of text. Every classic dungeon and Forever's own, 35 guides; wings of one instance (Scarlet Monastery, Dire Maul, Stratholme, Blackrock Spire) are told apart by map, room, boss kill or a button. Maps the client lacks come from ForeverDungeonJournal when it is on. `/zod guide`, `/zod guide sfk`, `/zod guide rfk`, `/zod guide gy` (lib, arm, cath), `/zod guide draw`, `/zod guide export` | on |
 | Healer mode | Joining a group as its healer puts on your healing equipment set (the game's own sets), and leaving the group puts back what you wore; swaps asked for in combat wait for it to end. `/zod healer set <name>`, `/zod heal` | on |
-| Quest items | Vendor never sells an item a quest in your log asks for, or one Undead Route's class quests will need; the tooltip names the quest | on |
+| Quest items | Vendor never sells an item a quest in your log asks for; the tooltip names the quest | on |
 | Break reminder | A nudge after a while of play without a pause | off |
 | Skill-ups | Today's skill points on Home; weapon skills far under the most your level allows, and a notice when you pick up such a weapon | on |
 | Screenshots | Purple loot, a first visit to a zone, a new standing | off |
@@ -62,7 +63,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Guild crafters | Who in your guild knows a recipe, online first: `/zod crafters` and a shift-clicked recipe; ZodUI in the guild answers with their characters who know it, alts too | on |
 | Loot shout | Says your purple and better loot in guild chat with its link, and green or blue upgrades for you (with Forever Leveling BiS); at most one line a minute. `/zod shout test` | on |
 | Raid planner | Calendar events for two weeks with a notice before each; who of your characters is saved or free for each dungeon and raid; who to ask along from the people you ran with; who came to your raids and what was won. `/zod raids` | on |
-| Leveling coach | XP per played hour; when you reach the next level, the end of Undead Route's stage, your level goal and 60; your best zones; when each character is fully rested. `/zod coach` | on |
+| Leveling coach | XP per played hour; when you reach the next level, your level goal and 60; your best zones; when each character is fully rested. `/zod coach` | on |
 | Story | Your character's life day by day: levels, first visits, dungeons and who came along, deaths, good finds, new standings. `/zod story`, `/zod story export` | on |
 | Guild network | ZodUI in your guild talks to each other: rares and world bosses someone sees in your zone (`/zod guild rares`, `/zod guild way`), who else has a quest (`/zod guild quest`), who runs ZodUI (`/zod guild`) | on |
 | Game settings | A few of the game's own settings, put back when unticked | off |
@@ -72,8 +73,6 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Quest cleanup | The grey and failed quests in your log and the quest items no quest needs any more, on one page; a click gives one up or destroys it, after a question. Says when the log is nearly full. `/zod cleanup` | on |
 
 A module starts switched off when an installed addon already does its job: the Info bar and Invites next to NaowhForever_QoL, and Vendor next to NaowhForever_QoL or EllesmereUIQoL. Settings says so on that module's page, and you can switch it on anyway. The two item-count lines in tooltips start unticked next to NaowhForever_QoL for the same reason.
-
-With Undead Route installed, Home shows the stage the route wants you on and the next step to walk to, and the Leveling coach forecasts when you finish that stage.
 
 ## Look and sharing
 
@@ -88,7 +87,7 @@ What a module knows can sit on the screen itself, so you do not have to open the
 - **To do**: your open to-dos; a click ticks one off.
 - **Reminders**: each one counting down, with a bar for how far along the wait is; a click removes one that rang.
 - **Goals**: a bar for each goal.
-- **Session**, **Next up**, **Undead Route**, **Bags and gear**, and one for every module that has a card on Home (Gold, Characters, Reputation, Loot, Dungeon runs and the rest).
+- **Session**, **Next up**, **Bags and gear**, and one for every module that has a card on Home (Gold, Characters, Reputation, Loot, Dungeon runs and the rest).
 
 Each widget has its own edit mode: right-click it. It gets a gold frame to drag it by (the mouse wheel sizes it) and a panel with its size, width, lines, text size, background, title bar, border, what it does in a fight (stays, fades or hides), which way it grows, and the settings only it has. `/zod edit` does this for every widget at once, with a list to put widgets on the screen or take them off; the **Widgets** page does the same from the window. Shift-drag a widget's title to move it without edit mode.
 
@@ -145,7 +144,7 @@ The minimap button opens the window (right-click: Settings). ZodUI is also in th
 
 ## Development
 
-The addon runs outside the game in two ways. Both borrow the Lua VM that Undead Route's tools install (`npm install` in `UndeadRoute/tools`).
+The addon runs outside the game in two ways. Both use the Lua VM that `npm ci` in `tools` installs.
 
 **Tests.** `node tools/run.js` loads the files the `.toc` lists against a stub of the WoW API and plays through a session. The stub is strict: a widget has only the methods and scripts its kind has in the game, so a typo or a method on the wrong kind of widget fails there.
 
@@ -153,9 +152,9 @@ The addon runs outside the game in two ways. Both borrow the Lua VM that Undead 
 
 **Benchmark.** `node tools/run.js --bench` times the hot paths (a frame, a trade chat line, loot, bags, XP, tooltips, the open window) and profiles them by module and event with the same profiler as `/zod perf`. The VM is far slower than the game's Lua, so the numbers compare one version with another, not with the game.
 
-**Deploy and release.** `tools/deploy.cmd` (or `deploy.ps1`) copies ZodUI and Undead Route into the game, `tools/release.ps1` zips them, and `tools/publish.ps1` publishes both to the public repo `ZodUI-Forever` with a clean history and a release; `tools/public-README.md` is that repo's README. They expect the two repos side by side.
+**Deploy and release.** `tools/deploy.cmd` (or `deploy.ps1`) copies ZodUI and its companions into the game, `tools/release.ps1` zips them, and `tools/publish.ps1` publishes them to the public repo `ZodUI-Forever` with a clean history and a release; `tools/public-README.md` is that repo's README.
 
-**Preview.** From `UndeadRoute/tools`, `ADDON_DIR=../../ZodUI PORT=8378 node preview/server.js` draws the window in a browser at http://localhost:8378 with a made-up character (`tools/preview-env.lua`).
+**Preview.** From `tools`, `node preview/server.js` draws the window in a browser at http://localhost:8378 with a made-up character (`tools/preview-env.lua`).
 
 Neither replaces a look in the game: the stub is my reading of the API, not the client's.
 

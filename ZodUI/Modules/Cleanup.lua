@@ -5,8 +5,7 @@ local T = ns.T
 --   * Quests: grey ones (worth little XP now) and failed ones. When the log is nearly full
 --     a notice says how many could go. A click on one gives it up, after a question.
 --   * Items: quest items no quest in your log asks for, that start no quest you still can
---     take, and that Undead Route's class quests don't need. A click destroys one, after a
---     question. ZodUI never gives up a quest or destroys an item without that click.
+--     take. A click destroys one, after a question. ZodUI never gives up a quest or destroys an item without that click.
 
 local M = ns:NewModule("cleanup", {
     title = "Quest cleanup",

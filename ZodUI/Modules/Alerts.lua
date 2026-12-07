@@ -124,20 +124,6 @@ end
 -- what is already done; after that a quest that becomes done is said once.
 local doneQuests
 
--- Where to hand a quest in, from Undead Route's quest data when it is installed: "to Gar'Thok at Razor Hill,
--- Durotar (51.9, 43.5)", or ": Durotar (60.0, 20.3)" with only the zone. nil when the route has no hand-in for the quest (or is not there).
-local function HandIn(id)
-    local route = UndeadRoute
-    if type(route) ~= "table" or type(route.TurnIn) ~= "function" then return nil end
-    local ok, t = pcall(route.TurnIn, id)
-    if not ok or type(t) ~= "table" or type(t.zone) ~= "string" then return nil end
-    local place = t.hub and (t.hub .. ", " .. t.zone) or t.zone
-    local spot = (t.x and t.y) and string.format(" (%.1f, %.1f)", t.x, t.y) or ""
-    if not (t.npc or t.hub) then return ": " .. place .. spot end
-    return " " .. (t.npc and ("to " .. t.npc .. " ") or "") .. (t.hub and "at " or "in ") .. place .. spot
-end
-M.HandIn = HandIn
-
 local function ScanQuests()
     if not (C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo and C_QuestLog.IsComplete) then return end
     local first = doneQuests == nil
@@ -149,11 +135,7 @@ local function ScanQuests()
         if id and C_QuestLog.IsComplete(id) then
             seen[id] = true
             if not doneQuests[id] and not first and M.db.questDone then
-                local where, title = HandIn(id), info.title
-                local route = UndeadRoute
-                local pin = where and type(route) == "table" and type(route.PinTurnIn) == "function"
-                    and { hint = "Click: pin the hand-in on the map.", click = function() route.PinTurnIn(id, title) end } or nil
-                ns.Alert("Quest done: " .. (title or "a quest") .. ". Hand it in" .. (where or "") .. ".", pin)
+                ns.Alert("Quest done: " .. (info.title or "a quest") .. ". Hand it in.")
             end
         end
     end

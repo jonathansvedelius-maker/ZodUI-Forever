@@ -1,16 +1,11 @@
 // Runs ZodUI outside the game: loads the files the .toc lists into a Lua VM with a
 // stubbed WoW API (stub.lua) and drives them through test.lua.
 //   node tools/run.js
-// The Lua VM (fengari) is borrowed from Undead Route's tools when it is not installed here.
+// The Lua VM (fengari) is installed by `npm ci` in tools.
 const fs = require("fs");
 const path = require("path");
 
-let fengari;
-try {
-    fengari = require("fengari");
-} catch (e) {
-    fengari = require(path.join(__dirname, "..", "..", "UndeadRoute", "tools", "node_modules", "fengari"));
-}
+const fengari = require("fengari");
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 
 const addonDir = path.resolve(__dirname, "..");
@@ -38,13 +33,6 @@ for (const file of files.concat(companion.map((f) => "LoadTimer/" + f))) {
     });
 }
 if (bad) process.exit(1);
-
-// Motion.lua ships in both addons (neither needs the other), so the two copies must stay the same file.
-const twin = path.join(addonDir, "..", "UndeadRoute", "Motion.lua");
-if (fs.existsSync(twin) && fs.readFileSync(twin, "utf8") !== fs.readFileSync(path.join(addonDir, "Core", "Motion.lua"), "utf8")) {
-    console.log("Core/Motion.lua and UndeadRoute/Motion.lua differ: copy the changed one over the other.");
-    process.exit(1);
-}
 
 // A page's icon is named in Core/Skin.lua; a missing file shows as a green square in the game.
 const iconList = /for key in \(([\s\S]*?)\):gmatch/.exec(fs.readFileSync(path.join(addonDir, "Core", "Skin.lua"), "utf8"));

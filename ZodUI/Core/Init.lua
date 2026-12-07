@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.76.0"
+ns.version = "0.77.0"
 ns.modules = {} -- by key
 ns.order = {} -- in load order, which is the order Settings lists them
 ns.errors = {}
@@ -215,7 +215,7 @@ ns.NEEDS = {
     NaowhForever_BiS = { name = "NaowhForever BiS", better = true,
         what = "its stat weights simulated on Forever, when Forever Leveling BiS is not there (else ZodUI's own)" },
     ForeverDungeonJournal = { name = "ForeverDungeonJournal",
-        what = "its map pictures: the Dungeon guide shows them for Forever's dungeons and the ones the game has no map for" },
+        what = "its map pictures (the Dungeon guide shows them for Forever's dungeons and the ones the game has no map for) and its quest lists (Dungeon quests)" },
     CodexForever = { name = "Codex Forever",
         what = "Alt-click on an item opens it there, and the search ends with a Codex line" },
 }
@@ -717,8 +717,9 @@ ns.COMMANDS = {
     { "/zod recap", "This week and last week in numbers, and what waits; /zod recap guild says last week there" },
     { "/zod handouts", "Hand-me-downs in your bags, and whom each is for" },
     { "/zod top", "This week's levels, quests, dungeons and purple finds of your guild's ZodUI players" },
+    { "/zod dungeons", "The dungeons worth running at your level for their quests; /zod dungeons sfk: one dungeon's quests and where each starts" },
     { "/zod prep", "Your quests for the dungeon you are in, and who in your group has which; /zod prep share offers yours" },
-    { "/zod travel", "Your hearthstone, where the route sends you, and portals offered in chat now; /zod travel uc for one city" },
+    { "/zod travel", "Your hearthstone and the portals offered in chat now; /zod travel uc for one city" },
     { "/zod rules", "Say the loot rules in your group's chat; /zod rules log: who broke them" },
     { "/zod heal", "Put on your healing set in this group; /zod healer set <name> names it, /zod healer solo puts your gear back" },
     { "/zod guide", "A dungeon's map with the route drawn on, step by step; /zod guide sfk, brd, dmw...; /zod guide draw, /zod guide export" },
@@ -727,7 +728,7 @@ ns.COMMANDS = {
     { "/zod groups test", "A sample Group match notice; the roles you play are under Settings" },
     { "/zod shout test", "What Loot shout would say in guild chat, shown only to you" },
     { "/zod raids", "Calendar events, lockouts and your raids; also group, invite 4 and attendance" },
-    { "/zod coach", "Your leveling pace and when you get there; with Undead Route, the end of its stage too" },
+    { "/zod coach", "Your leveling pace and when you get there" },
     { "/zod story", "Your character's story, day by day; /zod story export 7 gives the last 7 days as text" },
     { "/zod where", "Where you stand; party or guild says it there" },
     { "/zod unlock, /zod lock", "Move the notices, the info bar, the loot rolls and the away box" },

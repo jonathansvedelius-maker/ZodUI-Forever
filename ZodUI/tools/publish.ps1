@@ -1,24 +1,26 @@
-# Publishes ZodUI and Undead Route to the public repo, with a clean history of its own: the committed state of each
-# private repo (git archive HEAD) goes into one folder each, public-README.md becomes README.md, and it is committed
+# Publishes ZodUI to the public repo, with a clean history of its own: the committed state of the
+# private repo (git archive HEAD) goes into its folder, public-README.md becomes README.md, and it is committed
 # under GitHub's no-reply address, so no private history or e-mail address goes public. Then it builds the zips
-# (release.ps1) and makes a GitHub release with both.
+# (release.ps1) and makes a GitHub release with them.
 #
-#   .\ZodUI\tools\publish.ps1                 commit, push and release what is committed in both private repos
+#   .\ZodUI\tools\publish.ps1                 commit, push and release what is committed in the private repo
 #   .\ZodUI\tools\publish.ps1 -NoRelease      commit and push only
 #
-# Only committed work is published: commit in ZodUI and UndeadRoute first.
+# Only committed work is published: commit in ZodUI first.
+# A folder of the public repo that is no longer in `$addons` (UndeadRoute, retired with ZodUI 0.77.0) is left as it is:
+# remove it there by hand when it should go.
 
 param(
     [string]$Repo = 'ZodUI-Forever',
     [switch]$NoRelease
 )
 
-# The folder that holds the addon repos (ZodUI, UndeadRoute): two up from this script, in ZodUI\tools.
+# The folder that holds the ZodUI repo: two up from this script, in ZodUI\tools.
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 $ErrorActionPreference = 'Stop'
-$addons = @('ZodUI', 'UndeadRoute')
-# Optional addons released as zips of their own beside the two (their source is already in ZodUI's folder):
+$addons = @('ZodUI')
+# Optional addons released as zips of their own beside it (their source is already in ZodUI's folder):
 # name -> its folder under $Root. Not part of the release tag.
 $extras = [ordered]@{ '!!!ZodUILoad' = 'ZodUI\LoadTimer'; 'ZodUI_Ellesmere' = 'ZodUI\Ellesmere' }
 $work = Join-Path $Root "public\$Repo"
@@ -38,7 +40,7 @@ $email = "$id+$login@users.noreply.github.com"
 # The public repo, made the first time.
 if (-not (Test-Path (Join-Path $work '.git'))) {
     if (-not (Succeeds { gh repo view "$login/$Repo" })) {
-        gh repo create "$login/$Repo" --public --description "ZodUI and Undead Route: addons for WoW Forever" | Out-Null
+        gh repo create "$login/$Repo" --public --description "ZodUI: a companion suite for WoW Forever" | Out-Null
     }
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     git -C $work init -q -b main
@@ -92,6 +94,6 @@ $extraVersions = foreach ($name in $extras.Keys) {
     $zips += Join-Path $Root "releases\$name-$v.zip"
     "$name $v (optional)"
 }
-$notes = "Download the ZodUI and UndeadRoute zips and unpack them into ``World of Warcraft\_forever_\Interface\AddOns``. !!!ZodUILoad is optional: it times how long each addon loads, for /zod load. ZodUI_Ellesmere is optional too: the Ashen Light theme for EllesmereUI's unit frames (needs EllesmereUI; /zodeui). See the README for what else to install.`n`n" + (@($versions) + @($extraVersions) -join "`n")
+$notes = "Download the ZodUI zip and unpack it into ``World of Warcraft\_forever_\Interface\AddOns``. !!!ZodUILoad is optional: it times how long each addon loads, for /zod load. ZodUI_Ellesmere is optional too: the Ashen Light theme for EllesmereUI's unit frames (needs EllesmereUI; /zodeui). See the README for what else to install.`n`n" + (@($versions) + @($extraVersions) -join "`n")
 gh release create $tag @zips --repo "$login/$Repo" --title $label --notes $notes --target main | Out-Null
 Write-Host "released $tag" -ForegroundColor Green

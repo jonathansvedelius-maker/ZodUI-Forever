@@ -1,13 +1,13 @@
 local ADDON, ns = ...
 
 -- Travel: how to get where you are going next, in one place. Your hearthstone (where it
--- is set and when it is ready), where Undead Route sends you next, and the portals mages
+-- is set and when it is ready) and the portals mages
 -- offer in the public channels right now (from Chat board). /zod travel, or /zod travel uc
 -- for the portals to one city.
 
 local M = ns:NewModule("travel", {
     title = "Travel",
-    desc = "How to get where you are going: your hearthstone and when it is ready, where Undead Route sends you next, and the portals mages offer in chat right now. /zod travel.",
+    desc = "How to get where you are going: your hearthstone and when it is ready, and the portals mages offer in chat right now. /zod travel.",
     defaults = { enabled = true },
 })
 
@@ -73,10 +73,6 @@ function M:Lines(city)
     if where then
         lines[#lines + 1] = "Hearthstone: " .. where .. ", " .. (left > 0 and ("ready in " .. ns.Duration(left)) or "ready") .. "."
     end
-    local route = type(UndeadRoute) == "table" and type(UndeadRoute.Status) == "function" and select(2, pcall(UndeadRoute.Status))
-    if type(route) == "table" and type(route.stage) == "string" then
-        lines[#lines + 1] = "Undead Route: " .. route.stage .. (type(route.hub) == "string" and (", " .. route.hub) or "") .. "."
-    end
     local portals = self:Portals(city)
     if #portals > 0 then
         local shown = {}
@@ -96,7 +92,7 @@ function M:Slash(arg)
     local city = word ~= "" and M.City(word) or nil
     if word ~= "" and not city then ns.Print("no city called '" .. word .. "'. Try uc, org, tb, sw, if or darn.") return end
     local lines = self:Lines(city)
-    if #lines == 0 then ns.Print("nothing to tell: no hearthstone, route or portals.") return end
+    if #lines == 0 then ns.Print("nothing to tell: no hearthstone or portals.") return end
     ns.Print(lines[1])
     for i = 2, #lines do print("  " .. lines[i]) end
 end

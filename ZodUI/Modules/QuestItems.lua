@@ -1,25 +1,21 @@
 local ADDON, ns = ...
 
 -- Quest items: the items a quest still asks for are never sold by Vendor, and their
--- tooltip says which quest wants them. Two sources:
---   * the quest log: every item objective of a quest in it, done or not (a finished
---     objective still has to be handed in);
---   * Undead Route, when it is installed: the items its class quests ask for before
---     you have the quest, such as Whitestone Oak Lumber for A Moon-Kissed Blade.
--- Items are matched by name, the only thing both sources give.
+-- tooltip says which quest wants them: every item objective of a quest in your log, done
+-- or not (a finished objective still has to be handed in). Items are matched by name,
+-- the only thing an objective gives.
 
 local M = ns:NewModule("questitems", {
     title = "Quest items",
-    desc = "Vendor never sells an item a quest in your log still asks for, or one Undead Route's class quests will need; its tooltip says which quest wants it.",
-    defaults = { enabled = true, keep = true, tooltip = true, route = true },
+    desc = "Vendor never sells an item a quest in your log still asks for; its tooltip says which quest wants it.",
+    defaults = { enabled = true, keep = true, tooltip = true },
     options = {
         { type = "check", key = "keep", label = "Vendor never sells them, even from the always-sell list" },
         { type = "check", key = "tooltip", label = "Say in the tooltip which quest wants the item" },
-        { type = "check", key = "route", label = "Count the items Undead Route's class quests will ask for" },
     },
 })
 
-local cache -- lower-case name -> list of { quest, have, need, later }
+local cache -- lower-case name -> list of { quest, have, need }
 
 -- "Linen Cloth: 3/10", or "3/10 Linen Cloth" in some languages.
 function M.ParseObjective(text)
@@ -59,16 +55,6 @@ function M:Build()
             end
         end
     end
-    if self.db.route and type(UndeadRoute) == "table" and type(UndeadRoute.NeededItems) == "function" then
-        local ok, list = pcall(UndeadRoute.NeededItems)
-        if ok and type(list) == "table" then
-            for _, item in ipairs(list) do
-                if type(item) == "table" and type(item.name) == "string" and type(item.quest) == "string" then
-                    Add(map, item.name, { quest = item.quest, later = true })
-                end
-            end
-        end
-    end
     cache = map
     return map
 end
@@ -98,7 +84,7 @@ function M:ItemTooltip(tip, id)
     if not list then return end
     for _, e in ipairs(list) do
         local count = (e.have and e.need) and string.format(" (%d/%d)", e.have, e.need) or ""
-        tip:AddLine((e.later and "Needed later for " or "Needed for ") .. e.quest .. count, 1, 0.82, 0)
+        tip:AddLine("Needed for " .. e.quest .. count, 1, 0.82, 0)
     end
 end
 

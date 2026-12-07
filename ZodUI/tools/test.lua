@@ -164,7 +164,7 @@ check(ns.modules.databar.db.conflict == "NaowhForever_QoL", "the info bar is off
 check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
-check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. (TEST_LOOK == "game" and "Logo" or "Ashen\\Logo"), "the minimap button shows the logo")check(#ns.order == 53, "53 modules, got " .. #ns.order)
+check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. (TEST_LOOK == "game" and "Logo" or "Ashen\\Logo"), "the minimap button shows the logo")check(#ns.order == 54, "54 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -199,35 +199,12 @@ check(has("4,000 / 20,000 XP  (20%)   +15% rested"), "home shows the XP bar text
 for _, title in ipairs({ "Session", "Loot this session", "Gold", "Characters", "To do", "Gear and bags", "Reputation" }) do
     check(has(title, ZodUIFrame), "home has the " .. title .. " card")
 end
-check(not has("Undead Route", ZodUIFrame), "no route card without the route addon")
-local routeOpened = 0
-SlashCmdList["UNDEADROUTE"] = function() routeOpened = routeOpened + 1 end
-pump(1.5)
-check(has("Undead Route", ZodUIFrame), "route card with the route addon")
-click("Open route")
-check(routeOpened == 1, "the route button opens the route")
-UndeadRoute = {
-    Status = function() return { stage = "Hillsbrad Foothills", range = "20-30", hub = "Tarren Mill", next = "Pick up: Elixir of Pain", left = 7 } end,
-    Toggle = function() routeOpened = routeOpened + 10 end,
-}
-pump(1.5)
-check(has("Hillsbrad Foothills  20-30", ZodUIFrame) and has("Pick up: Elixir of Pain", ZodUIFrame), "the route card shows the stage and the next step")
-check(not has("Ready to hand in", ZodUIFrame), "no hand-in line from a route that does not count them")
-local routeStatus = UndeadRoute.Status
-UndeadRoute.Status = function() local s = routeStatus() s.ready = 3 return s end
-pump(1.5)
-check(has("Ready to hand in", ZodUIFrame) and has("3", ZodUIFrame), "the route card says how many quests are ready to hand in")
-UndeadRoute.Status = function() local s = routeStatus() s.ready = 0 return s end
-pump(1.5)
-check(not has("Ready to hand in", ZodUIFrame), "and nothing when none are")
-UndeadRoute.Status = routeStatus
-click("Open route")
-check(routeOpened == 11, "the route button uses the route's own API when it has one")
-UndeadRoute.Status = function() error("route broke") end
-pump(1.5)
-check(has("The step-by-step leveling route.", ZodUIFrame), "a failing route falls back to the plain card")
-check(#ns.errors == 1, "and the failure is recorded once")
-UndeadRoute.Status = function() return nil end
+check(not has("Dungeon quests", ZodUIFrame), "no Dungeon quests card without ForeverDungeonJournal's quests")
+pump(9)
+local function broke() error("it broke") end
+ns.Guard("a test", broke)
+ns.Guard("a test", broke)
+check(#ns.errors == 1, "a failure is recorded once")
 slash("errors clear")
 check(#ns.errors == 0, "/zod errors clear forgets them")
 check(has("20% rested", ZodUIFrame), "the alt's rested XP grew while it was away (10% + 16h in an inn = 20%)")
@@ -2260,45 +2237,19 @@ do
     check(W.alerts[#W.alerts] == "Quest done: Kobold Trouble. Hand it in.", "a quest that is now done is said")
     fire("QUEST_LOG_UPDATE")
     check(#W.alerts == 1, "once")
-    -- With Undead Route, where it goes in.
-    local savedRoute = UndeadRoute
-    UndeadRoute = { TurnIn = function(id)
-        if id == 13 then return { zone = "Silverpine Forest", hub = "The Sepulcher", x = 43.3, y = 41 } end
-        if id == 14 then return { zone = "Durotar", hub = "Razor Hill", npc = "Gar'Thok", x = 51.9, y = 43.5 } end
-        if id == 15 then return { zone = "Durotar", x = 60, y = 20.25 } end
-        if id == 16 then error("route broke") end
-    end }
-    for i, title in ipairs({ "The Moonsilver Blade", "Taming the Beast", "Far Out", "Broken" }) do
-        W.questLog[#W.questLog + 1] = { title = title, questID = 12 + i, complete = false }
-    end
-    fire("QUEST_LOG_UPDATE")
-    for i = 3, 6 do W.questLog[i].complete = true end
-    fire("QUEST_LOG_UPDATE")
-    local said = table.concat(W.alerts, "|")
-    check(said:find("Quest done: The Moonsilver Blade. Hand it in at The Sepulcher, Silverpine Forest (43.3, 41.0).", 1, true) ~= nil,
-        "the hand-in hub and zone are named")
-    check(said:find("Quest done: Taming the Beast. Hand it in to Gar'Thok at Razor Hill, Durotar (51.9, 43.5).", 1, true) ~= nil,
-        "the hand-in NPC is named when the route knows it")
-    check(said:find("Quest done: Far Out. Hand it in: Durotar (60.0, 20.", 1, true) ~= nil, "a spot with no hub gives the zone")
-    check(said:find("Quest done: Broken. Hand it in.", 1, true) ~= nil, "a route that errors leaves the plain notice")
-    -- As a notice, a click pins the hand-in through the route.
-    local pinned
-    UndeadRoute.PinTurnIn = function(id, title) pinned = id .. " " .. title end
+    -- A notice can carry a click.
+    local clicked
     ns.db.general.toasts = true
     for _, t in ipairs(ns.toasts) do t.scripts.OnMouseUp(t) end
-    local turnIn = UndeadRoute.TurnIn
-    UndeadRoute.TurnIn = function(id) return turnIn(id == 17 and 13 or id) end
-    W.questLog[#W.questLog + 1] = { title = "Pin Me", questID = 17, complete = true }
-    fire("QUEST_LOG_UPDATE")
+    ns.Alert("Click me", { hint = "Click: do it.", click = function() clicked = true end })
     local card = ns.toasts[1]
-    check(card and card.hint and card.text:GetText():find("Pin Me", 1, true), "a quest-done notice with a hand-in carries a click")
+    check(card and card.hint and card.text:GetText():find("Click me", 1, true), "a notice can carry a click")
     if card then card.scripts.OnMouseUp(card) end
-    check(pinned == "17 Pin Me" and #ns.toasts == 0, "clicking it pins the hand-in and puts the notice away")
+    check(clicked and #ns.toasts == 0, "clicking it runs the click and puts the notice away")
     ns.Toast("Plain one")
     check(ns.toasts[1].click == nil and ns.toasts[1].hint == nil, "a reused card does not keep the last notice's click")
     ns.toasts[1].scripts.OnMouseUp(ns.toasts[1])
     ns.db.general.toasts = false
-    UndeadRoute = savedRoute
     W.questLog = nil
 end
 
@@ -4167,7 +4118,7 @@ do
     local C = ns.modules.coach
     local XP = ns.modules.session.XP_TO_LEVEL
     local saved = { level = W.level, xp = W.xp, xpMax = W.xpMax, rested = W.rested, history = ns.chardb.history, coach = ns.chardb.coach,
-        goal = ns.chardb.levelGoal, route = UndeadRoute, afk = W.afk }
+        goal = ns.chardb.levelGoal, afk = W.afk, fdj = ForeverDungeonJournal_NS }
     local now = W.clock
     W.level, W.xp, W.xpMax, W.rested = 20, 3200, XP[20], 0
     check(C:XPTo(21) == XP[20] - 3200 and C:XPTo(23) == XP[20] - 3200 + XP[21] + XP[22] and C:XPTo(20) == 0,
@@ -4181,31 +4132,24 @@ do
     local perHour, perDay = C:Pace()
     check(perHour and math.abs(perHour - 20000) < 0.01 and perDay == 5400, "pace: XP per played hour over the days that had play, short ones left out")
 
-    UndeadRoute = { Toggle = function() end, Status = function()
-        return { stage = "Hillsbrad Foothills (Tarren Mill)", range = "20-25", min = 20, max = 25, kind = "zone", left = 3 }
-    end }
     ns.chardb.levelGoal = 30
     local list = C:Forecasts()
     local labels = {}
     for i, l in ipairs(list) do labels[i] = l[1] end
-    check(table.concat(labels, " | ") == "Level 21 | Hillsbrad Foothills (Tarren Mill) done (25) | Your goal, 30 | Level 60",
-        "forecasts: the next level, the route's stage, your goal and 60: " .. table.concat(labels, " | "))
-    local sec = C:XPTo(25) / 20000 * 3600
+    check(table.concat(labels, " | ") == "Level 21 | Your goal, 30 | Level 60",
+        "forecasts: the next level, your goal and 60: " .. table.concat(labels, " | "))
+    local sec = C:XPTo(30) / 20000 * 3600
     check(list[2][2]:find(ns.Duration(sec) .. " played", 1, true) == 1 and list[2][2]:find("about " .. math.ceil(sec / 5400) .. " days", 1, true),
         "in played time and in days at your usual play: " .. list[2][2])
-    check(C:RouteAdvice() == "On pace for Hillsbrad Foothills (Tarren Mill) (20-25).", "in the stage: on pace")
-    W.level = 18
-    check(C:RouteAdvice():find("^You are 2 levels under Hillsbrad") ~= nil, "under it: how far under")
-    W.level = 25
-    check(C:RouteAdvice():find("^You are past Hillsbrad") ~= nil and #C:Forecasts() == 3, "past it: move on, and no forecast for it")
-    W.level = 20
-    UndeadRoute.Status = function() return { stage = "Old", range = "22-27", left = 1 } end
-    check(C.Route() and C.Route().min == 22 and C.Route().max == 27, "an older Undead Route without numbers: its range is read")
-    UndeadRoute.Status = function() return { stage = "Orgrimmar", range = "City", kind = "city", left = 1 } end
-    check(C.Route() == nil, "a city is no stage to forecast")
-    UndeadRoute.Status = function() error("broken") end
-    check(C.Route() == nil and #C:Forecasts() == 3, "a failing route is left out")
-    UndeadRoute = nil
+    check(C:DungeonAdvice() == nil, "no dungeon to name without ForeverDungeonJournal's quests")
+    ForeverDungeonJournal_NS = { DB = { ["Shadowfang Keep"] = { level = "22-30", quests = {
+        { id = 1014, name = "Arugal Must Die", faction = "Both", level = 27, requires = 18, rewardItems = { { 6414, "Seal of Sylvanas", 3 } } },
+        { id = 1098, name = "Deathstalkers in Shadowfang", faction = "Both", level = 25, requires = 18 } } } } }
+    ns.modules.dungeons.Forget()
+    check(C:DungeonAdvice() == "Worth running soon: Shadowfang Keep (22-30), 2 quests to do, 1 with a blue reward. /zod dungeons",
+        "with Dungeon quests, the dungeon most worth running: " .. tostring(C:DungeonAdvice()))
+    ForeverDungeonJournal_NS = saved.fdj
+    ns.modules.dungeons.Forget()
     ns.chardb.levelGoal = nil
 
     -- zones by XP per hour
@@ -4248,7 +4192,7 @@ do
     check(C:Card() == nil and #C:Forecasts() == 0, "at 60 there is nothing to coach")
 
     W.level, W.xp, W.xpMax, W.rested, W.afk = saved.level, saved.xp, saved.xpMax, saved.rested, saved.afk
-    ns.chardb.history, ns.chardb.coach, ns.chardb.levelGoal, UndeadRoute = saved.history, saved.coach, saved.goal, saved.route
+    ns.chardb.history, ns.chardb.coach, ns.chardb.levelGoal = saved.history, saved.coach, saved.goal
     ns.db.chars["Alt-Forever"].seen = now - 16 * 3600
     C:OnEnable()
 end
@@ -4707,8 +4651,7 @@ do
     check(name == "Toile de lin" and have == 3 and need == 10, "and '3/10 Toile de lin'")
     check(Q.ParseObjective("Kill the kobolds") == nil and Q.ParseObjective(nil) == nil, "and nothing from text without a count")
 
-    local savedRoute, savedLog = UndeadRoute, W.questLog
-    UndeadRoute = nil
+    local savedLog = W.questLog
     W.questLog = {
         { title = "Kobold Trouble", questID = 31, objectives = {
             { type = "item", text = "Item 881: 2/5", numFulfilled = 2, numRequired = 5 },
@@ -4736,21 +4679,6 @@ do
     Q:ItemTooltip(tip, 881)
     check(lines[1] == "Needed for Kobold Trouble (2/5)", "the tooltip names the quest and the count: " .. tostring(lines[1]))
 
-    -- Undead Route's class quests, before they are in the log.
-    W.bags[0][14] = { id = 884, quality = 1, count = 1, price = 10 }
-    UndeadRoute = { NeededItems = function() return { { name = "Item 884", quest = "A Moon-Kissed Blade", source = "Deadmines" }, "bad", { name = 5 } } end }
-    fire("QUEST_LOG_UPDATE")
-    lines = {}
-    Q:ItemTooltip(tip, 884)
-    check(lines[1] == "Needed later for A Moon-Kissed Blade", "Undead Route's items count, as needed later: " .. tostring(lines[1]))
-    Q.db.route = false
-    Q:OnOption("route")
-    check(Q:For("Item 884") == nil, "unless that is switched off")
-    Q.db.route = true
-    UndeadRoute = { NeededItems = function() error("broken route") end }
-    fire("QUEST_LOG_UPDATE")
-    check(Q:For("Item 881") ~= nil, "a failing Undead Route leaves the log's items")
-
     Q.db.keep = false
     reset()
     W.merchant = true
@@ -4761,8 +4689,8 @@ do
     Q.db.keep = true
     W.merchant = false
     vendor.db.sell[881] = nil
-    W.bags[0][11], W.bags[0][12], W.bags[0][13], W.bags[0][14] = nil, nil, nil, nil
-    UndeadRoute, W.questLog = savedRoute, savedLog
+    W.bags[0][11], W.bags[0][12], W.bags[0][13] = nil, nil, nil
+    W.questLog = savedLog
     fire("QUEST_LOG_UPDATE")
 end
 
@@ -4940,7 +4868,7 @@ do
     check(date("%w", monday) == "1" and date("%H%M%S", monday) == "000000" and monday <= time() and time() - monday < 7 * 86400,
         "the week starts on Monday at midnight: " .. date("%Y-%m-%d %H:%M", monday))
     local savedDays, savedRuns, savedFinds = ns.chardb.history.days, ns.chardb.runs, ns.chardb.finds
-    local savedRoute, savedRecap = UndeadRoute, ns.chardb.recap
+    local savedLog, savedRecap = W.questLog, ns.chardb.recap
     ns.chardb.history.days = {
         [date("%Y-%m-%d", monday - 6 * 86400 + 43200)] = { played = 7200, xp = 50000, quests = 12, levels = 1, gold = 15000, deaths = 1 },
         [date("%Y-%m-%d", monday - 86400 + 43200)] = { played = 3600, xp = 20000, quests = 3, levels = 0, gold = -500, deaths = 0 },
@@ -4957,11 +4885,12 @@ do
     fire("PLAYER_LOGOUT")
     check(ns.chardb.recap.stop.zone == "Ashenvale", "logout keeps where you stopped")
     ns.chardb.recap.stop.at = time() - 7200
-    UndeadRoute = { Status = function() return { ready = 3, next = "Pick up: Seeking the Kor Gem" } end }
+    W.questLog = { { title = "Ashenvale", isHeader = true }, { title = "One", questID = 41, complete = true },
+        { title = "Two", questID = 42, complete = true }, { title = "Three", questID = 43, complete = true }, { title = "Four", questID = 44 } }
     local lines = R:Waiting()
     local all = table.concat(lines, " | ")
-    check(all:find("You stopped in Ashenvale, Zoram'gar Outpost, 2h ago.", 1, true) and all:find("3 quests are ready to hand in.", 1, true)
-        and all:find("Next on the route: Pick up: Seeking the Kor Gem.", 1, true), "what waits: " .. all)
+    check(all:find("You stopped in Ashenvale, Zoram'gar Outpost, 2h ago.", 1, true) and all:find("3 quests are ready to hand in.", 1, true),
+        "what waits: " .. all)
 
     reset()
     ns.chardb.recap.week = nil
@@ -4986,7 +4915,7 @@ do
     check(said and said:find("Last week: 3h played", 1, true), "/zod recap guild says it in guild chat")
 
     ns.chardb.history.days, ns.chardb.runs, ns.chardb.finds = savedDays, savedRuns, savedFinds
-    UndeadRoute, ns.chardb.recap = savedRoute, savedRecap
+    W.questLog, ns.chardb.recap = savedLog, savedRecap
 end
 
 ---------------------------------------------------------------------------
@@ -5204,6 +5133,161 @@ do
 end
 
 ---------------------------------------------------------------------------
+say("--- dungeon quests")
+do
+    local D = ns.modules.dungeons
+    local saved = { fdj = ForeverDungeonJournal_NS, map = W.map, done = W.doneQuests, log = W.questLog, instance = W.instance,
+        faction = UnitFactionGroup, taxi = UnitOnTaxi, level = W.level }
+    UnitFactionGroup = function() return "Horde" end
+    W.instance, W.questLog, W.doneQuests, W.level = nil, {}, {}, 24
+    ForeverDungeonJournal_NS = nil
+    D.Forget()
+    reset()
+    slash("dungeons")
+    check(printed("Dungeon quests needs the ForeverDungeonJournal addon"), "without the journal it says what it needs")
+    check(D:Card() == nil and #D:Rank() == 0, "and has no card and no dungeons")
+
+    ForeverDungeonJournal_NS = {
+        DB = {
+            ["Shadowfang Keep"] = { level = "22-30", quests = {
+                { id = 1014, name = "Arugal Must Die", faction = "Horde", level = 27, requires = 22, pickup = "Dalar Dawnweaver, The Sepulcher",
+                    rewardItems = { { 6414, "Seal of Sylvanas", 3 }, { 6392, "Belt of Arugal", 2 } } },
+                { id = 1098, name = "Deathstalkers in Shadowfang", faction = "Horde", level = 25, requires = 18, pickup = "High Executor Hadrec" },
+                { id = 1013, name = "The Book of Ur", faction = "Horde", level = 26, requires = 26, pickup = "Keeper Bel'dugur, Undercity",
+                    rewardItems = { { 6335, "Grizzled Boots", 3 } } },
+                { id = 9001, name = "A Mage's Errand", faction = "Both", level = 25, requires = 20, classOnly = "MAGE" },
+                { id = 9002, name = "For the Alliance", faction = "Alliance", level = 25, requires = 20 },
+                { id = 9003, name = "An Introduction", faction = "Both", level = 25, requires = 20, hideFromMainList = true },
+                { id = 9005, name = "Smelt It Again", faction = "Both", level = 25, requires = 20, repeatable = true },
+                "not a quest", { id = "nine", name = "Bad Number" }, { id = 9004, name = 5 },
+            } },
+            ["Wailing Caverns"] = { level = "15-25", quests = {
+                { id = 914, name = "Leaders of the Fang", faction = "Both", level = 22, requires = 10,
+                    rewardItems = { { 6505, "Crescent Staff", 3 }, { 6504, "Wingblade", 3 } }, classOnly = { "PALADIN", "DRUID" } },
+                { id = 1487, name = "Deviate Eradication", faction = "Both", level = 21, requires = 15, startsInDungeon = true },
+            } },
+            ["Razorfen Kraul"] = { level = "26-33", quests = {
+                { id = 1109, name = "Going, Going, Guano!", faction = "Horde", level = 33, requires = 24,
+                    startMap = { mapID = 1458, x = 0.5, y = 0.7, label = "Master Apothecary Faranell — Undercity" } },
+            } },
+            ["Gnomeregan"] = { level = "29-38", quests = { { id = 2841, name = "Rig Wars", faction = "Horde", level = 35, requires = 25 } } },
+            ["No Range"] = { level = 5, quests = { { id = 1, name = "Lost" } } },
+            ["No Quests"] = { level = "20-30", quests = "soon" },
+            [7] = "not a dungeon",
+        },
+        QUEST_START_MAPS = {
+            [1014] = { mapID = 1421, x = 0.44, y = 0.41, label = "Dalar Dawnweaver — The Sepulcher" },
+            [1098] = { mapID = 1421, x = 0.43, y = 0.40, label = "High Executor Hadrec — The Sepulcher" },
+            [870] = { mapID = 1413, x = 0.52, y = 0.30, label = "Sergra Darkthorn — The Crossroads" },
+            [877] = "moved",
+        },
+        QUEST_PREREQ_CHAINS = {
+            [914] = { { id = 870, name = "The Forgotten Pools" }, { id = 877, name = "The Stagnant Oasis" }, "bad" },
+        },
+    }
+    D.Forget()
+    local rank = D:Rank()
+    check(#rank == 3 and rank[1].dungeon.name == "Shadowfang Keep" and rank[2].dungeon.name == "Wailing Caverns"
+        and rank[3].dungeon.name == "Razorfen Kraul" and rank[3].soon,
+        "the dungeons in range, most blue rewards and then most quests first, and the one about to open last: " .. #rank)
+    check(#rank[1].left == 3 and #rank[1].blues == 2, "another side's, another class's, hidden and repeated quests are left out: " .. #rank[2].left)
+    reset()
+    slash("dungeons")
+    check(printed("dungeons worth running at level 24, best first:")
+        and printed("Wailing Caverns (15-25): 2 quests to do. Blue: Crescent Staff, Wingblade.")
+        and printed("Shadowfang Keep (22-30): 3 quests to do. Blue: Seal of Sylvanas, Grizzled Boots.")
+        and printed("Razorfen Kraul (26-33), opens at 26: 1 quest to do.") and not printed("Gnomeregan"),
+        "/zod dungeons ranks them and names the blue rewards")
+    reset()
+    slash("dungeons sfk")
+    check(printed("Shadowfang Keep (22-30), 3 quests to do:")
+        and printed("Arugal Must Die (27): Dalar Dawnweaver, The Sepulcher  Seal of Sylvanas")
+        and printed("The Book of Ur (26): Keeper Bel'dugur, Undercity, from level 26  Grizzled Boots"),
+        "/zod dungeons sfk lists its quests, where each starts, and the ones you are too low for")
+    reset()
+    slash("dungeons wailing")
+    check(printed("Leaders of the Fang (22): first The Forgotten Pools: Sergra Darkthorn — The Crossroads")
+        and printed("Deviate Eradication (21): starts inside the dungeon"), "a quest with quests before it names the first one you lack")
+    W.doneQuests[870] = true
+    reset()
+    slash("dungeons wc")
+    check(printed("Leaders of the Fang (22): first The Stagnant Oasis  Crescent Staff"), "then the next, with no spot when the journal has none")
+    reset()
+    slash("dungeons nowhere")
+    check(printed("no dungeon called 'nowhere'."), "an unknown dungeon is said to be unknown")
+
+    -- In your log and done.
+    W.questLog = { { title = "Shadowfang Keep", isHeader = true }, { title = "Arugal Must Die", questID = 1014 } }
+    W.doneQuests[1098] = true
+    reset()
+    slash("dungeons")
+    check(printed("Shadowfang Keep (22-30): 2 quests to do, 1 in your log."), "done quests are not counted, and the ones in your log are said")
+    local card = D:Card()
+    check(card and card.title == "Dungeon quests" and card.lines[1][1] == "Shadowfang Keep" and card.lines[2][1] == "Quests to do",
+        "Home's card names the best dungeon")
+    W.questLog = {}
+
+    -- A group asking for more says how many quests you have there.
+    do
+        local G = ns.modules.groups
+        local tank = G.db.tank
+        G.Forget()
+        G.db.tank = true
+        reset()
+        fire("CHAT_MSG_CHANNEL", "LF1M TANK SFK", "Malvador-Realm", "", "1. General", "Malvador-Realm", "", 1, 1, "General")
+        check(printed("Malvador looks for a tank for Shadowfang Keep (2 quests to do there)."), "a group for a dungeon says your quests there")
+        G.db.tank = tank
+        G.Forget()
+    end
+
+    -- Standing where one starts.
+    W.map = 1421
+    reset()
+    fire("ZONE_CHANGED_NEW_AREA")
+    pump(4)
+    check(printed("1 dungeon quest to pick up here. /zod dungeons")
+        and printed("Arugal Must Die for Shadowfang Keep: Dalar Dawnweaver, The Sepulcher  Seal of Sylvanas")
+        and not printed("Deathstalkers"), "in a zone where a quest starts, it says so")
+    reset()
+    fire("ZONE_CHANGED_NEW_AREA")
+    pump(4)
+    check(not printed("to pick up here"), "once a session for each quest")
+    W.map = 1458
+    reset()
+    fire("ZONE_CHANGED_NEW_AREA")
+    pump(4)
+    check(printed("Going, Going, Guano! for Razorfen Kraul: Master Apothecary Faranell — Undercity"),
+        "a dungeon about to open counts, with the quest's own start spot")
+    D.Forget()
+    UnitOnTaxi = function() return true end
+    reset()
+    fire("ZONE_CHANGED_NEW_AREA")
+    pump(4)
+    check(not printed("to pick up here"), "not while on a flight path")
+    UnitOnTaxi = saved.taxi
+    D.db.here = false
+    fire("PLAYER_CONTROL_GAINED")
+    pump(4)
+    check(not printed("to pick up here"), "and not when the setting is off")
+    D.db.here = true
+    W.instance = { "Shadowfang Keep", "party" }
+    fire("ZONE_CHANGED_NEW_AREA")
+    pump(4)
+    check(not printed("to pick up here"), "nor inside a dungeon")
+    W.instance = nil
+    fire("PLAYER_CONTROL_GAINED")
+    pump(4)
+    check(printed("Going, Going, Guano! for Razorfen Kraul"), "landing says it")
+
+    ForeverDungeonJournal_NS = { DB = "gone" }
+    D.Forget()
+    check(#D:Rank() == 0, "a journal this does not know is no dungeons, not an error")
+    ForeverDungeonJournal_NS, W.map, W.doneQuests, W.questLog, W.instance = saved.fdj, saved.map, saved.done, saved.log, saved.instance
+    UnitFactionGroup, W.level = saved.faction, saved.level
+    D.Forget()
+end
+
+---------------------------------------------------------------------------
 say("--- travel")
 do
     local TR, B = ns.modules.travel, ns.modules.board
@@ -5215,13 +5299,12 @@ do
     say3("WTS Portal From Org To TB and UC 50s /w inv", "Noob-Realm")
     say3("WTS [Tough Scorpid Breastplate] 4g each!", "Elle-Realm")
     check(#TR:Portals() == 2 and #TR:Portals("Orgrimmar") == 1 and #TR:Portals("Stormwind") == 0, "portal offers, to one city or all")
-    local savedBags, savedRoute = W.bags[0][16], UndeadRoute
+    local savedBags = W.bags[0][16]
     W.bags[0][16] = { id = 6948, quality = 1, count = 1 }
-    UndeadRoute = { Status = function() return { stage = "Arathi Highlands", hub = "Hammerfall" } end }
     reset()
     slash("travel uc")
-    check(printed("Hearthstone: Tarren Mill, ready.") and printed("Undead Route: Arathi Highlands, Hammerfall.")
-        and printed("Portals to Undercity offered now:") and printed("Manda") and printed("Noob"), "/zod travel uc says all three")
+    check(printed("Hearthstone: Tarren Mill, ready.")
+        and printed("Portals to Undercity offered now:") and printed("Manda") and printed("Noob"), "/zod travel uc says both")
     B.ads[1].at, B.ads[2].at, B.ads[3].at = time() - 3600, time() - 3600, time() - 3600
     reset()
     slash("travel")
@@ -5229,7 +5312,7 @@ do
     reset()
     slash("travel mars")
     check(printed("no city called 'mars'"), "a city it does not know is said")
-    W.bags[0][16], UndeadRoute = savedBags, savedRoute
+    W.bags[0][16] = savedBags
     for i = #B.ads, 1, -1 do B.ads[i] = nil end
 end
 
@@ -6407,7 +6490,7 @@ if TEST_LOOK == "game" then
     local art = g.gameArt
     T.Window(g, T.WINDOW, 0.9)
     check(g.gameArt == art, "and not twice on one window")
-    -- A short window (the route's tracker, folded) gets the same frame, smaller, so the corners do not overlap.
+    -- A short window (a plugin's tracker, folded) gets the same frame, smaller, so the corners do not overlap.
     g:SetSize(300, 400)
     check(T.FitArt(g) == 1, "a window taller than two corners has them at full size")
     g:SetHeight(40)
@@ -6457,7 +6540,7 @@ if TEST_LOOK == "game" then
     slash("look forever")
     check(ns.db.general.look == "game", "and /zod look forever back")
     SettingsPanel = nil
-    check(ns.api.Theme.Window == T.Window, "plugins (Undead Route) get the same window frame")
+    check(ns.api.Theme.Window == T.Window, "plugins get the same window frame")
 end
 
 ---------------------------------------------------------------------------
@@ -6771,12 +6854,12 @@ do
         keys[w.key] = w
         count[w.key] = (count[w.key] or 0) + 1
     end
-    check(keys.notes and keys.remind and keys.goals and keys.session and keys.nextup and keys.vitals and keys.undeadroute, "the made widgets are there")
+    check(keys.notes and keys.remind and keys.goals and keys.session and keys.nextup and keys.vitals and keys.dungeons, "the made widgets are there")
     check(keys.gold and keys.gold.card and keys.alts and keys.rep and count.notes == 1 and not keys.notes.card,
         "and one for every other module with a Home card, none twice")
     local cards = 0
     for _, m in ipairs(ns.order) do if m.Card then cards = cards + 1 end end
-    check(cards >= 20 and #ns.WidgetList() >= cards + 3, "every card has a widget: " .. cards .. " cards, " .. #ns.WidgetList() .. " widgets")
+    check(cards >= 20 and #ns.WidgetList() >= cards + 2, "every card has a widget: " .. cards .. " cards, " .. #ns.WidgetList() .. " widgets")
 
     -- To do, Reminders and Goals start on the screen, the rest off; one with nothing to show stays away.
     ns.RenderWidgets()

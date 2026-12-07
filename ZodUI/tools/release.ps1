@@ -3,13 +3,13 @@
 # Interface\AddOns. The zips go in .\releases\<Addon>-<version>.zip; upload them to the repo's GitHub release.
 #
 #   .\ZodUI\tools\release.ps1                 every addon
-#   .\ZodUI\tools\release.ps1 UndeadRoute     one
+#   .\ZodUI\tools\release.ps1 ZodUI           one
 
 param(
-    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad', 'ZodUI_Ellesmere')
+    [string[]]$Addon = @('ZodUI', '!!!ZodUILoad', 'ZodUI_Ellesmere')
 )
 
-# The folder that holds the addon repos (ZodUI, UndeadRoute): two up from this script, in ZodUI\tools.
+# The folder that holds the ZodUI repo: two up from this script, in ZodUI\tools.
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 # Addons that live inside another repo instead of in a folder of their own under $Root.

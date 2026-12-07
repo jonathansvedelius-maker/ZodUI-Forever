@@ -1,7 +1,7 @@
 local ADDON, ns = ...
 
--- The look every ZodUI frame shares (the flat dark palette with a gold accent
--- that Undead Route uses) and the widgets the pages are built from.
+-- The look every ZodUI frame shares (the flat dark palette with a gold accent)
+-- and the widgets the pages are built from.
 
 local T = {}
 ns.T = T
@@ -241,7 +241,7 @@ function T.GameArt(frame)
     frame.gameArt, frame.gameArtPieces, frame.gameArtFrom = art, pieces, from
     T.artWhy = "the game's frame, from " .. from
     T.FitArt(frame)
-    -- A window that grows and shrinks (the route's tracker) keeps its frame fitting.
+    -- A window that grows and shrinks (a plugin's tracker) keeps its frame fitting.
     if frame.HookScript then frame:HookScript("OnSizeChanged", function(self) T.FitArt(self) end) end
     return true
 end
@@ -421,7 +421,7 @@ function T.Button(parent, label, width, onClick)
         T.ButtonState(self, self.off and T.look == "ashen" and "off" or "normal")
         if self.tip then T.HideTip() end
         if self.armed then T.Disarm(self) end -- moving away calls the click off
-        if self.onLeave then self.onLeave(self) end -- Undead Route's buttons
+        if self.onLeave then self.onLeave(self) end -- a plugin's buttons
     end)
     if T.look == "ashen" then
         T.ButtonState(b, "normal")

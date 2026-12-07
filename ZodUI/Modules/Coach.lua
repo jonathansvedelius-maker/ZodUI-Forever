@@ -1,18 +1,18 @@
 local ADDON, ns = ...
 local T = ns.T
 
--- Leveling coach: how fast you level and when you get where you are going. Undead Route says where to be (its
--- stage and next step); the coach says how long that takes at your pace:
+-- Leveling coach: how fast you level and when you get where you are going, at your pace:
 --   pace       XP per played hour over the last days (History), and this session's (Session & XP)
---   forecasts  the next level, the end of the route's stage, your level goal (Goals) and 60, in played time
+--   forecasts  the next level, your level goal (Goals) and 60, in played time
 --              and in days at the time you usually play a day
 --   zones      XP per hour in each zone you levelled in, kept here, so the best ones show
 --   rested     how much rested XP you have, and when each of your characters is full (from Characters)
--- Without Undead Route there is no stage, the rest works the same. Nothing here changes another module's data.
+-- With Dungeon quests on, the page names the dungeon most worth running now. Nothing here changes another
+-- module's data.
 
 local M = ns:NewModule("coach", {
     title = "Leveling coach",
-    desc = "How fast you level and when you get there: XP per hour, the next level, the end of Undead Route's stage, "
+    desc = "How fast you level and when you get there: XP per hour, the next level, "
         .. "your level goal and 60. Your best zones by XP per hour, and when your characters are fully rested.",
     defaults = { enabled = true, days = 7 },
     options = {
@@ -108,21 +108,6 @@ function M:XPTo(level)
     return left
 end
 
--- Where Undead Route wants you, or nil: { stage, min, max, kind }.
-function M.Route()
-    local route = UndeadRoute
-    if type(route) ~= "table" or not route.Status then return nil end
-    local ok, s = pcall(route.Status)
-    if not ok or type(s) ~= "table" then return nil end
-    local min, max = tonumber(s.min), tonumber(s.max)
-    if not (min and max) then -- an older route: read "20-25"
-        local a, b = tostring(s.range or ""):match("^(%d+)%D+(%d+)$")
-        min, max = tonumber(a), tonumber(b)
-    end
-    if not (min and max) or s.kind == "city" or s.kind == "class" then return nil end
-    return { stage = tostring(s.stage), min = min, max = max, kind = s.kind }
-end
-
 local function Played(sec)
     return sec and ns.Duration(sec) or "?"
 end
@@ -148,28 +133,22 @@ function M:Forecasts()
     local level, out = ns.Level() or 1, {}
     if level >= TOP then return out, perHour, perDay end
     out[#out + 1] = Forecast("Level " .. (level + 1), self:XPTo(level + 1), perHour, perDay)
-    local route = self.Route()
-    if route and route.max > level and route.max < TOP then
-        out[#out + 1] = Forecast(route.stage .. " done (" .. route.max .. ")", self:XPTo(route.max), perHour, perDay)
-    end
     local goal = tonumber(ns.chardb.levelGoal)
     if goal and goal > level + 1 and goal < TOP then out[#out + 1] = Forecast("Your goal, " .. goal, self:XPTo(goal), perHour, perDay) end
     out[#out + 1] = Forecast("Level " .. TOP, self:XPTo(TOP), perHour, perDay)
     return out, perHour, perDay
 end
 
--- Advice about the route's stage: under it, in it or past it.
-function M:RouteAdvice()
-    local route = self.Route()
-    if not route then return nil end
-    local level = ns.Level() or 1
-    if level < route.min then
-        return "You are " .. (route.min - level) .. (route.min - level == 1 and " level" or " levels") .. " under " .. route.stage
-            .. " (" .. route.min .. "-" .. route.max .. "). Finish what is green and yellow where you are first."
-    elseif level >= route.max then
-        return "You are past " .. route.stage .. " (" .. route.min .. "-" .. route.max .. "). Undead Route has the next stage: /route."
-    end
-    return "On pace for " .. route.stage .. " (" .. route.min .. "-" .. route.max .. ")."
+-- The dungeon most worth running, from Dungeon quests: one line, or nil when it is off or has none.
+function M:DungeonAdvice()
+    local dq = ns.modules.dungeons
+    if not (dq and dq.enabled and dq.Rank) then return nil end
+    local ok, rank = pcall(dq.Rank, dq)
+    local top = ok and type(rank) == "table" and rank[1]
+    if not top then return nil end
+    local d = top.dungeon
+    return ("Worth running %s: %s (%d-%d), %d %s to do%s. /zod dungeons"):format(top.soon and "soon" or "now", d.name, d.min, d.max,
+        #top.left, #top.left == 1 and "quest" or "quests", #top.blues > 0 and (", " .. #top.blues .. " with a blue reward") or "")
 end
 
 -- Your zones by XP per hour, best first.
@@ -256,7 +235,7 @@ ns.AddPage({
         page.sum:SetText(perHour and ("Your pace: " .. ns.Comma(perHour) .. " XP per played hour"
             .. (perDay and (", about " .. ns.Duration(perDay) .. " played on a day you play") or "") .. ".")
             or "No pace yet: play a while and it shows here.")
-        page.route:SetText(M:RouteAdvice() or (UndeadRoute and "" or "With Undead Route installed, the end of its stage is forecast too."))
+        page.route:SetText(M:DungeonAdvice() or "")
         page.when:SetRows(list, (ns.Level() or 0) >= TOP and "Level " .. TOP .. ": nothing left to level." or "Play a while first.")
         local zones = {}
         for _, z in ipairs(M:Zones()) do zones[#zones + 1] = { z.name, ns.Comma(z.perHour), ns.Duration(z.time) } end

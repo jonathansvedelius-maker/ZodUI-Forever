@@ -9,12 +9,12 @@
 # Then /reload in the game. A file newly added to a .toc needs a full game restart.
 
 param(
-    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad', 'ZodUI_Ellesmere'),
+    [string[]]$Addon = @('ZodUI', '!!!ZodUILoad', 'ZodUI_Ellesmere'),
     [string]$AddOns = 'C:\Games\World of Warcraft\_forever_\Interface\AddOns',
     [switch]$WhatIf
 )
 
-# The folder that holds the addon repos (ZodUI, UndeadRoute): two up from this script, in ZodUI\tools.
+# The folder that holds the ZodUI repo: two up from this script, in ZodUI\tools.
 $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 # Addons that live inside another repo instead of in a folder of their own under $Root.

@@ -5,8 +5,8 @@ local ADDON, ns = ...
 --     quests, dungeons, gold, deaths and the best things found. /zod recap guild says
 --     it in guild chat.
 --   * At logout it keeps where you stopped. At the next login (after an hour or more
---     away) it says where that was and what is waiting: quests to hand in, the route's
---     next step, the coach's next level, your open to-dos.
+--     away) it says where that was and what is waiting: quests to hand in, the coach's
+--     next level, your open to-dos.
 -- It counts nothing of its own: the numbers are History's, Dungeons', Loot's and Quests done's.
 
 local M = ns:NewModule("recap", {
@@ -92,13 +92,14 @@ function M:Waiting()
         lines[#lines + 1] = "You stopped in " .. stop.zone .. (stop.sub and stop.sub ~= "" and stop.sub ~= stop.zone and (", " .. stop.sub) or "")
             .. (stop.at and (", " .. ns.Duration(math.max(0, time() - stop.at)) .. " ago") or "") .. "."
     end
-    local route = type(UndeadRoute) == "table" and type(UndeadRoute.Status) == "function" and select(2, pcall(UndeadRoute.Status))
-    if type(route) == "table" then
-        if (tonumber(route.ready) or 0) > 0 then
-            lines[#lines + 1] = route.ready .. (route.ready == 1 and " quest is" or " quests are") .. " ready to hand in."
+    local ready, log = 0, C_QuestLog
+    if log and log.GetNumQuestLogEntries and log.GetInfo and log.IsComplete then
+        for i = 1, log.GetNumQuestLogEntries() or 0 do
+            local info = log.GetInfo(i)
+            if info and not info.isHeader and info.questID and log.IsComplete(info.questID) then ready = ready + 1 end
         end
-        if type(route.next) == "string" then lines[#lines + 1] = "Next on the route: " .. route.next .. "." end
     end
+    if ready > 0 then lines[#lines + 1] = ready .. (ready == 1 and " quest is" or " quests are") .. " ready to hand in." end
     local coach = ns.modules.coach
     if coach and coach.enabled and coach.Forecasts then
         local ok, list = pcall(coach.Forecasts, coach)

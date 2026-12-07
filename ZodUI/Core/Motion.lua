@@ -1,8 +1,7 @@
 local ADDON, ns = ...
 
 -- Motion: how frames move. Windows fade and rise in, rows lift in one after another, numbers count, a light
--- runs over a bar. This file is the same in ZodUI and Undead Route (each ships its own copy, so neither needs
--- the other); ZodUI's tools/run.js fails when the two differ.
+-- runs over a bar.
 --
 --   * A few durations and one family of curves, all here; no other file makes up its own timing.
 --   * Every move starts from where things are now, so a close turned round midway never jumps.

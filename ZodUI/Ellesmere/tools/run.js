@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..");
-const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require(path.join(root, "../../UndeadRoute/tools/node_modules/fengari"));
+const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require(path.join(root, "../tools/node_modules/fengari"));
 
 let bad = 0;
 const fail = (s) => { bad++; console.log("FAIL  " + s); };

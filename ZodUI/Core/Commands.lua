@@ -44,6 +44,9 @@ ns.ACTIONS = {
         { "Who to ask along", buttons = { { "Show", "raids group" }, { "Attendance", "raids attendance" } } },
         { "Invite the ones you ran with most", field = "4", buttons = { { "Invite", "raids invite" } } },
     } },
+    { title = "Dungeon quests", module = "dungeons", rows = {
+        { "Dungeons worth running now, or one dungeon's quests", field = "a dungeon, or empty", buttons = { { "Show", "dungeons" } } },
+    } },
     { title = "Dungeon prep", module = "prep", rows = {
         { "Your quests for a dungeon", field = "empty: the one you are in", buttons = { { "Show", "prep" } } },
         { "Offer your dungeon quests to the group", buttons = { { "Share", "prep share" } } },
@@ -76,7 +79,7 @@ ns.ACTIONS = {
         { "Your loans", buttons = { { "List", "loans list" } } },
     } },
     { title = "Travel", module = "travel", rows = {
-        { "Hearthstone, route and portals now", field = "a city, or empty", buttons = { { "Show", "travel" } } },
+        { "Hearthstone and portals now", field = "a city, or empty", buttons = { { "Show", "travel" } } },
     } },
     { title = "Chat board", module = "board", rows = {
         { "Who offered a service", field = "crusader, lockpicking", need = true, buttons = { { "Look", "board" } } },

@@ -163,30 +163,6 @@ ns.AddWidget({
 })
 
 ---------------------------------------------------------------------------
--- Undead Route, when it is installed: the stage and the next thing to walk to.
----------------------------------------------------------------------------
-
-ns.AddWidget({
-    -- (not "route": that key is a route plugin's own module, see Core\API.lua)
-    key = "undeadroute", title = "Undead Route", empty = "Undead Route is not installed, or has no stage for you yet.", every = 5, -- it walks the quest log
-    Rows = function(w)
-        local route = UndeadRoute
-        w.titleClick = nil
-        if type(route) ~= "table" or not route.Status then return {} end
-        local status = route.Status()
-        if type(status) ~= "table" then return {} end
-        if route.Toggle then w.titleClick = function() route.Toggle() end end
-        local rows = {
-            { left = "Stage", right = tostring(status.stage) .. "  |cff999999" .. tostring(status.range) .. "|r" },
-            { left = status.next or "Nothing on this stage has a place to walk to yet." },
-            { left = "Steps open", right = tostring(status.left or 0) },
-        }
-        if (tonumber(status.ready) or 0) > 0 then rows[#rows + 1] = { left = "Ready to hand in", right = T.Paint(tostring(status.ready), T.GREEN) } end
-        return rows
-    end,
-})
-
----------------------------------------------------------------------------
 -- Bags and gear: how full, how worn.
 ---------------------------------------------------------------------------
 

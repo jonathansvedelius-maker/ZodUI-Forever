@@ -1,7 +1,7 @@
--- The game functions ZodUI needs that Undead Route's browser preview does not
+-- The game functions ZodUI needs that the browser preview (tools/preview) does not
 -- have. The preview runs this before ZodUI's own files. Everything here is a
 -- made-up character: enough for every page to have something to show.
---   cd ../UndeadRoute/tools && ADDON_DIR=../../ZodUI PORT=8378 node preview/server.js
+--   cd tools && node preview/server.js
 local env = ...
 local js = require "js"
 local window = js.global
@@ -78,12 +78,25 @@ C_Reputation = {
     GetFactionDataByIndex = function(i) return factions[i] end,
 }
 
--- Undead Route's answer to "what next", so the Home card has something to show.
-UndeadRoute = {
-    Status = function()
-        return { stage = "Hillsbrad Foothills", range = "20-30", hub = "Tarren Mill", next = "Pick up: Elixir of Pain", left = 14 }
-    end,
-    Toggle = function() print("Undead Route would open here.") end,
+-- A little of ForeverDungeonJournal's quest list, so Dungeon quests has something to show.
+ForeverDungeonJournal_NS = {
+    DB = {
+        ["Shadowfang Keep"] = { level = "22-30", quests = {
+            { id = 1014, name = "Arugal Must Die", faction = "Horde", level = 27, requires = 22, pickup = "Dalar Dawnweaver, The Sepulcher",
+                rewardItems = { { 6414, "Seal of Sylvanas", 3 } } },
+            { id = 1098, name = "Deathstalkers in Shadowfang", faction = "Horde", level = 25, requires = 18, pickup = "High Executor Hadrec, The Sepulcher" },
+            { id = 1013, name = "The Book of Ur", faction = "Horde", level = 26, requires = 16, pickup = "Keeper Bel'dugur, Undercity",
+                rewardItems = { { 6335, "Grizzled Boots", 3 } } },
+        } },
+        ["Blackfathom Deeps"] = { level = "24-32", quests = {
+            { id = 6561, name = "Blackfathom Villainy", faction = "Horde", level = 27, requires = 21, startsInDungeon = true,
+                rewardItems = { { 7001, "Gravestone Scepter", 3 } } },
+            { id = 6565, name = "Allegiance to the Old Gods", faction = "Horde", level = 26, requires = 21, pickup = "Je'neu Sancrea, Zoram'gar Outpost" },
+        } },
+    },
+    QUEST_START_MAPS = {
+        [1014] = { mapID = 1421, x = 0.44, y = 0.41, label = "Dalar Dawnweaver, The Sepulcher" },
+    },
 }
 
 -- A minimap to hang the minimap button on.

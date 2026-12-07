@@ -63,6 +63,10 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.77.0", {
+        "Dungeon quests: /zod dungeons ranks the dungeons at your level by the quests you have left there, the ones with blue rewards first, and /zod dungeons sfk lists one dungeon's quests and where each starts. In a zone where one starts, it says so. The quests are read from ForeverDungeonJournal. The Leveling coach and Group finder alerts use it too.",
+        "Undead Route is retired: Questie and the quest tracker already show where to go, and its dungeon advice lives on in Dungeon quests. Its Home card, widget and the lines Travel, Recap and Quest items took from it are gone. You can delete the UndeadRoute folder.",
+    } },
     { "0.76.0", {
         "For EllesmereUI: ZodUI_Ellesmere 0.5.3 has effects that tell you something (low health, low mana, a target nearly dead, aggro, combat, resting, elites, death and a new level; /zodeui effects shows them), a slim edition of every painted frame, and 22 more bar textures. Slim frames are on from the start; Ornaments turns them off. Update that addon too, and restart the game.",
     } },
