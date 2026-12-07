@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.74.0", {
+        "For EllesmereUI: the optional addon ZodUI_Ellesmere puts Ashen Light frames and round portraits on its unit frames, and adds bar and border textures to its lists. /zodeui opens its settings.",
+    } },
     { "0.73.0", {
         "A new look, Ashen Light: dark slate in gold frames, on every window, widget and notice. It is on now; /zod look forever or /zod look modern goes back (Settings > General > Look), and your accent colour is there too.",
         "Buttons show when they are pressed and when they can't be used, and notices are coloured by what they tell.",

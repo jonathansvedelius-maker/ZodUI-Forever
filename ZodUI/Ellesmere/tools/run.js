@@ -1,0 +1,61 @@
+// node tools/run.js : tests the addon in a Lua VM with a stubbed game, then checks what it counts on in the
+// installed EllesmereUI (run it again after an EUI update).
+const fs = require("fs");
+const path = require("path");
+const root = path.join(__dirname, "..");
+const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require(path.join(root, "../../UndeadRoute/tools/node_modules/fengari"));
+
+let bad = 0;
+const fail = (s) => { bad++; console.log("FAIL  " + s); };
+const read = (f) => fs.readFileSync(f, "utf8");
+
+const toc = read(path.join(root, "ZodUI_Ellesmere.toc"));
+const order = toc.split(/\r?\n/).filter((l) => /\.lua$/.test(l) && !l.startsWith("#"));
+const src = Object.fromEntries(order.map((f) => [f, read(path.join(root, f))]));
+const code = (f) => src[f].replace(/--.*$/gm, "");
+
+// What no file may do to EUI
+for (const f of order) {
+    for (const re of [/hooksecurefunc/, /HookScript/, /EllesmereUIDB/, /EUI[.:]_/, /EllesmereUI[.:]_/, /\bEUI\.\w+\s*=[^=]/, /OnUpdate/, /SetAttribute/])
+        if (re.test(code(f))) fail(f + " matches " + re);
+}
+
+// The textures: 32-bit uncompressed TGA, sides a power of two
+const media = fs.readdirSync(path.join(root, "Media"));
+for (const f of media) {
+    const b = fs.readFileSync(path.join(root, "Media", f));
+    const [w, h] = [b.readUInt16LE(12), b.readUInt16LE(14)];
+    if (!f.endsWith(".tga") || b[2] !== 2 || b[16] !== 32 || (w & (w - 1)) || (h & (h - 1))) fail("Media/" + f + ` type ${b[2]} ${w}x${h} ${b[16]} bit`);
+}
+
+// The Lua tests
+const L = lauxlib.luaL_newstate();
+lualib.luaL_openlibs(L);
+const q = (s) => "[==========[\n" + s + "]==========]";
+const chunk = "ORDER={" + order.map((f) => q(f).replace("\n", "")).join(",") + "} SRC={" + order.map((f) => `["${f}"]=` + q(src[f])).join(",")
+    + "} MEDIA={" + media.map((f) => `["${f.replace(".tga", "")}"]=true`).join(",") + "}\n" + read(path.join(__dirname, "tests.lua"));
+if (lauxlib.luaL_loadstring(L, to_luastring(chunk)) || lua.lua_pcall(L, 0, 1, 0)) fail(to_jsstring(lua.lua_tostring(L, -1)));
+else bad += lua.lua_tointeger(L, -1);
+
+// The contract with the installed EUI
+const addons = process.env.WOW_ADDONS || "C:/Games/World of Warcraft/_forever_/Interface/AddOns";
+if (!fs.existsSync(path.join(addons, "EllesmereUI"))) console.log("EllesmereUI is not installed here: contract not checked");
+else {
+    const all = (dir) => fs.readdirSync(dir, { withFileTypes: true, recursive: true }).filter((e) => e.isFile() && e.name.endsWith(".lua"))
+        .map((e) => read(path.join(e.parentPath || e.path, e.name))).join("\n");
+    const core = all(path.join(addons, "EllesmereUI")), uf = all(path.join(addons, "EllesmereUIUnitFrames"));
+    const opts = fs.existsSync(path.join(addons, "EllesmereUIOptions")) ? all(path.join(addons, "EllesmereUIOptions")) : "";
+    let n = 0;
+    const need = (text, re, what) => { n++; if (!re.test(text)) fail("EllesmereUI no longer has " + what); };
+    for (const fn of ["RegisterPlugin", "OpenPlugin", "GetPluginModuleKey", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide", "MakeUnlockElement",
+        "RegisterUnlockElements", "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive"])
+        need(core + opts, new RegExp("EllesmereUI[.:]" + fn + "\\b"), fn);
+    for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton"])
+        need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);
+    for (const u of ["Player", "Target", "Focus", "Pet", "TargetTarget", "FocusTarget", "Boss"])
+        need(uf, new RegExp("EllesmereUIUnitFrames_" + u + "\\b|\"EllesmereUIUnitFrames_\"|EllesmereUIUnitFrames_Boss\""), "frame " + u);
+    for (const k of src["Profile.lua"].match(/\bs\.\w+/g)) need(uf + core, new RegExp("\\b" + k.slice(2) + "\\b"), "profile key " + k.slice(2));
+    console.log(n + " things checked in the installed EllesmereUI, plugin API " + ((core.match(/PLUGIN_API_VERSION\s*=\s*(\d+)/) || [])[1] || "?"));
+}
+console.log(bad ? bad + " FAILED" : "All good");
+process.exit(bad ? 1 : 0);

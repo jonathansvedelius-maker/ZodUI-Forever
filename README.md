@@ -17,6 +17,7 @@ Two addons for WoW Forever:
    - **Rekommenderas:** ForeverDungeonJournal, för dungeon-kartorna i ZodUI och dungeon-belöningarna i rutten.
    - **Valfritt:** Forever Leveling BiS (ZodUI:s Hand-me-downs och uppgraderingar i Loot shout) och Codex Forever (Alt-klick på föremål).
    - **Valfritt:** `ZodUILoad-….zip` från samma release, om du vill se vilka addons som laddar långsammast (`/zod load`). Packa upp den bredvid de andra; mappen heter `!!!ZodUILoad` så att spelet laddar den först.
+   - **Valfritt:** `ZodUI_Ellesmere-….zip` från samma release, om du använder EllesmereUI: Ashen Light-ramar och porträtt på dina unit frames (`/zodeui`). Se [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 4. Starta spelet. Klicka på **AddOns** vid karaktärsvalet och kolla att allt är påslaget.
 5. I spelet: `/zod` öppnar ZodUI och `/route` öppnar rutten. `/route data` visar om uppdragslistan hittades.
 
@@ -24,7 +25,7 @@ Two addons for WoW Forever:
 
 ## Install (English)
 
-Download both zips from **[Releases](../../releases/latest)** and unpack them into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI` and `AddOns\UndeadRoute`. Undead Route needs [ForeverDB](https://www.curseforge.com/wow/addons/forever-db); ForeverDungeonJournal is recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`, `/route`, and `/route data` to check the quest list was found. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest.
+Download both zips from **[Releases](../../releases/latest)** and unpack them into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI` and `AddOns\UndeadRoute`. Undead Route needs [ForeverDB](https://www.curseforge.com/wow/addons/forever-db); ForeverDungeonJournal is recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`, `/route`, and `/route data` to check the quest list was found. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` puts Ashen Light frames and portraits on your unit frames (`/zodeui`).
 
 ## Help the route
 

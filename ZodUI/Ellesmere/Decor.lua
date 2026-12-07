@@ -1,0 +1,214 @@
+local _, ns = ...
+
+-- The ornaments on EUI's unit frames: a frame of our own, a child of the unit frame, so it shows, fades and scales
+-- with it and needs no script. The unit frame itself is only asked for its frame level and height.
+
+-- key in db.units -> the global names EUI gives that unit's frames
+local FRAMES = {
+    player = { "EllesmereUIUnitFrames_Player" },
+    target = { "EllesmereUIUnitFrames_Target" },
+    focus = { "EllesmereUIUnitFrames_Focus" },
+    pet = { "EllesmereUIUnitFrames_Pet" },
+    targettarget = { "EllesmereUIUnitFrames_TargetTarget" },
+    focustarget = { "EllesmereUIUnitFrames_FocusTarget" },
+    boss = { "EllesmereUIUnitFrames_Boss1", "EllesmereUIUnitFrames_Boss2", "EllesmereUIUnitFrames_Boss3",
+        "EllesmereUIUnitFrames_Boss4", "EllesmereUIUnitFrames_Boss5" },
+}
+ns.UNITS = { { "player", "Player" }, { "target", "Target" }, { "focus", "Focus" }, { "pet", "Pet" },
+    { "targettarget", "Target of target" }, { "focustarget", "Focus target" }, { "boss", "Boss" } }
+local LEVEL = 12 -- above EUI's own border (the frame's level + 10)
+
+local function Find(name)
+    local f = _G[name]
+    if type(f) == "table" and f.GetFrameLevel and not (f.IsForbidden and f:IsForbidden()) then return f end
+end
+
+function ns.FoundFrames()
+    local found, missing = {}, {}
+    for _, u in ipairs(ns.UNITS) do
+        local list = Find(FRAMES[u[1]][1]) and found or missing
+        list[#list + 1] = u[2]
+    end
+    return found, missing
+end
+
+---------------------------------------------------------------------------
+-- The frame ornament: eight textures, placed by anchors
+---------------------------------------------------------------------------
+
+-- Shows piece i of an edge strip of eight, without the 1/16 margin round it.
+local function Piece(tex, i, turned)
+    local l, r, t, b = (i + 0.0625) / 8, (i + 0.9375) / 8, 0.0625, 0.9375
+    if turned then -- the top and bottom pieces lie on their side: the piece's left is up
+        tex:SetTexCoord(l, b, r, b, l, t, r, t)
+    else
+        tex:SetTexCoord(l, r, t, b)
+    end
+end
+
+local CORNERS = { { "TOPLEFT", 4 }, { "TOPRIGHT", 5 }, { "BOTTOMLEFT", 6 }, { "BOTTOMRIGHT", 7 } } -- point, strip piece
+-- strip piece, turned, then the two corners it spans: corner, its point there, the corner's point
+local EDGES = {
+    { 0, false, 1, "TOPLEFT", "BOTTOMLEFT", 3, "BOTTOMRIGHT", "TOPRIGHT" },
+    { 1, false, 2, "TOPLEFT", "BOTTOMLEFT", 4, "BOTTOMRIGHT", "TOPRIGHT" },
+    { 2, true, 1, "TOPLEFT", "TOPRIGHT", 2, "BOTTOMRIGHT", "BOTTOMLEFT" },
+    { 3, true, 3, "TOPLEFT", "TOPRIGHT", 4, "BOTTOMRIGHT", "BOTTOMLEFT" },
+}
+
+function ns.NewOrnament(parent)
+    local o = CreateFrame("Frame", nil, parent)
+    o:EnableMouse(false)
+    o.corners, o.edges = {}, {}
+    for i, c in ipairs(CORNERS) do
+        o.corners[i] = o:CreateTexture(nil, "OVERLAY", nil, 2)
+        o.corners[i]:SetPoint(c[1])
+    end
+    for i, e in ipairs(EDGES) do
+        local t = o:CreateTexture(nil, "OVERLAY", nil, 1)
+        t:SetPoint(e[4], o.corners[e[3]], e[5])
+        t:SetPoint(e[7], o.corners[e[6]], e[8])
+        o.edges[i] = t
+    end
+    return o
+end
+
+-- The corner size that fits: on a low frame the top and bottom corners would run into each other.
+local function CornerSize(frame)
+    local size, h = ns.db.size, frame:GetHeight()
+    if issecretvalue and issecretvalue(h) or type(h) ~= "number" or h <= 0 then return size end
+    return math.min(size, math.floor((h + 2 * ns.db.outset) * 0.45))
+end
+
+-- Draws ornament `o` round `frame` as the settings say.
+function ns.PaintOrnament(o, frame, level)
+    local db = ns.db
+    local style = ns.Theme().styles[db.style]
+    if not style then
+        o:Hide()
+        return
+    end
+    o:ClearAllPoints()
+    o:SetPoint("TOPLEFT", frame, "TOPLEFT", -db.outset, db.outset)
+    o:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", db.outset, -db.outset)
+    o:SetFrameLevel(level)
+    o:SetAlpha(db.alpha / 100)
+    local c, edge, size = db.tint, style.kind == "edge", CornerSize(frame)
+    for i, t in ipairs(o.corners) do
+        t:SetTexture(style.file)
+        t:SetSize(size, size)
+        t:SetVertexColor(c.r, c.g, c.b)
+        if edge then
+            Piece(t, CORNERS[i][2])
+        else -- one corner, mirrored
+            local right, bottom = i % 2 == 0, i > 2
+            t:SetTexCoord(right and 1 or 0, right and 0 or 1, bottom and 1 or 0, bottom and 0 or 1)
+        end
+    end
+    for i, t in ipairs(o.edges) do
+        t:SetShown(edge)
+        if edge then
+            t:SetTexture(style.file)
+            t:SetVertexColor(c.r, c.g, c.b)
+            Piece(t, EDGES[i][1], EDGES[i][2])
+        end
+    end
+    o:Show()
+end
+
+---------------------------------------------------------------------------
+-- The portrait medallion: our own portrait in the theme's ring (EUI's is not touched)
+---------------------------------------------------------------------------
+
+function ns.NewMedallion(parent)
+    local m = CreateFrame("Frame", nil, parent)
+    m:EnableMouse(false)
+    m.back = m:CreateTexture(nil, "BACKGROUND")
+    m.face = m:CreateTexture(nil, "ARTWORK")
+    m.ring = m:CreateTexture(nil, "OVERLAY")
+    m.mask = m:CreateMaskTexture()
+    m.ring:SetAllPoints(m)
+    for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetPoint("CENTER") end
+    m.back:AddMaskTexture(m.mask)
+    m.face:AddMaskTexture(m.mask)
+    return m
+end
+
+-- side: "LEFT" or "RIGHT", the side of `frame` it stands on.
+function ns.PaintMedallion(m, frame, level, side)
+    local db, theme = ns.db, ns.Theme()
+    local c, b, left = db.tint, theme.colors.back, side == "LEFT"
+    local hole = db.portraitSize * theme.ringHole
+    m:ClearAllPoints()
+    m:SetPoint(left and "RIGHT" or "LEFT", frame, side, left and db.portraitX or -db.portraitX, db.portraitY)
+    m:SetSize(db.portraitSize, db.portraitSize)
+    m:SetFrameLevel(level)
+    m:SetAlpha(db.alpha / 100)
+    m.ring:SetTexture(theme.media.ring)
+    m.ring:SetVertexColor(c.r, c.g, c.b)
+    m.mask:SetTexture(theme.media.mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+    m.back:SetColorTexture(b[1], b[2], b[3], 1)
+    for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetSize(hole, hole) end
+    m:Show()
+end
+
+---------------------------------------------------------------------------
+-- On the unit frames
+---------------------------------------------------------------------------
+
+-- Kept in tables of our own: never as fields on EUI's frames.
+local ornaments, medallions = {}, {} -- by frame name; by unit
+ns.ornaments, ns.medallions = ornaments, medallions
+local SIDE = { player = "LEFT", target = "RIGHT" }
+
+local function Face(unit)
+    local m = medallions[unit]
+    if m and m:IsShown() and UnitExists(unit) then SetPortraitTexture(m.face, unit) end
+end
+
+local faces = CreateFrame("Frame")
+faces:SetScript("OnEvent", function(_, event, unit)
+    if event == "PLAYER_TARGET_CHANGED" then
+        Face("target")
+    elseif event == "UNIT_PORTRAIT_UPDATE" then
+        Face(unit)
+    else
+        Face("player")
+        Face("target")
+    end
+end)
+
+-- Out of combat only: call ns.Apply.
+function ns.ApplyDecor()
+    local db = ns.db
+    for _, u in ipairs(ns.UNITS) do
+        local on = db.enabled and db.units[u[1]]
+        for _, name in ipairs(FRAMES[u[1]]) do
+            local frame = on and Find(name)
+            if frame then
+                ornaments[name] = ornaments[name] or ns.NewOrnament(frame)
+                ns.PaintOrnament(ornaments[name], frame, frame:GetFrameLevel() + LEVEL)
+            elseif ornaments[name] then
+                ornaments[name]:Hide()
+            end
+        end
+    end
+    local any = false
+    for unit, side in pairs(SIDE) do
+        local frame = db.enabled and db.portraits[unit] and Find(FRAMES[unit][1])
+        if frame then
+            any = true
+            medallions[unit] = medallions[unit] or ns.NewMedallion(frame)
+            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 1, side)
+            Face(unit)
+        elseif medallions[unit] then
+            medallions[unit]:Hide()
+        end
+    end
+    -- Listens only while a portrait is shown.
+    faces:UnregisterAllEvents()
+    if any then
+        faces:RegisterEvent("PLAYER_TARGET_CHANGED")
+        faces:RegisterEvent("PORTRAITS_UPDATED")
+        faces:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player", "target")
+    end
+end

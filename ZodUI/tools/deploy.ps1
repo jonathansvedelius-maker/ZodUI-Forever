@@ -9,7 +9,7 @@
 # Then /reload in the game. A file newly added to a .toc needs a full game restart.
 
 param(
-    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad'),
+    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad', 'ZodUI_Ellesmere'),
     [string]$AddOns = 'C:\Games\World of Warcraft\_forever_\Interface\AddOns',
     [switch]$WhatIf
 )
@@ -19,7 +19,8 @@ $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 # Addons that live inside another repo instead of in a folder of their own under $Root.
 # !!!ZodUILoad times how long each addon loads (ZodUI shows it: /zod load); its name makes the game load it first.
-$Inside = @{ '!!!ZodUILoad' = 'ZodUI\LoadTimer' }
+# ZodUI_Ellesmere is the Ashen Light theme for EllesmereUI's unit frames.
+$Inside = @{ '!!!ZodUILoad' = 'ZodUI\LoadTimer'; 'ZodUI_Ellesmere' = 'ZodUI\Ellesmere' }
 function Source($name) { if ($Inside.ContainsKey($name)) { return Join-Path $Root $Inside[$name] } return Join-Path $Root $name }
 
 $ErrorActionPreference = 'Stop'

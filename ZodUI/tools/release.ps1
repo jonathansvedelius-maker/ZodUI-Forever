@@ -6,7 +6,7 @@
 #   .\ZodUI\tools\release.ps1 UndeadRoute     one
 
 param(
-    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad')
+    [string[]]$Addon = @('ZodUI', 'UndeadRoute', '!!!ZodUILoad', 'ZodUI_Ellesmere')
 )
 
 # The folder that holds the addon repos (ZodUI, UndeadRoute): two up from this script, in ZodUI\tools.
@@ -14,7 +14,8 @@ $Root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 
 # Addons that live inside another repo instead of in a folder of their own under $Root.
 # !!!ZodUILoad times how long each addon loads (ZodUI shows it: /zod load); its name makes the game load it first.
-$Inside = @{ '!!!ZodUILoad' = 'ZodUI\LoadTimer' }
+# ZodUI_Ellesmere is the Ashen Light theme for EllesmereUI's unit frames.
+$Inside = @{ '!!!ZodUILoad' = 'ZodUI\LoadTimer'; 'ZodUI_Ellesmere' = 'ZodUI\Ellesmere' }
 function Source($name) { if ($Inside.ContainsKey($name)) { return Join-Path $Root $Inside[$name] } return Join-Path $Root $name }
 
 $ErrorActionPreference = 'Stop'

@@ -1,0 +1,212 @@
+local ADDON, ns = ...
+
+-- The settings, in EUI's panel (its plugin API), with a live preview above every page.
+
+local PRESETS = {
+    { "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraits = { player = true, target = true } } },
+    { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
+    { "Grand", { enabled = true, style = "ornate", size = 16, outset = 5, alpha = 100, portraits = { player = true, target = true } } },
+}
+
+function ns.UsePreset(i)
+    for k, v in pairs(PRESETS[i][2]) do ns.db[k] = ns.Copy(v) end
+    ns.Apply()
+end
+
+---------------------------------------------------------------------------
+-- Preview: made-up frames, drawn by the same functions as the real ones
+---------------------------------------------------------------------------
+
+local previews = setmetatable({}, { __mode = "k" })
+
+local function Mock(parent, name, r, g, b, unit)
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(200, 34)
+    f.unit = unit
+    f.back = f:CreateTexture(nil, "BACKGROUND")
+    f.back:SetAllPoints(f)
+    f.bar = f:CreateTexture(nil, "ARTWORK")
+    f.bar:SetPoint("TOPLEFT")
+    f.bar:SetPoint("BOTTOMRIGHT", unit == "target" and -60 or 0, 5)
+    f.bar:SetVertexColor(r, g, b)
+    f.power = f:CreateTexture(nil, "ARTWORK")
+    f.power:SetPoint("BOTTOMLEFT")
+    f.power:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, 4)
+    f.power:SetVertexColor(0.2, 0.45, 0.9)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    f.text:SetPoint("CENTER", 0, 2)
+    f.text:SetText(name)
+    f.ornament, f.medallion = ns.NewOrnament(f), ns.NewMedallion(f)
+    return f
+end
+
+local function PaintMock(f, side)
+    local db, theme = ns.db, ns.Theme()
+    local b, t = theme.colors.back, theme.colors.text
+    f.back:SetColorTexture(b[1], b[2], b[3], 0.95)
+    f.bar:SetTexture(theme.previewBar)
+    f.power:SetTexture(theme.previewBar)
+    f.text:SetTextColor(t[1], t[2], t[3])
+    local level = f:GetFrameLevel()
+    if db.enabled and db.units[f.unit] then
+        ns.PaintOrnament(f.ornament, f, level + 2)
+    else
+        f.ornament:Hide()
+    end
+    if db.enabled and db.portraits[f.unit] then
+        ns.PaintMedallion(f.medallion, f, level + 3, side)
+        SetPortraitTexture(f.medallion.face, "player")
+    else
+        f.medallion:Hide()
+    end
+end
+
+local function PaintPreview(p)
+    PaintMock(p.player, "LEFT")
+    PaintMock(p.target, "RIGHT")
+end
+
+function ns.RefreshPreviews()
+    for p in pairs(previews) do
+        if p:IsVisible() then PaintPreview(p) end
+    end
+end
+
+local HEADER_H = 120
+local function BuildHeader(header, width)
+    local p = CreateFrame("Frame", nil, header)
+    p:SetPoint("TOPLEFT")
+    p:SetSize(width, HEADER_H)
+    p:SetClipsChildren(true) -- a large portrait stays inside
+    p.player = Mock(p, "You", 0.25, 0.70, 0.25, "player")
+    p.player:SetPoint("RIGHT", p, "CENTER", -40, 0)
+    p.target = Mock(p, "Target", 0.75, 0.18, 0.14, "target")
+    p.target:SetPoint("LEFT", p, "CENTER", 40, 0)
+    previews[p] = true
+    p:SetScript("OnShow", PaintPreview)
+    PaintPreview(p)
+    return HEADER_H
+end
+
+---------------------------------------------------------------------------
+-- Pages
+---------------------------------------------------------------------------
+
+-- EUI's widgets as rows, one under the other.
+local function Rows(parent, y)
+    local W, rows = ns.EUI.Widgets, {}
+    local function Add(method, text, ...)
+        local _, h = W[method](W, parent, text, y, ...)
+        y = y - (h or 0)
+    end
+    function rows.Header(text) Add("SectionHeader", text) end
+    function rows.Button(text, fn) Add("WideButton", text, fn) end
+    function rows.Toggle(text, get, key, tip) -- get() returns the table, which a reset replaces
+        Add("Toggle", text, function() return get()[key] end, function(v)
+            get()[key] = v and true or false
+            ns.Apply()
+        end, tip)
+    end
+    local function Value(key)
+        return function() return ns.db[key] end, function(v)
+            ns.db[key] = v
+            ns.Apply()
+        end
+    end
+    function rows.Slider(text, key, lo, hi, step)
+        Add("Slider", text, lo, hi, step, Value(key))
+    end
+    function rows.Dropdown(text, key, values, order)
+        local get, set = Value(key)
+        Add("Dropdown", text, values, get, set, order)
+    end
+    function rows.Color(text)
+        Add("ColorPicker", text, function() return ns.db.tint.r, ns.db.tint.g, ns.db.tint.b end, function(r, g, b)
+            ns.db.tint = { r = r, g = g, b = b }
+            ns.Apply()
+        end)
+    end
+    function rows.Height() return math.abs(y) end
+    return rows
+end
+
+local function DB() return ns.db end
+local function Units() return ns.db.units end
+local function Portraits() return ns.db.portraits end
+
+local function Rebuild()
+    if ns.EUI.RefreshPage then ns.EUI:RefreshPage(true) end
+end
+
+local PAGES = {}
+
+function PAGES.Ornaments(p)
+    local theme = ns.Theme()
+    local values, order = { none = "None" }, { "none" }
+    for _, key in ipairs(theme.styleOrder) do
+        values[key] = theme.styles[key].name
+        order[#order + 1] = key
+    end
+    p.Header("GENERAL")
+    p.Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay.")
+    p.Slider("Opacity (%)", "alpha", 10, 100, 5)
+    p.Color("Tint")
+    p.Header("FRAMES")
+    p.Dropdown("Frame style", "style", values, order)
+    p.Slider("Corner size", "size", 8, 48, 1)
+    p.Slider("Distance from the frame", "outset", 0, 20, 1)
+    for _, u in ipairs(ns.UNITS) do p.Toggle(u[2], Units, u[1]) end
+    p.Header("PORTRAITS")
+    p.Toggle("Player portrait", Portraits, "player", "A portrait of its own beside the frame. EllesmereUI's portrait is not changed.")
+    p.Toggle("Target portrait", Portraits, "target")
+    p.Slider("Portrait size", "portraitSize", 24, 140, 1)
+    p.Slider("Overlap with the frame", "portraitX", -60, 80, 1)
+    p.Slider("Height offset", "portraitY", -60, 60, 1)
+    p.Header("CREST")
+    p.Toggle("Show the crest", DB, "crest", "A free ornament. Move it in EllesmereUI's Unlock Mode.")
+    p.Slider("Crest width", "crestWidth", 120, 600, 5)
+end
+
+function PAGES.Presets(p)
+    p.Header("PRESETS")
+    for i, preset in ipairs(PRESETS) do
+        p.Button(preset[1], function()
+            ns.UsePreset(i)
+            Rebuild()
+        end)
+    end
+    p.Header("ELLESMEREUI PROFILE")
+    p.Button("Make an " .. ns.Theme().name .. " profile", ns.ImportProfile)
+end
+
+function ns.RegisterOptions()
+    local EUI = ns.EUI
+    if not (EUI and EUI.RegisterPlugin) then return end
+    EUI.RegisterPlugin(ADDON, {
+        label = "ZodUI Ellesmere Extension",
+        modules = { {
+            key = "Theme",
+            title = "Ashen Light",
+            description = "Ornaments for your unit frames. The bar and border textures are in EllesmereUI's own texture lists.",
+            pages = { "Ornaments", "Presets" },
+            buildPage = function(name, parent, y)
+                local rows = Rows(parent, y)
+                PAGES[name](rows)
+                -- getHeaderBuilder only serves a page that is shown again; the page itself sets its first header.
+                if EUI.SetContentHeader and not (EUI.IsSearchPrebuild and EUI.IsSearchPrebuild()) then
+                    EUI:SetContentHeader(BuildHeader)
+                end
+                return rows.Height()
+            end,
+            getHeaderBuilder = function()
+                if EUI.IsSearchPrebuild and EUI.IsSearchPrebuild() then return nil end
+                return BuildHeader
+            end,
+            onPageCacheRestore = ns.RefreshPreviews,
+            onReset = function()
+                ns.Reset()
+                Rebuild()
+            end,
+        } },
+    })
+end
