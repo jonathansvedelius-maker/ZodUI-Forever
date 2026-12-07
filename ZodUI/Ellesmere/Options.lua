@@ -166,6 +166,7 @@ end
 
 local function DB() return ns.db end
 local function Units() return ns.db.units end
+local function Effects() return ns.db.effects end
 local function Portraits() return ns.db.portraits end
 
 local function Rebuild()
@@ -189,7 +190,9 @@ function PAGES.Ornaments(p)
     p.Toggle("Class colour", DB, "classColor", "The Prism style takes your class colour. The class styles have theirs painted.")
     p.Header("FRAMES")
     p.Dropdown("Frame style", "style", values, order)
+    p.Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition. Small frames and the party always have it.")
     p.Slider("Corner size", "size", 8, 48, 1)
+    p.Slider("Corner size on small frames", "smallSize", 6, 28, 1)
     p.Slider("Distance from the frame", "outset", 0, 20, 1)
     for _, u in ipairs(ns.UNITS) do p.Toggle(u[2], Units, u[1]) end
     p.Header("PORTRAITS")
@@ -198,12 +201,17 @@ function PAGES.Ornaments(p)
     p.Slider("Portrait size", "portraitSize", 24, 140, 1)
     p.Slider("Overlap with the frame", "portraitX", -60, 80, 1)
     p.Slider("Height offset", "portraitY", -60, 60, 1)
-    p.Header("CREST")
-    p.Toggle("Show the crest", DB, "crest", "A free ornament. Move it in EllesmereUI's Unlock Mode.")
-    p.Slider("Crest width", "crestWidth", 120, 600, 5)
+end
+
+function PAGES.Effects(p)
+    p.Header("EFFECTS")
+    for _, e in ipairs(ns.EFFECTS) do p.Toggle(e[2], Effects, e[1], e[3]) end
+    p.Header("TRY THEM")
+    p.Button("Show every effect", ns.ShowEffects)
 end
 
 function PAGES.Presets(p)
+    p.Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition.")
     for i, preset in ipairs(PRESETS) do
         if preset.header then p.Header(preset.header) end
         p.Button(preset[1], function()
@@ -224,7 +232,7 @@ function ns.RegisterOptions()
             key = "Theme",
             title = "Ashen Light",
             description = "Ornaments for your unit frames. The bar and border textures are in EllesmereUI's own texture lists.",
-            pages = { "Ornaments", "Presets" },
+            pages = { "Ornaments", "Effects", "Presets" },
             buildPage = function(name, parent, y)
                 local rows = Rows(parent, y)
                 PAGES[name](rows)

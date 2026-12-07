@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.76.0", {
+        "For EllesmereUI: ZodUI_Ellesmere 0.5.3 has effects that tell you something (low health, low mana, a target nearly dead, aggro, combat, resting, elites, death and a new level; /zodeui effects shows them), a slim edition of every painted frame, and 22 more bar textures. Slim frames are on from the start; Ornaments turns them off. Update that addon too, and restart the game.",
+    } },
     { "0.75.0", {
         "For EllesmereUI: ZodUI_Ellesmere 0.4.0 has 24 painted frame styles with portrait rings, one for each class among them (My class picks yours on every character), frames on the party, a moving light and three more bar textures. Update that addon too, and restart the game.",
     } },

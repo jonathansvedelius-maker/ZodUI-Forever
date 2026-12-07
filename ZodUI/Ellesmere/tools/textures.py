@@ -1,11 +1,11 @@
 # Draws Media/*.tga:   python tools/textures.py   (Python 3, Pillow, numpy)
-# Logo is ZodUI's own (its tools/ashen.py). Crest is cut from the concept picture.
+# Logo is ZodUI's own (its tools/ashen.py).
 import os
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
-ART, OUT = os.path.join(TOOLS, "art"), os.path.join(TOOLS, "..", "Media")
+OUT = os.path.join(TOOLS, "..", "Media")
 SS = 8
 HI, MID, LO, SEAM = (248, 202, 100), (208, 148, 60), (120, 80, 34), (10, 10, 13)
 SLATE, SLATE_LO = (58, 62, 74), (26, 29, 36)
@@ -146,27 +146,3 @@ img[..., 3] = np.maximum(img[..., 3], shade)
 save(Image.fromarray(img.astype("uint8"), "RGBA").resize((128, 128), Image.BOX), "Ring")
 m = Image.fromarray(((np.hypot(*(np.mgrid[0:512, 0:512] - 255.5)) < 250) * 255).astype("uint8")).resize((128, 128), Image.BOX)
 save(Image.merge("RGBA", [m, m, m, m]), "Mask")
-
-# --- Crest: the winged shield, 512 x 128. What is bright is kept, with everything it encloses.
-src = Image.open(os.path.join(ART, "crest.png")).convert("RGB")
-big = src.resize((src.width * 2, src.height * 2), Image.LANCZOS)
-px = np.asarray(big).astype(float)
-lum = px.max(2)
-cx = np.abs(np.arange(lum.shape[1]) - 436)[None, :]
-cy = np.arange(lum.shape[0])[:, None]
-lum = np.where((cy < 50) & (cx > 16 + cy * 0.8), 0, lum)  # the picture's own heading
-solid = Image.fromarray(((lum > 52) * 255).astype("uint8")).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
-pad = Image.new("L", (solid.width + 2, solid.height + 2), 0)
-pad.paste(solid, (1, 1))
-ImageDraw.floodfill(pad, (0, 0), 128)
-inside = np.asarray(pad.crop((1, 1, 1 + solid.width, 1 + solid.height))) != 128
-soft = np.asarray(Image.fromarray((inside * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(1))) / 255
-alpha = np.maximum(soft * np.clip((lum - 16) / 24, 0, 1), np.clip((lum - 40) / 70, 0, 1))
-fade = np.clip(np.minimum(np.arange(lum.shape[1]), np.arange(lum.shape[1])[::-1]) / 16, 0, 1)[None, :]
-fadey = np.clip(np.minimum(np.arange(lum.shape[0]), np.arange(lum.shape[0])[::-1]) / 8, 0, 1)[:, None]
-crest = Image.fromarray(np.dstack([px, alpha * fade * fadey * 255]).astype("uint8"), "RGBA")
-k = min(512 / crest.width, 128 / crest.height)
-crest = crest.resize((round(crest.width * k), round(crest.height * k)), Image.LANCZOS)
-canvas = Image.new("RGBA", (512, 128))
-canvas.paste(crest, ((512 - crest.width) // 2, (128 - crest.height) // 2))
-save(canvas, "Crest")

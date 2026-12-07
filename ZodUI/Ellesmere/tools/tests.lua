@@ -50,6 +50,7 @@ local function Widget(parent)
     function api:GetHeight() return self.size and self.size[2] or 0 end
     function api:GetFrameLevel() return self.level end
     function api:SetTexture(t) ok(type(t) == "string", "SetTexture path"); self.texture = t end
+    function api:SetDesaturated(v) self.grey = v end
     function api:SetTexCoord(...) self.coord = { ... } end
     function api:SetVertexColor(r, g, b) self.color = { r, g, b } end
     function api:CreateTexture() return Widget(self) end
@@ -60,7 +61,7 @@ local function Widget(parent)
     function api:UnregisterEvent(e) self.events[e] = nil end
     function api:UnregisterAllEvents() self.events = {} end
     function api:SetScript(s, fn) self.scripts[s] = fn end
-    for _, m in ipairs({ "EnableMouse", "SetAllPoints", "AddMaskTexture", "SetColorTexture", "SetText", "SetTextColor", "SetFrameStrata", "SetClipsChildren", "SetBlendMode" }) do
+    for _, m in ipairs({ "EnableMouse", "SetAllPoints", "AddMaskTexture", "SetColorTexture", "SetText", "SetTextColor", "SetFrameStrata", "SetClipsChildren", "SetBlendMode", "SetTextureSliceMargins" }) do
         api[m] = noop
     end
     return setmetatable(w, { __index = api })
@@ -87,7 +88,7 @@ local function Fire(event, ...)
 end
 
 local function EUIMock()
-    local e = { PLUGIN_API_VERSION = 7, unlock = {}, refreshed = 0 }
+    local e = { PLUGIN_API_VERSION = 7, refreshed = 0 }
     function e.RegisterPlugin(id, cfg) e.plugin = { id = id, cfg = cfg } end
     function e.OpenPlugin(id) e.opened = id return true end
     function e.GetPluginModuleKey(id, k) return id .. ":" .. k end
@@ -95,8 +96,6 @@ local function EUIMock()
     function e:SetContentHeader(fn) e.header = fn fn(Widget(), 800) end
     function e:RefreshPage() e.refreshed = e.refreshed + 1 end
     function e:RegisterOnHide(fn) e.onHide = fn end
-    function e.MakeUnlockElement(t) return t end
-    function e:RegisterUnlockElements(list, folder) e.unlock, e.folder = list, folder end
     function e.GetActiveProfileName() return "Mine" end
     function e.ExportProfile(name, folders, ...)
         e.exportArgs = { name, folders, ... }
@@ -133,13 +132,35 @@ local function Load(eui, saved, noFrames)
         if name then _G[name] = w end
         return w
     end
-    ZodUIEllesmereCrest = nil
     function InCombatLockdown() return combat end
     class = "DRUID"
     function UnitClass() return "Name", class end
     RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.5, b = 0.04 } }
-    function UnitExists(u) return u == "player" or _G.hasTarget end
+    function UnitExists(u) return u == "player" or u == "target" and _G.hasTarget end
     function SetPortraitTexture(t, u) portraits[u] = (portraits[u] or 0) + 1 end
+    life, mana, dead, foe, threat, kind, group, fighting, rested = 1, 1, {}, true, 0, "normal", false, false, false
+    Enum = { PowerType = { Mana = 0 } }
+    function CreateColor(r, g, b) return { r = r, g = g, b = b, GetRGB = function(c) return c.r, c.g, c.b end } end
+    C_CurveUtil = { CreateColorCurve = function() return { AddPoint = function(c, x, y) c[#c + 1] = { x, y } end } end }
+    local function Eval(v, c)
+        local a = c[1]
+        for _, b in ipairs(c) do
+            if b[1] >= v then
+                local k = b[1] == a[1] and 0 or (v - a[1]) / (b[1] - a[1])
+                return CreateColor(a[2].r + (b[2].r - a[2].r) * k, a[2].g + (b[2].g - a[2].g) * k, a[2].b + (b[2].b - a[2].b) * k)
+            end
+            a = b
+        end
+    end
+    function UnitHealthPercent(_, _, c) return Eval(life, c) end
+    function UnitPowerPercent(_, _, _, c) return Eval(mana, c) end
+    function UnitIsDeadOrGhost(u) return dead[u] or false end
+    function UnitCanAttack() return foe end
+    function UnitThreatSituation() return threat end
+    function UnitClassification() return kind end
+    function UnitAffectingCombat() return fighting end
+    function IsInGroup() return group end
+    function IsResting() return rested end
     C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
     StaticPopupDialogs, SlashCmdList = {}, {}
     function StaticPopup_Show(n) popup = n end
@@ -183,6 +204,9 @@ end
 local eui = EUIMock()
 hasTarget = true
 local ns = Load(eui)
+ok(ns.db.slim == true, "slim from the start")
+ns.db.slim = false
+ns.Apply()
 ok(Count(ns.ornaments, true) == 17, "an ornament on each of the 17 frames")
 ok(Count(ns.medallions, true) == 2, "two portraits")
 ok(portraits.player and portraits.target, "portraits are drawn")
@@ -190,7 +214,7 @@ ok(ns.ornaments.EllesmereUIUnitFrames_Player.parent == EllesmereUIUnitFrames_Pla
 ok(ns.ornaments.EllesmereUIUnitFrames_Player.level > 15, "over EUI's border")
 ok(ns.media["statusbar:Ashen Glass"] and ns.media["border:Ashen Light Slim"], "SharedMedia")
 for name, file in pairs(ns.media) do ok(MEDIA[file:match("([^\\]+)%.tga$")], name .. " has its file, with its extension: " .. file) end
-ok(ns.MediaStatus() == "has all 8 textures", "every texture is taken")
+ok(ns.MediaStatus() == "has all 30 textures", "every texture is taken")
 local glass = ns.media["statusbar:Ashen Glass"]
 ns.media["statusbar:Ashen Glass"] = nil
 ok(ns.MediaStatus() == "refused Ashen Glass", "a texture turned away is named")
@@ -200,6 +224,9 @@ for _, theme in pairs(ns.themes) do
     for _, key in ipairs(theme.styleOrder) do
         local style = theme.styles[key]
         ok(MEDIA[style.file:match("([^\\]+)$")], "style file " .. key)
+        if style.slim then
+            ok(MEDIA[style.slim.file:match("([^\\]+)$")] and MEDIA[style.slim.ring:match("([^\\]+)$")] and style.slim.ringHole and style.slim.ringScale, "slim " .. key)
+        end
         ok(not style.ring or MEDIA[style.ring:match("([^\\]+)$")] and style.ringHole and style.ringScale, "style ring " .. key)
     end
     for k, file in pairs(theme.media) do ok(MEDIA[file:match("([^\\]+)$")], "media file " .. k) end
@@ -272,6 +299,129 @@ ok(not med.shineGroups[1].playing, "and stays off")
 ns.db.shine, ns.db.style = true, "corners"
 ns.Apply()
 ok(not uo.shine.shown and med.shine.shown, "no metal edge, no light on it")
+
+-- The small frames are thin
+ns.db.style, ns.db.size, ns.db.outset = "royal", 16, 8
+ns.Apply()
+local tot = ns.ornaments.EllesmereUIUnitFrames_TargetTarget
+ok(tot.corners[1].size[1] == 9 and tot.points[1][5] == 3 and uo.corners[1].size[1] == 16, "a thin frame on the target of target")
+ok(tot.corners[1].texture:find("SlimEdgeRoyal$") and po.corners[1].texture:find("SlimEdgeRoyal$") and uo.corners[1].texture:find("\\EdgeRoyal$"), "and the slim art")
+ns.db.slim = true
+ns.Apply()
+ok(uo.corners[1].texture:find("SlimEdgeRoyal$") and uo.corners[1].size[1] == 12 and uo.points[1][5] == 4 and med.ring.texture:find("SlimRingRoyal$"), "slim frames")
+ok(ns.fx.player.bar.points[1][5] == 18, "the glow follows the slim frame")
+ns.db.style = "corners"
+ns.Apply()
+ok(uo.corners[1].texture:find("Corner$"), "a style with no slim edition stays")
+ns.db.slim, ns.db.style = false, "royal"
+ns.db.smallSize = 14
+ns.Apply()
+ok(tot.corners[1].size[1] == 14 and tot.points[1][5] == 5, "the small frames' own size")
+ns.db.smallSize, ns.db.style, ns.db.size, ns.db.outset = 9, "corners", 28, 6
+ns.Apply()
+
+-- The effects. In combat: no frame may be made, placed or hidden for them.
+local me, it = ns.fx.player, ns.fx.target
+ok(me.bar.parent == EllesmereUIUnitFrames_Player and me.ring.parent == ns.medallions.player and me.bar.level == 18 and me.ring.level == 21, "the lights' places, under EUI's text")
+local function Lit(t) return t.shown and t.color[1] + t.color[2] + t.color[3] > 0.01 end
+combat = true
+Fire("PLAYER_REGEN_DISABLED")
+ok(not Lit(me.bar.danger) and not Lit(me.ring.face) and not Lit(me.bar.mana) and not me.ring.halo.shown, "all is well, all is dark")
+local last = 0
+for _, v in ipairs({ 0.35, 0.3, 0.25, 0.2, 0.05 }) do
+    life = v
+    Fire("UNIT_HEALTH", "player")
+    ok(Lit(me.bar.danger) and Lit(me.ring.blood) and me.ring.face.color[1] >= last and me.bar.danger.pulse.playing, "low health " .. v)
+    last = me.ring.face.color[1]
+end
+life = 0.36
+Fire("UNIT_HEALTH", "player")
+ok(not Lit(me.bar.danger), "36% is not low")
+life = 0.15
+Fire("UNIT_HEALTH", "target")
+ok(Lit(it.bar.danger) and it.bar.danger.color[2] > 0.5 and not it.ring.blood.shown, "an enemy nearly dead is gold")
+foe = false
+Fire("PLAYER_TARGET_CHANGED")
+ok(Lit(it.bar.danger) and it.bar.danger.color[2] < 0.1, "a friend is red")
+life, foe = 0, true
+Fire("UNIT_HEALTH", "target")
+ok(not Lit(it.bar.danger), "no health, no light")
+hasTarget = false
+Fire("PLAYER_TARGET_CHANGED")
+ok(not it.bar.danger.shown and not it.ring.halo.shown, "no target, no light")
+hasTarget, life, mana = true, 1, 0.1
+Fire("UNIT_POWER_UPDATE", "player", "MANA")
+ok(Lit(me.bar.mana) and Lit(me.ring.mana) and not Lit(me.bar.danger), "low mana")
+class = "WARRIOR"
+Fire("UNIT_POWER_UPDATE", "player", "RAGE")
+ok(not me.bar.mana.shown, "a warrior has none")
+class, mana, threat, fighting, rested = "DRUID", 1, 3, true, true
+Fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+ok(me.ring.fire.shown and not me.ring.halo.shown and not me.ring.spark.shown, "alone, aggro is only combat")
+group = true
+Fire("GROUP_ROSTER_UPDATE")
+ok(me.ring.spark.shown and me.ring.spark.spin.playing and me.bar.warn.shown and not me.ring.fire.shown, "aggro in a group")
+issecretvalue = function(v) return v == threat and v == 3 end
+Fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+ok(not me.ring.spark.shown and me.ring.fire.shown, "a secret threat is none")
+issecretvalue, threat, fighting = nil, 0, false
+Fire("PLAYER_REGEN_ENABLED")
+ok(not me.ring.fire.shown and me.ring.halo.color[3] == 0.65 and me.ring.halo.steps[1].Duration[1] == 2, "resting")
+for k, r in pairs({ elite = 0.8, rare = 0.6, worldboss = 1 }) do
+    kind = k
+    Fire("PLAYER_TARGET_CHANGED")
+    ok(it.ring.halo.shown and it.ring.halo.color[1] == r, "target " .. k)
+end
+kind = "normal"
+Fire("PLAYER_TARGET_CHANGED")
+ok(not it.ring.halo.shown, "a normal target")
+dead.player, mana, life = true, 0, 0.2
+Fire("UNIT_HEALTH", "player")
+ok(med.face.grey and med.ring.grey and uo.corners[1].grey and not me.bar.danger.shown and not me.bar.mana.shown and not me.ring.halo.shown, "death is grey")
+dead.player, mana, life = nil, 1, 1
+Fire("PLAYER_ALIVE")
+ok(not med.face.grey and not uo.corners[1].grey and me.ring.heal.flash.playing and not me.ring.burst.flash.playing, "back to life")
+Fire("PLAYER_LEVEL_UP", 12)
+ok(me.ring.burst.flash.playing and me.bar.burst.flash.playing, "a new level")
+me.bar.danger.pulse.playing = false
+
+life = 0.1
+Fire("UNIT_HEALTH", "player")
+me.bar.danger.pulse.playing = false
+me.bar.scripts.OnShow(me.bar)
+ok(me.bar.danger.pulse.playing, "the pulse starts again when the frame shows")
+combat = false
+
+-- Each can be turned off; a dead one's grey goes with its setting
+dead.player, kind, threat = true, "elite", 3
+for k in pairs(ns.db.effects) do ns.db.effects[k] = false end
+ns.Apply()
+ok(not me.bar.shown and not me.ring.shown and not med.face.grey and not it.ring.halo.shown, "all effects off")
+Fire("PLAYER_LEVEL_UP", 13)
+dead.player, kind, threat, life = nil, "normal", 0, 1
+for k in pairs(ns.db.effects) do ns.db.effects[k] = true end
+ns.Apply()
+ok(me.bar.shown and me.ring.shown, "and on")
+-- The show
+timers = {}
+Slash("effects")
+local steps = 0
+while #timers > 0 do
+    local fn = table.remove(timers)
+    steps = steps + 1
+    local p = print
+    print = function() end
+    fn()
+    print = p
+end
+ok(steps == #ns.SHOW, "every effect is shown")
+Slash("effects")
+ok(Lit(me.bar.danger), "the show begins with low health")
+Fire("UNIT_HEALTH", "player")
+ok(Lit(me.bar.danger), "and is not disturbed")
+Fire("PLAYER_REGEN_DISABLED")
+ok(not Lit(me.bar.danger), "a fight ends it")
+timers, group, rested = {}, false, false
 
 -- Again and again: nothing is made twice
 local before = made
@@ -396,19 +546,8 @@ ns.db.portraits.player = false
 ns.UsePreset(3)
 ok(ns.db.portraits.player == true, "a preset is not changed by its use")
 
--- The crest, which no preset turns on
-ok(not ZodUIEllesmereCrest or not ZodUIEllesmereCrest.shown, "no crest from a preset")
-ns.db.crest = true
-ns.Apply()
-local el = eui.unlock[1]
-ok(eui.folder == "ZodUI_Ellesmere" and el.key:find("^ZodUI_Ellesmere"), "mover key")
-ok(ZodUIEllesmereCrest.shown and el.getFrame() == ZodUIEllesmereCrest and not el.isHidden(), "the crest shows")
-el.savePos(el.key, "TOP", "TOP", 5, -6)
-ok(el.loadPos().y == -6 and ZodUIEllesmereCrest.points[1][1] == "TOP", "the crest moves")
-el.clearPos()
-ok(el.loadPos() == nil, "the crest goes back")
 module.onReset()
-ok(not ZodUIEllesmereCrest.shown and el.isHidden() and ns.db.size == 28 and eui.refreshed > 0, "reset")
+ok(ns.db.slim and ns.db.size == 28 and eui.refreshed > 0, "reset")
 
 -- The profile
 ns.ImportProfile()
@@ -441,8 +580,8 @@ for _, e in ipairs({ {}, false }) do
     ns.Apply()
     ok(Count(ns.ornaments) == (e and 17 or 0), "works with less EUI")
 end
-ns = Load(EUIMock(), { size = "x", units = 5, tint = { r = 0.5 }, crestPos = 3, outset = 9, theme = "gone" })
-ok(ns.db.size == 28 and ns.db.units.player and ns.db.tint.r == 0.5 and ns.db.tint.g == 1 and ns.db.crestPos == nil and ns.db.outset == 9, "saved settings are mended")
+ns = Load(EUIMock(), { size = "x", units = 5, tint = { r = 0.5 }, outset = 9, theme = "gone" })
+ok(ns.db.size == 28 and ns.db.units.player and ns.db.tint.r == 0.5 and ns.db.tint.g == 1 and ns.db.outset == 9, "saved settings are mended")
 -- The corners fit the frame, whatever its height
 for _, case in ipairs({ { 30, 18 }, { 21, 14 }, { 200, 28 }, { 0, 28 } }) do
     height = case[1]
@@ -453,10 +592,10 @@ height = 30
 -- 0.1.0's untouched defaults move; a chosen value, or one saved since, stays
 ns = Load(EUIMock(), { portraitSize = 58, portraitX = 9 })
 ok(ns.db.portraitSize == 50 and ns.db.portraitX == 9, "old defaults move")
-ns = Load(EUIMock(), { version = 2, portraitSize = 83, crest = true })
-ok(ns.db.crest == false and ns.db.portraitSize == 83 and ns.db.version == 3, "the crest a preset left goes")
-ns = Load(EUIMock(), { version = 3, portraitSize = 58, crest = true })
-ok(ns.db.crest and ns.db.portraitSize == 58, "a later choice stays")
+ns = Load(EUIMock(), { version = 3, portraitSize = 58, slim = false, crest = true, crestPos = {} })
+ok(ns.db.slim == true and ns.db.portraitSize == 58 and ns.db.version == 4 and ns.db.crest == nil and ns.db.crestPos == nil, "slim for all, and no crest")
+ns = Load(EUIMock(), { version = 4, portraitSize = 58, slim = false })
+ok(ns.db.slim == false and ns.db.portraitSize == 58, "a later choice stays")
 
 -- A reload in the middle of a fight
 fightAtLogin = true

@@ -47,8 +47,8 @@ else {
     const opts = fs.existsSync(path.join(addons, "EllesmereUIOptions")) ? all(path.join(addons, "EllesmereUIOptions")) : "";
     let n = 0;
     const need = (text, re, what) => { n++; if (!re.test(text)) fail("EllesmereUI no longer has " + what); };
-    for (const fn of ["RegisterPlugin", "OpenPlugin", "GetPluginModuleKey", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide", "MakeUnlockElement",
-        "RegisterUnlockElements", "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive"])
+    for (const fn of ["RegisterPlugin", "OpenPlugin", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide",
+        "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive"])
         need(core + opts, new RegExp("EllesmereUI[.:]" + fn + "\\b"), fn);
     for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton"])
         need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);

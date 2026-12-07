@@ -9,24 +9,24 @@ local ADDON, ns = ...
 ns.EUI = type(EllesmereUI) == "table" and EllesmereUI or nil
 
 ns.DEFAULTS = {
-    version = 3,
+    version = 4,
     theme = "ashen",
     enabled = true,
     alpha = 100,
     tint = { r = 1, g = 1, b = 1 },
     classColor = true, -- on the styles made for it
     shine = true,
+    effects = { health = true, mana = true, execute = true, aggro = true, combat = true, resting = true, elite = true, death = true, burst = true },
     units = { player = true, target = true, focus = true, pet = true, targettarget = true, focustarget = true, boss = true, party = true },
     style = "corners", -- a key of the theme's styles, "myclass" or "none"
+    slim = true, -- the painted styles' thin edition
     size = 28,
+    smallSize = 9, -- the most it is on the small frames
     outset = 6,
     portraits = { player = true, target = true },
     portraitSize = 50,
     portraitX = -2,
     portraitY = 0,
-    crest = false,
-    crestWidth = 320,
-    -- crestPos = { point, relPoint, x, y }, once moved
 }
 
 local function Copy(v)
@@ -59,13 +59,12 @@ function ns.LoadDB()
             if saved[k] == v then saved[k] = nil end
         end
     end
-    -- Before version 3 the presets turned the crest on by themselves.
+    -- Before version 4 slim was off unless chosen, and there was a crest.
     if type(saved) == "table" and saved.version ~= ns.DEFAULTS.version then
-        saved.crest, saved.version = nil, nil
+        saved.slim, saved.version, saved.crest, saved.crestWidth, saved.crestPos = nil, nil, nil, nil, nil
     end
     ZodUIEllesmereDB = Fill(type(ZodUIEllesmereDB) == "table" and ZodUIEllesmereDB or {}, ns.DEFAULTS)
     ns.db = ZodUIEllesmereDB
-    if type(ns.db.crestPos) ~= "table" then ns.db.crestPos = nil end
 end
 
 function ns.Reset()
@@ -94,7 +93,6 @@ function ns.Apply()
     if not ns.db then return end
     ns.OutOfCombat("apply", function()
         ns.ApplyDecor()
-        ns.ApplyCrest()
     end)
     ns.RefreshPreviews()
 end
@@ -111,7 +109,6 @@ f:SetScript("OnEvent", function(_, event, name)
         ns.LoadDB()
     elseif event == "PLAYER_LOGIN" then
         ns.RegisterOptions()
-        ns.RegisterCrest()
         -- EUI's options closed: a unit frame may have been turned on there.
         if ns.EUI and ns.EUI.RegisterOnHide then ns.EUI:RegisterOnHide(ns.Apply) end
     elseif event == "PLAYER_ENTERING_WORLD" then
@@ -137,6 +134,7 @@ SLASH_ZODUIELLESMERE1 = "/zodeui"
 SlashCmdList.ZODUIELLESMERE = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "status" then return ns.Status() end
+    if msg == "effects" then return ns.ShowEffects() end
     if msg == "on" or msg == "off" then
         ns.db.enabled = msg == "on"
         ns.Apply()

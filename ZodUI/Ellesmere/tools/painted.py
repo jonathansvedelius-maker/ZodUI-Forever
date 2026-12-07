@@ -1,4 +1,4 @@
-# Cuts the painted styles out of tools/art/styles*.webp:   python tools/painted.py   (Python 3, Pillow, numpy)
+# Cuts the painted styles out of tools/art/styles*.webp and slim*.webp:   python tools/painted.py   (Python 3, Pillow, numpy)
 # Each picture is a board of six health bars in one layout. Each gives Media/Ring<Name>.tga and Media/Edge<Name>.tga.
 # Shapes are cut by geometry, not colour: Obsidian is black on near-black.
 import os
@@ -29,10 +29,34 @@ FOUR = {
     "Druid": (194.5, 540, 730.5, 498, 586.5), "Horde": (935.5, 540, 1475, 498, 586.5),
     "Alliance": (194.5, 815.5, 730.5, 771, 859.5), "Legendary": (935.5, 815.5, 1475, 771, 859.5),
 }
+# The same styles, painted slim: Media/SlimRing<Name>.tga and SlimEdge<Name>.tga
+SLIM_ONE = {
+    "Royal": (191, 269.5, 725, 234, 309), "Sunblade": (933.5, 269, 1468, 234, 309),
+    "Ivory": (190.5, 539.5, 725, 502, 578.5), "Obsidian": (933.5, 539.5, 1467.5, 502, 578.5),
+    "Amethyst": (190.5, 812, 725, 775, 852), "Crimson": (932.5, 813, 1468, 775, 852),
+}
+SLIM_TWO = {
+    "Prism": (193.5, 272, 728, 234, 312), "Frozen": (933, 271, 1471, 234, 312),
+    "Ember": (193.5, 542, 727.5, 503, 581), "Void": (933.5, 542, 1471, 503, 581),
+    "Moonwell": (193.5, 815.5, 728, 775, 855), "Dragon": (933.5, 815.5, 1471, 775, 855),
+}
+SLIM_THREE = {
+    "Warrior": (191.5, 269.5, 727, 235, 308), "Paladin": (932.8, 268, 1471.5, 235, 308.5),
+    "Hunter": (191.2, 540, 727, 503.5, 578), "Rogue": (932.8, 539, 1471.5, 503.5, 578),
+    "Priest": (191.5, 812, 727, 776.5, 849.5), "Shaman": (932.8, 812, 1471.5, 776.5, 850),
+}
+SLIM_FOUR = {
+    "Mage": (192.5, 268, 727, 235, 308), "Warlock": (934, 268, 1471, 235, 308),
+    "Druid": (192, 540, 727, 504, 578), "Horde": (934, 538, 1471, 504, 578),
+    "Alliance": (193, 813, 727, 777, 851), "Legendary": (934.2, 813, 1471.5, 777, 851),
+}
 # file, styles, ring radius, its hole, half the canvas (room for what stands on the ring), the board's grey.
 # Themes.lua: ringScale is half the canvas / ring radius; ringHole a little over hole / ring radius.
 BOARDS = (("styles.webp", ONE, 100, 78, 134, 37), ("styles2.webp", TWO, 102, 74, 150, 34),
           ("styles3.webp", THREE, 103, 71, 155, 30), ("styles4.webp", FOUR, 103, 71, 155, 30))
+# and how thick the frame is painted
+SLIM = (("slim.webp", SLIM_ONE, 92.5, 80.5, 124, 36, 10), ("slim2.webp", SLIM_TWO, 100.5, 87.5, 140, 32, 11),
+        ("slim3.webp", SLIM_THREE, 101, 81, 146, 24, 12), ("slim4.webp", SLIM_FOUR, 101, 81, 146, 24, 12))
 PLAIN = {"Ivory", "Obsidian"}  # nothing on top of the ring
 GOLD = {"Royal", "Sunblade", "Amethyst", "Crimson", "Dragon", "Paladin", "Alliance", "Legendary"}
 OPEN = {"Warrior", "Druid"}  # one sees through what their ornament encloses
@@ -86,16 +110,47 @@ def ring(name, cx, cy):
         ImageDraw.floodfill(fill, (0, 0), 128)
         ImageDraw.floodfill(fill, (fill.width // 2, fill.height // 2), 128)
         key = np.maximum(np.asarray(soft) / 255, (np.asarray(fill) == 0) & (name not in OPEN))
-        if name == "Druid":  # the antlers part the ring
+        if name == "Druid" and not PRE:  # the antlers part the ring
             alpha = np.where((np.abs(X - cx) < 34) & (Y < cy - HOLE), alpha * key, alpha)
         alpha = np.maximum(alpha, key * window)
     rgb = tone(name, rgb)  # after the cut, which knows the board's own grey
     # a soft shadow on the portrait, inside the ring
-    inner = min(66, HOLE - 8)
+    inner = HOLE - 8 if PRE else min(66, HOLE - 8)
     shade = np.clip((r - inner) / (HOLE - inner), 0, 1) * 0.55 * (r <= HOLE + 1)
     k = (alpha / np.maximum(np.maximum(alpha, shade * (1 - alpha) + alpha), 1e-4))[..., None]
     im = save(rgb * k, np.maximum(alpha, shade * (1 - alpha) + alpha), name, 128)
-    im.save(os.path.join(OUT, "Ring" + name + ".tga"))
+    im.save(os.path.join(OUT, PRE + "Ring" + name + ".tga"))
+
+
+def wreath(name, cx, cy):
+    """A ring with things standing out from it all round: cut along its outline, the board's grey within and without."""
+    rgb, X, Y = sample(cx - HALF, cy - HALF, 2 * HALF, 2 * HALF, 128)
+    dx, dy = X - cx, Y - cy
+    # The bar runs out of the ring's right side: there the ring is its left side, mirrored.
+    k = (np.clip((dx - 68) / 4, 0, 1) * np.clip((78 - np.abs(dy)) / 4, 0, 1))[..., None]
+    rgb = rgb * (1 - k) + rgb[:, ::-1] * k
+    r = np.hypot(dx, dy)
+    key = np.clip((rgb.max(2) - BACK - 8) / 22, 0, 1)
+    key *= ~((np.abs(dx) > 60) & (dy < -81))  # the board's number and name
+    key *= r < HALF - 2
+    soft = Image.fromarray((key * 255).astype("uint8")).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+    ring = (r > HOLE + 3) & (r < R - 4)
+    solid = (np.asarray(soft) > 100) | ring
+    fill = Image.fromarray((solid * 255).astype("uint8")).copy()
+    ImageDraw.floodfill(fill, (0, 0), 128)
+    ImageDraw.floodfill(fill, (fill.width // 2, fill.height // 2), 128)
+    inside = np.asarray(fill) != 128
+    # specks of the painting's noise are not part of it: what is whole reaches the ring
+    whole = Image.fromarray((inside * 255).astype("uint8")).copy()
+    ImageDraw.floodfill(whole, (int((HOLE + 8 + HALF) / (2 * HALF) * whole.width), whole.height // 2), 64)
+    near = np.asarray(Image.fromarray(((np.asarray(whole) == 64) * 255).astype("uint8")).filter(ImageFilter.MaxFilter(9))) > 0
+    alpha = np.maximum(inside, np.asarray(soft) / 255 * 0.9) * near
+    if name in ("Priest", "Druid", "Rogue", "Warrior"):  # one sees through what stands on top
+        alpha = np.where((np.abs(dx) < 42) & (dy < -HOLE - 1), np.asarray(soft) / 255, alpha)
+    shade = np.clip((r - HOLE + 8) / 8, 0, 1) * 0.5 * (r <= HOLE + 4)
+    total = shade * (1 - alpha) + alpha
+    k = (alpha / np.maximum(total, 1e-4))[..., None]
+    save(rgb * k, total, name, 128).save(os.path.join(OUT, PRE + "Ring" + name + ".tga"))
 
 
 def gold(rgb):
@@ -110,6 +165,7 @@ def gold(rgb):
 CELL = 40                 # the board's pixels in the 28 sampled texels of a cell
 SIDE, TOP = 27, 22        # how thick the right side, and the top and bottom are
 CUT = 23                  # the outer corner's chamfer
+START = 26                # from here on the corner is the bar's own line
 CUT_IN = 58               # the hole's chamfer: dx + dy
 PAD = CELL * 2 / 28       # the 2 texel margin of a cell
 
@@ -122,7 +178,7 @@ def shape(dx, dy):
 
 def inlay(name, rgb, dx, dy):
     """The groove, coloured: as light and dark as it was painted."""
-    if name not in INLAY:
+    if PRE or name not in INLAY:
         return rgb
     deep = np.minimum(np.minimum(dx / SIDE, dy / TOP), (dx + dy - CUT) / (CUT_IN - CUT))  # 0 at the outside, 1 at the hole
     k = (np.clip((deep - 0.33) / 0.06, 0, 1) * np.clip((0.78 - deep) / 0.06, 0, 1) * 0.9)[..., None]
@@ -138,7 +194,7 @@ def edge(name, right, top, bottom):
         rgb, X, Y = sample(right - CELL - PAD, y0, size, size, px)
         if board is not first:  # its inlay changes along the bar: the corner runs out into the bar's own average
             line = np.percentile(sample(right - 350, y0, 300, size, px)[0], 65, axis=1, keepdims=True)
-            k = np.clip((right - X - 26) / 12, 0, 1)[..., None]
+            k = np.clip((right - X - START) / (CELL - 2 - START), 0, 1)[..., None]
             rgb = rgb * (1 - k) + line * k
         if name in GOLD:
             rgb = gold(rgb)
@@ -157,9 +213,10 @@ def edge(name, right, top, bottom):
               cells["TR"].transpose(flip), cells["TR"], cells["BR"].transpose(flip), cells["BR"]]
     for i, p in enumerate(pieces):
         strip.paste(p, (i * px, 0))
-    strip.save(os.path.join(OUT, "Edge" + name + ".tga"))
+    strip.save(os.path.join(OUT, PRE + "Edge" + name + ".tga"))
 
 
+PRE = ""
 first = None
 for file, styles, R, HOLE, HALF, BACK in BOARDS:
     board = Image.open(os.path.join(TOOLS, "art", file)).convert("RGB")
@@ -167,4 +224,13 @@ for file, styles, R, HOLE, HALF, BACK in BOARDS:
     first = first or board
     for name, (cx, cy, right, top, bottom) in styles.items():
         ring(name, cx, cy)
+        edge(name, right, top, bottom)
+
+PRE, CELL, START, CUT, PAD = "Slim", 28, 23, 19, 2
+for file, styles, R, HOLE, HALF, BACK, SIDE in SLIM:
+    TOP, CUT_IN = SIDE, CUT + round(SIDE * 2 ** 0.5)
+    board = Image.open(os.path.join(TOOLS, "art", file)).convert("RGB")
+    assert board.size == (1536, 1024)
+    for name, (cx, cy, right, top, bottom) in styles.items():
+        (wreath if styles in (SLIM_THREE, SLIM_FOUR) else ring)(name, cx, cy)
         edge(name, right, top, bottom)

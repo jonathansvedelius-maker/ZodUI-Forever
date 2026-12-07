@@ -4,7 +4,7 @@ local ADDON, ns = ...
 --   media      ornament textures
 --   styles     frame styles: kind "corners" (one corner, mirrored) or "edge" (a backdrop edge strip of eight pieces).
 --              A style may bring its own ring, with its ringHole, ringScale and ringWidth. band: how much of the corner size
---              is metal, for the moving light. class: coloured as the player's class
+--              is metal, for the moving light. class: coloured as the player's class. slim: the same style, thinner
 --   bars, borders   what SharedMedia lists, and so EUI too
 --   profile    what a themed EUI profile uses
 
@@ -18,28 +18,36 @@ function ns.Theme()
     return ns.themes[ns.db and ns.db.theme] or ns.themes.ashen
 end
 
--- The frame style in use, or nil. "myclass": the style whose key is the player's class; Prism takes the colour of any other class.
-function ns.Style()
+-- The frame style in use, or nil; slim: its thin one, if it has one, whatever the settings say.
+-- "myclass": the style whose key is the player's class; Prism takes the colour of any other class.
+function ns.Style(slim)
     local styles, key = ns.Theme().styles, ns.db.style
-    if key ~= "myclass" then return styles[key] end
-    local _, class = UnitClass("player")
-    return class and styles[class:lower()] or styles.prism
+    local style = styles[key]
+    if key == "myclass" then
+        local _, class = UnitClass("player")
+        style = class and styles[class:lower()] or styles.prism
+    end
+    return (slim or ns.db.slim) and style and style.slim or style
 end
 
 local M = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 -- A style cut from a painting by tools/painted.py: a frame and a ring that belong together.
 -- board: which painting, for the rings differ. Hole and scale: see tools/painted.py.
-local HOLE, SCALE = { 0.80, 0.76, 0.73 }, { 1.34, 1.47, 1.505 }
+local HOLE, SCALE = { 0.80, 0.76, 0.73, 0.73 }, { 1.34, 1.47, 1.505, 1.505 }
+local SLIM_HOLE, SLIM_SCALE = { 0.88, 0.89, 0.87, 0.87 }, { 1.341, 1.393, 1.446, 1.446 }
 local function Painted(name, file, board)
     board = board or 1
+    local class = file == "Prism" or nil
     return { name = name, kind = "edge", file = M .. "Edge" .. file, ring = M .. "Ring" .. file, band = 0.55, ringWidth = 1,
-        ringHole = HOLE[board], ringScale = SCALE[board], class = file == "Prism" or nil }
+        ringHole = HOLE[board], ringScale = SCALE[board], class = class,
+        slim = { name = name, kind = "edge", file = M .. "SlimEdge" .. file, ring = M .. "SlimRing" .. file, band = 0.38, ringWidth = 1,
+            ringHole = SLIM_HOLE[board], ringScale = SLIM_SCALE[board], class = class, thin = true } }
 end
 
 ns.AddTheme("ashen", {
     name = "Ashen Light",
-    media = { ring = M .. "Ring", mask = M .. "Mask", crest = M .. "Crest", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
+    media = { ring = M .. "Ring", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
     colors = { back = { 0.063, 0.075, 0.094 }, text = { 0.937, 0.886, 0.769 } },
     styles = {
         corners = { name = "Corners", kind = "corners", file = M .. "Corner" },
@@ -64,12 +72,12 @@ ns.AddTheme("ashen", {
         rogue = Painted("Rogue", "Rogue", 3),
         priest = Painted("Priest", "Priest", 3),
         shaman = Painted("Shaman", "Shaman", 3),
-        mage = Painted("Mage", "Mage", 3),
-        warlock = Painted("Warlock", "Warlock", 3),
-        druid = Painted("Druid", "Druid", 3),
-        horde = Painted("Horde", "Horde", 3),
-        alliance = Painted("Alliance", "Alliance", 3),
-        legendary = Painted("Legendary", "Legendary", 3),
+        mage = Painted("Mage", "Mage", 4),
+        warlock = Painted("Warlock", "Warlock", 4),
+        druid = Painted("Druid", "Druid", 4),
+        horde = Painted("Horde", "Horde", 4),
+        alliance = Painted("Alliance", "Alliance", 4),
+        legendary = Painted("Legendary", "Legendary", 4),
     },
     styleOrder = { "prism", "frozen", "ember", "void", "moonwell", "dragon", "royal", "sunblade", "ivory", "obsidian", "amethyst", "crimson",
         "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid",
@@ -78,11 +86,18 @@ ns.AddTheme("ashen", {
     ringWidth = 0.87, -- how wide the ring itself is, for the moving light
     ringScale = 1, -- the ring texture's size; more than 1 when something stands out from the ring
     bars = { ["Ashen Glass"] = M .. "BarGlass", ["Ashen Smooth"] = M .. "BarSmooth", ["Ashen Stone"] = M .. "BarStone",
-        ["Ashen Liquid"] = M .. "BarLiquid", ["Ashen Silk"] = M .. "BarSilk", ["Ashen Crystal"] = M .. "BarCrystal" },
+        ["Ashen Liquid"] = M .. "BarLiquid", ["Ashen Silk"] = M .. "BarSilk", ["Ashen Crystal"] = M .. "BarCrystal" }, -- more below
     borders = { ["Ashen Light Slim"] = M .. "EdgeSlim", ["Ashen Light Ornate"] = M .. "EdgeOrnate" },
     previewBar = M .. "BarGlass",
     profile = { bar = "sm:Ashen Glass", border = "sm:Ashen Light Slim", borderSize = 1, borderOffset = 3 },
 })
+
+-- Those cut from a painting by tools/bars.py
+for _, name in ipairs({ "Satin", "Gemstone", "Elixir", "Marble", "Dragonscale", "Damascus", "Aurora",
+    "Runic", "Flat", "Fade", "Gloss", "Mist", "Mirror", "Waves",
+    "Pearl", "Sail", "Tube", "Brushed", "Horizon", "Twist", "Chrome", "Dunes" }) do
+    ns.themes.ashen.bars["Ashen " .. name] = M .. "Bar" .. name
+end
 
 -- With the extension: the library turns away a file the game does not know by the name it is given.
 -- As the file loads, so that EUI finds the textures a profile names when it logs in.

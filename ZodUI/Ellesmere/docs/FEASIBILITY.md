@@ -12,7 +12,6 @@ EllesmereUI's licence is "all rights reserved": this addon contains none of its 
 | Statusbar textures | LibSharedMedia `statusbar`; EUI lists them as `sm:<name>`, late ones too | `EllesmereUI.AppendSharedMediaTextures` |
 | Border textures on EUI's own frames | LibSharedMedia `border`; EUI draws them as a backdrop edge of 12, 16, 24 or 32 | `GetBorderTextureList`, `ResolveBorderTexture`, `ApplyBorderStyle` |
 | Settings pages, live preview | `RegisterPlugin`, `getHeaderBuilder`, `EllesmereUI.Widgets` | `PLUGINS_API.md` |
-| Movers for our own elements | `MakeUnlockElement`, `RegisterUnlockElements` | `PLUGINS_API.md` |
 | A themed EUI profile | `ExportProfile` -> `DecodeImportString` -> `EncodePayload` -> `ImportProfileInteractive`: a **new** profile the player confirms in EUI's own import page | `EllesmereUI_Profiles.lua` |
 
 ## Works, but not promised by EllesmereUI (used, and fails quietly)

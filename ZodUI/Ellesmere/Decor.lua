@@ -23,10 +23,19 @@ local LEVEL = 12 -- above EUI's own border (the frame's level + 10), under its t
 -- The party frames stand close together, with their text at + 12 and a thin power bar: a thinner, tighter frame.
 local PARTY = { level = 11, size = 11, outset = 4 }
 
+-- Small frames, which a full frame would swallow: thin too, and their size is a setting of its own.
+local SMALL = { pet = true, targettarget = true, focustarget = true }
+local function Limit(unit)
+    if unit == "party" then return PARTY end
+    if SMALL[unit] then return { level = LEVEL, size = ns.db.smallSize, outset = math.floor(ns.db.smallSize * 0.4) } end
+end
+
 local function Find(name)
     local f = _G[name]
     if type(f) == "table" and f.GetFrameLevel and not (f.IsForbidden and f:IsForbidden()) then return f end
 end
+
+function ns.FrameName(unit) return FRAMES[unit][1] end
 
 function ns.FoundFrames()
     local found, missing = {}, {}
@@ -97,13 +106,15 @@ end
 -- Draws ornament `o` round `frame` as the settings say. limit: the most size and outset may be, or nil.
 function ns.PaintOrnament(o, frame, level, limit)
     local db = ns.db
-    local style = ns.Style()
+    local style = ns.Style(limit ~= nil)
     if not style then
         o:Hide()
         return
     end
     local size, outset = db.size, db.outset
+    if style.thin and not limit then size, outset = math.floor(size * 0.75 + 0.5), math.floor(outset * 0.5 + 0.5) end -- less metal in the same corner
     if limit then size, outset = math.min(size, limit.size), math.min(outset, limit.outset) end
+    o.outset = outset -- for the effects
     size = CornerSize(frame, size, outset)
     o:ClearAllPoints()
     o:SetPoint("TOPLEFT", frame, "TOPLEFT", -outset, outset)
@@ -171,6 +182,7 @@ function ns.PaintMedallion(m, frame, level, side)
     m.mask:SetTexture(theme.media.mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     m.back:SetColorTexture(b[1], b[2], b[3], 1)
     for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetSize(hole, hole) end
+    m.holeSize, m.ringSize = hole, db.portraitSize * look.ringWidth -- for the effects
     m:Show()
     ns.PaintRingShine(m, db.portraitSize * look.ringWidth)
 end
@@ -206,7 +218,7 @@ function ns.ApplyDecor()
     local db = ns.db
     for _, u in ipairs(ns.UNITS) do
         local on = db.enabled and db.units[u[1]]
-        local limit = u[1] == "party" and PARTY or nil
+        local limit = Limit(u[1])
         for _, name in ipairs(FRAMES[u[1]]) do
             local frame = on and Find(name)
             if frame then
@@ -229,6 +241,7 @@ function ns.ApplyDecor()
             medallions[unit]:Hide()
         end
     end
+    ns.ApplyEffects(function(unit) return db.enabled and Find(FRAMES[unit][1]) end, function(frame) return frame:GetFrameLevel() + LEVEL end)
     -- Listens only while a portrait is shown.
     faces:UnregisterAllEvents()
     if any then
