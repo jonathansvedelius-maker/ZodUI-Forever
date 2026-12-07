@@ -6,6 +6,7 @@ local ADDON, ns = ...
 -- and each has a place of its own: health round the bar and in the face, mana at the foot. Round the portrait their lights may meet.
 -- The portrait's mood shows
 -- one thing, the first that is true of: aggro, combat, resting (the player); boss, elite (the target).
+-- Alone, every fight has aggro and combat, so those two wait for a group (db.calm).
 
 local M = "Interface\\AddOns\\" .. ADDON .. "\\Media\\Fx"
 local EDGE = 0.60 -- tools/effects.py
@@ -15,8 +16,8 @@ ns.EFFECTS = {
     { "health", "Low health", "Red, and beating like a heart, below 35% health. Brightest below 20%. A friendly target too." },
     { "mana", "Low mana", "Blue mist round your portrait, and a light at the foot of your frame, below 20% mana." },
     { "execute", "Target nearly dead", "An enemy below 20% health gets a golden frame." },
-    { "aggro", "Aggro", "Lightning round your portrait when an enemy is on you. Only in a group or with a pet." },
-    { "combat", "Combat", "Fire round your portrait while you fight." },
+    { "aggro", "Aggro", "Lightning round your portrait when an enemy is on you. Only in a group, or with a pet when Calm while solo is off." },
+    { "combat", "Combat", "Fire round your portrait while you fight. Not alone, unless Calm while solo is off." },
     { "resting", "Resting", "A slow blue glow round your portrait in an inn or a city." },
     { "elite", "Elites and bosses", "A halo round the target's portrait: gold for an elite, silver for a rare, red for a boss." },
     { "death", "Death", "The frame and the portrait of the dead turn grey." },
@@ -263,11 +264,13 @@ local function MoodOf(unit, dead)
         local kind = on.elite and Known(UnitClassification(unit))
         return MOODS[kind or ""] and kind or nil
     end
-    if on.aggro and (IsInGroup() or UnitExists("pet")) then
+    local group = IsInGroup()
+    local fights = group or not ns.db.calm
+    if on.aggro and fights and (group or UnitExists("pet")) then
         local status = Known(UnitThreatSituation("player"))
         if status and status >= 2 then return "aggro" end
     end
-    if on.combat and UnitAffectingCombat("player") then return "combat" end
+    if on.combat and fights and UnitAffectingCombat("player") then return "combat" end
     if on.resting and IsResting() then return "resting" end
 end
 

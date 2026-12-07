@@ -480,8 +480,7 @@ end)
 local function Find(text)
     text = (text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
     if text == "" then return nil end
-    local alias = { todo = "notes", ["to-do"] = "notes", reminders = "remind", xp = "session", bags = "vitals", gear = "vitals", next = "nextup",
-        route = "undeadroute" }
+    local alias = { todo = "notes", ["to-do"] = "notes", reminders = "remind", xp = "session", bags = "vitals", gear = "vitals", next = "nextup" }
     if alias[text] then text = alias[text] end
     local list = ns.WidgetList()
     for _, w in ipairs(list) do

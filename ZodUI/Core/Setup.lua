@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.77.1", {
+        "For EllesmereUI: ZodUI_Ellesmere 0.5.4 shows the combat and aggro effects only in a group. Turn off Calm while solo (/zodeui, Effects) to have them alone too. Update that addon too.",
+    } },
     { "0.77.0", {
         "Dungeon quests: /zod dungeons ranks the dungeons at your level by the quests you have left there, the ones with blue rewards first, and /zod dungeons sfk lists one dungeon's quests and where each starts. In a zone where one starts, it says so. The quests are read from ForeverDungeonJournal. The Leveling coach and Group finder alerts use it too.",
         "Undead Route is retired: Questie and the quest tracker already show where to go, and its dungeon advice lives on in Dungeon quests. Its Home card, widget and the lines Travel, Recap and Quest items took from it are gone. You can delete the UndeadRoute folder.",

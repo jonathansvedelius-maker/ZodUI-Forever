@@ -466,47 +466,15 @@ local function Fire(event, ...)
     end
 end
 
--- The stage open in the window: the list row drawn with the selected background.
-local function SelectedStage(ns)
-    local w = UndeadRouteFrame
-    if not (w and w.rows) then return end
-    for i, row in ipairs(w.rows) do
-        local v = row.bg and row.bg.vertex
-        if v and v[4] == 1 then return ns.Stages[i] end
-    end
-end
-
 local ns = {}
-local STATE_NAME = { [0] = "not in the log", "in the log", "ready to hand in", "handed in" }
-
--- Shift-click on a quest step is the preview's own control: it moves that quest one state on.
-local function CycleQuest(row)
-    local stage = SelectedStage(ns)
-    local task = stage and stage.tasks[row.index]
-    local id = task and task.id
-    if not id then
-        H:note("That step is a tip, not a quest: it has no quest state.")
-        return
-    end
-    local s = ((quests[id] or 0) + 1) % 4
-    quests[id] = s > 0 and s or nil
-    H:note(string.format("Quest %d (%s): %s", id, task.quest and task.quest.name or "?", STATE_NAME[s]))
-    if s == 1 then Fire("QUEST_ACCEPTED", id) end
-    if s == 3 then Fire("QUEST_TURNED_IN", id) end
-    Fire("QUEST_LOG_UPDATE")
-end
 
 H.dispatch = function(_, id, what, a, b)
     local r = regions[id]
     if not r then return end
     local s = r.scripts
     if what == "click" then
-        if b and rawget(r, "index") and rawget(r, "lv") then
-            Safe(CycleQuest, r)
-        else
-            if r.clicks and r.clicks[a] and s.OnClick then Safe(s.OnClick, r, a) end
-            if s.OnMouseUp then Safe(s.OnMouseUp, r, a) end
-        end
+        if r.clicks and r.clicks[a] and s.OnClick then Safe(s.OnClick, r, a) end
+        if s.OnMouseUp then Safe(s.OnMouseUp, r, a) end
     elseif what == "enter" then
         if s.OnEnter then Safe(s.OnEnter, r) end
     elseif what == "leave" then
@@ -632,10 +600,7 @@ for i = 0, H.files.length - 1 do
 end
 
 if loaded then
-    -- The zones the route knows, for the panel's zone list and for C_Map.
-    for _, s in ipairs(ns.Stages or {}) do
-        if s.zone and s.maps and s.maps[1] and not zones[s.zone] then zones[s.zone] = s.maps[1] end
-    end
+    -- The zones for the panel's zone list and for C_Map.
     for name in pairs(zones) do zoneOrder[#zoneOrder + 1] = name end
     table.sort(zoneOrder)
     for _, name in ipairs(zoneOrder) do H:zone(name) end

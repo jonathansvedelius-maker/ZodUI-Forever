@@ -205,6 +205,7 @@ end
 
 function PAGES.Effects(p)
     p.Header("EFFECTS")
+    p.Toggle("Calm while solo", DB, "calm", "Alone, no light for combat or aggro. A pet is not a group.")
     for _, e in ipairs(ns.EFFECTS) do p.Toggle(e[2], Effects, e[1], e[3]) end
     p.Header("TRY THEM")
     p.Button("Show every effect", ns.ShowEffects)

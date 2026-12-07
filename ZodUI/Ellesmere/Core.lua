@@ -16,6 +16,7 @@ ns.DEFAULTS = {
     tint = { r = 1, g = 1, b = 1 },
     classColor = true, -- on the styles made for it
     shine = true,
+    calm = true, -- no light for combat and aggro while alone
     effects = { health = true, mana = true, execute = true, aggro = true, combat = true, resting = true, elite = true, death = true, burst = true },
     units = { player = true, target = true, focus = true, pet = true, targettarget = true, focustarget = true, boss = true, party = true },
     style = "corners", -- a key of the theme's styles, "myclass" or "none"

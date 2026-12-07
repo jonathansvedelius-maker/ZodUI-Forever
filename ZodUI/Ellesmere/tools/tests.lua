@@ -355,9 +355,21 @@ ok(Lit(me.bar.mana) and Lit(me.ring.mana) and not Lit(me.bar.danger), "low mana"
 class = "WARRIOR"
 Fire("UNIT_POWER_UPDATE", "player", "RAGE")
 ok(not me.bar.mana.shown, "a warrior has none")
-class, mana, threat, fighting, rested = "DRUID", 1, 3, true, true
+class, mana, threat, fighting, rested = "DRUID", 1, 3, true, false
 Fire("UNIT_THREAT_SITUATION_UPDATE", "player")
-ok(me.ring.fire.shown and not me.ring.halo.shown and not me.ring.spark.shown, "alone, aggro is only combat")
+local function Dark() return not (me.ring.fire.shown or me.ring.halo.shown or me.ring.spark.shown or me.bar.warn.shown) end
+ok(ns.db.calm and Dark(), "alone, a fight has no light")
+local exists = UnitExists
+UnitExists = function(u) return u == "pet" or exists(u) end
+Fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+ok(Dark(), "a pet is not a group")
+ns.db.calm = false
+Fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+ok(me.ring.spark.shown, "not calm: aggro with a pet")
+UnitExists, rested = exists, true
+Fire("UNIT_THREAT_SITUATION_UPDATE", "player")
+ok(me.ring.fire.shown and not me.ring.halo.shown and not me.ring.spark.shown, "not calm: alone, aggro is only combat")
+ns.db.calm = true
 group = true
 Fire("GROUP_ROSTER_UPDATE")
 ok(me.ring.spark.shown and me.ring.spark.spin.playing and me.bar.warn.shown and not me.ring.fire.shown, "aggro in a group")

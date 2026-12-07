@@ -7,8 +7,8 @@
 #   .\ZodUI\tools\publish.ps1 -NoRelease      commit and push only
 #
 # Only committed work is published: commit in ZodUI first.
-# A folder of the public repo that is no longer in `$addons` (UndeadRoute, retired with ZodUI 0.77.0) is left as it is:
-# remove it there by hand when it should go.
+# A folder of the public repo that is no longer in `$addons` is left as it is: remove it there by hand (git rm in
+# public\<Repo>) before publishing, as was done for UndeadRoute when it was retired with ZodUI 0.77.0.
 
 param(
     [string]$Repo = 'ZodUI-Forever',

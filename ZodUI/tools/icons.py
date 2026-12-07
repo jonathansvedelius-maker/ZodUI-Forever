@@ -7,7 +7,6 @@ from PIL import Image, ImageEnhance
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ART, MEDIA = os.path.join(TOOLS, "art"), os.path.join(TOOLS, "..", "Media")
-ROUTE = os.path.join(TOOLS, "..", "..", "UndeadRoute", "Media")
 
 # Named after the page they belong to (its key); None is an icon not in use.
 SHEETS = {
@@ -49,5 +48,3 @@ medal = fit(Image.open(os.path.join(ART, "medal.png")), 64, 62)
 medal.save(os.path.join(MEDIA, "Medal.tga"))
 grey = ImageEnhance.Brightness(medal.convert("LA").convert("RGBA")).enhance(0.6)
 grey.save(os.path.join(MEDIA, "MedalGrey.tga"))
-if os.path.isdir(ROUTE):
-    fit(Image.open(os.path.join(ART, "route.png")), 64, 64).save(os.path.join(ROUTE, "Icon.tga"))

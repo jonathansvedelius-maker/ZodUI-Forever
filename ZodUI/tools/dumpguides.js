@@ -3,12 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 
-let fengari;
-try {
-    fengari = require("fengari");
-} catch (e) {
-    fengari = require(path.join(__dirname, "..", "..", "UndeadRoute", "tools", "node_modules", "fengari"));
-}
+const fengari = require("fengari");
 const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
 
 const L = lauxlib.luaL_newstate();
