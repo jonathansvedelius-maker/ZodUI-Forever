@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.75.0", {
+        "For EllesmereUI: ZodUI_Ellesmere 0.4.0 has 24 painted frame styles with portrait rings, one for each class among them (My class picks yours on every character), frames on the party, a moving light and three more bar textures. Update that addon too, and restart the game.",
+    } },
     { "0.74.0", {
         "For EllesmereUI: the optional addon ZodUI_Ellesmere puts Ashen Light frames and round portraits on its unit frames, and adds bar and border textures to its lists. /zodeui opens its settings.",
     } },

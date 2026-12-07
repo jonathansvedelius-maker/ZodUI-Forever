@@ -20,6 +20,7 @@ EllesmereUI's licence is "all rights reserved": this addon contains none of its 
 | Wish | How | If EUI changes it |
 |---|---|---|
 | Ornaments on unit frames | Our own frame, a child of the **named** unit frame (`EllesmereUIUnitFrames_Player`, ...). Follows its visibility, fading and scale with no hooks | The name is gone: that ornament is not made; `/zodeui status` says so |
+| Ornaments on party frames | The same, on the secure header's buttons (`ERFPartyHeaderUnitButton1` to `5`, `ERFPartySelfButton`). EUI makes all of them as it loads, so none appears in a fight | As above |
 | Live preview when a page first opens | `EllesmereUI:SetContentHeader`, as EUI's own pages do; `getHeaderBuilder` only serves a page shown again | The preview shows on the second visit only |
 | Profile preset | Sets known keys (`healthBarTexture`, `borderTexture`, ...) in unit tables the profile already has | EUI ignores a key it doesn't know; the old profile is untouched |
 
@@ -34,7 +35,7 @@ EllesmereUI's licence is "all rights reserved": this addon contains none of its 
 | `RegisterBorderDefaults("unitframes", ...)` | Public, but it would **replace** EUI's own table |
 | Writing `EllesmereUIDB` directly | Skips EUI's backup, migrations and reload handling |
 | Hooking EUI functions or frame scripts | Forbidden by `PLUGINS_API.md`; EUI names the addon in a popup |
-| Nameplates, party and raid frames | Pooled or secure-header frames that can be made in combat; no stable names to rely on |
+| Nameplates and raid frames | Pooled or secure-header frames that can be made in combat; no stable names to rely on |
 
 ## An own unit frame module?
 

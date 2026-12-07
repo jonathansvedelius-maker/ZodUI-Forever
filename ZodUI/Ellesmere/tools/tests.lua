@@ -29,6 +29,23 @@ local function Widget(parent)
     function api:ClearAllPoints() self.points = {} end
     function api:SetSize(x, y) ok(type(x) == "number" and type(y) == "number", "SetSize numbers"); self.size = { x, y } end
     function api:SetAlpha(a) self.alpha = a end
+    function api:SetHeight(h) self.height = h end
+    function api:GetWidth() return self.width or 0 end
+    function api:CreateAnimationGroup()
+        local g = { anims = {} }
+        function g:SetLooping(l) self.looping = l end
+        function g:Play() self.playing = true end
+        function g:Stop() self.playing = false end
+        function g:IsPlaying() return self.playing end
+        function g:CreateAnimation(kind)
+            local a = setmetatable({ kind = kind }, { __index = function(_, m)
+                if m:find("^Set") then return function(s, ...) s[m:sub(4)] = { ... } end end
+            end })
+            self.anims[#self.anims + 1] = a
+            return a
+        end
+        return g
+    end
     function api:SetFrameLevel(l) self.level = l end
     function api:GetHeight() return self.size and self.size[2] or 0 end
     function api:GetFrameLevel() return self.level end
@@ -43,7 +60,7 @@ local function Widget(parent)
     function api:UnregisterEvent(e) self.events[e] = nil end
     function api:UnregisterAllEvents() self.events = {} end
     function api:SetScript(s, fn) self.scripts[s] = fn end
-    for _, m in ipairs({ "EnableMouse", "SetAllPoints", "AddMaskTexture", "SetColorTexture", "SetText", "SetTextColor", "SetFrameStrata", "SetClipsChildren" }) do
+    for _, m in ipairs({ "EnableMouse", "SetAllPoints", "AddMaskTexture", "SetColorTexture", "SetText", "SetTextColor", "SetFrameStrata", "SetClipsChildren", "SetBlendMode" }) do
         api[m] = noop
     end
     return setmetatable(w, { __index = api })
@@ -106,6 +123,8 @@ end
 local function Load(eui, saved, noFrames)
     combat, timers, frames, made, popup, printed, portraits, reloads = false, {}, {}, 0, nil, {}, {}, 0
     for _, n in ipairs(UNITFRAMES) do _G["EllesmereUIUnitFrames_" .. n] = not noFrames and Guarded() or nil end
+    for i = 1, 5 do _G["ERFPartyHeaderUnitButton" .. i] = not noFrames and Guarded() or nil end
+    ERFPartySelfButton = not noFrames and Guarded() or nil
     EllesmereUI, ZodUIEllesmereDB = eui, saved
     UIParent = Widget()
     function CreateFrame(_, name, parent)
@@ -116,6 +135,9 @@ local function Load(eui, saved, noFrames)
     end
     ZodUIEllesmereCrest = nil
     function InCombatLockdown() return combat end
+    class = "DRUID"
+    function UnitClass() return "Name", class end
+    RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.5, b = 0.04 } }
     function UnitExists(u) return u == "player" or _G.hasTarget end
     function SetPortraitTexture(t, u) portraits[u] = (portraits[u] or 0) + 1 end
     C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
@@ -124,7 +146,8 @@ local function Load(eui, saved, noFrames)
     function ReloadUI() reloads = reloads + 1 end
     function wipe(t) for k in pairs(t) do t[k] = nil end return t end
     local media = {}
-    function LibStub() return eui and { Register = function(_, kind, name, file) media[kind .. ":" .. name] = file end } or nil end
+    function LibStub() return eui and { Register = function(_, kind, name, file) media[kind .. ":" .. name] = file end,
+        IsValid = function(_, kind, name) return media[kind .. ":" .. name] ~= nil end } or nil end
     local ns = {}
     local realPrint = print
     ns.media = media
@@ -160,18 +183,95 @@ end
 local eui = EUIMock()
 hasTarget = true
 local ns = Load(eui)
-ok(Count(ns.ornaments, true) == 11, "an ornament on each of the 11 frames")
+ok(Count(ns.ornaments, true) == 17, "an ornament on each of the 17 frames")
 ok(Count(ns.medallions, true) == 2, "two portraits")
 ok(portraits.player and portraits.target, "portraits are drawn")
 ok(ns.ornaments.EllesmereUIUnitFrames_Player.parent == EllesmereUIUnitFrames_Player, "the ornament is the unit frame's child")
 ok(ns.ornaments.EllesmereUIUnitFrames_Player.level > 15, "over EUI's border")
 ok(ns.media["statusbar:Ashen Glass"] and ns.media["border:Ashen Light Slim"], "SharedMedia")
-for name, file in pairs(ns.media) do ok(MEDIA[file:match("([^\\]+)$")], name .. " has its file " .. file) end
+for name, file in pairs(ns.media) do ok(MEDIA[file:match("([^\\]+)%.tga$")], name .. " has its file, with its extension: " .. file) end
+ok(ns.MediaStatus() == "has all 8 textures", "every texture is taken")
+local glass = ns.media["statusbar:Ashen Glass"]
+ns.media["statusbar:Ashen Glass"] = nil
+ok(ns.MediaStatus() == "refused Ashen Glass", "a texture turned away is named")
+ns.media["statusbar:Ashen Glass"] = glass
 for _, theme in pairs(ns.themes) do
     ok(ns.media["statusbar:" .. theme.profile.bar:match("sm:(.*)")] and ns.media["border:" .. theme.profile.border:match("sm:(.*)")], "profile textures exist")
-    for _, key in ipairs(theme.styleOrder) do ok(MEDIA[theme.styles[key].file:match("([^\\]+)$")], "style file " .. key) end
+    for _, key in ipairs(theme.styleOrder) do
+        local style = theme.styles[key]
+        ok(MEDIA[style.file:match("([^\\]+)$")], "style file " .. key)
+        ok(not style.ring or MEDIA[style.ring:match("([^\\]+)$")] and style.ringHole and style.ringScale, "style ring " .. key)
+    end
     for k, file in pairs(theme.media) do ok(MEDIA[file:match("([^\\]+)$")], "media file " .. k) end
 end
+
+-- A painted style brings its ring; the others keep the theme's
+ns.db.style, ns.db.size, ns.db.outset = "royal", 16, 8
+ns.Apply()
+local med = ns.medallions.player
+ok(med.ring.texture:find("RingRoyal$") and math.abs(med.ring.size[1] - 50 * 1.34) < 0.01 and med.face.size[1] == 40, "a style's own ring")
+-- The party: thinner and closer than the rest, under EUI's text
+local po, uo = ns.ornaments.ERFPartyHeaderUnitButton1, ns.ornaments.EllesmereUIUnitFrames_Player
+ok(po.parent == ERFPartyHeaderUnitButton1 and po.level == 5 + 11, "the party ornament lies under the text")
+ok(po.points[1][5] == 4 and uo.points[1][5] == 8 and po.corners[1].size[1] == 11 and uo.corners[1].size[1] == 16, "a thin frame on the party")
+ns.db.style, ns.db.size, ns.db.outset = "corners", 28, 6
+ns.Apply()
+ok(med.ring.texture:find("Ring$") and med.ring.size[1] == 50, "the theme's ring again")
+
+-- The class colour, on Prism only
+ns.db.style = "prism"
+ns.Apply()
+ok(uo.corners[1].color[2] == 0.5 and uo.edges[1].color[2] == 0.5 and med.ring.color[2] == 0.5, "Prism in the class colour")
+ns.db.classColor = false
+ns.Apply()
+ok(uo.corners[1].color[2] == 1 and med.ring.color[2] == 1, "Prism as painted")
+ns.db.classColor, ns.db.style = true, "frozen"
+ns.Apply()
+ok(uo.corners[1].color[2] == 1, "no class colour on the rest")
+
+-- My class: the class's own style, whatever the character
+ns.db.style = "myclass"
+for _, c in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+    class = c
+    ns.Apply()
+    local file = c:sub(1, 1) .. c:sub(2):lower()
+    ok(med.ring.texture:find("Ring" .. file .. "$") and uo.corners[1].texture:find("Edge" .. file .. "$") and uo.shown, "my class " .. c)
+end
+ok(uo.corners[1].color[2] == 1, "a class style is not tinted")
+for _, c in ipairs({ "DEATHKNIGHT", false }) do
+    class = c or nil
+    ns.Apply()
+    ok(med.ring.texture:find("RingPrism$") and uo.shown, "Prism for a class without a style")
+end
+class = "DRUID"
+ns.db.style = "frozen"
+ns.Apply()
+
+-- The moving light
+ok(uo.shine.shown and uo.shine.groups[1].playing and uo.shine.groups[2].playing and med.shineGroups[1].playing, "the light moves")
+ok(uo.shine.moves[1].Offset[1] == 264 and uo.shine.groups[1].looping == "REPEAT", "a width not known yet")
+for _, c in ipairs(uo.shine.clips) do c.width = 180 end
+ns.Apply()
+ok(uo.shine.moves[1].Offset[1] == 224 and uo.shine.moves[2].Offset[1] == 224 and uo.shine.groups[1].playing, "the light crosses the whole bar")
+ok(not po.shine.shown, "the party is kept calm")
+local secs = { 0, 0 }
+for _, a in ipairs(med.shineGroups[2].anims) do secs[1] = secs[1] + a.StartDelay[1] + a.Duration[1] + a.EndDelay[1] end
+local mv = uo.shine.moves[1]
+ok(math.abs(secs[1] - 8) < 0.001 and math.abs(mv.StartDelay[1] + mv.Duration[1] + mv.EndDelay[1] - 8) < 0.001, "ring and bar keep time")
+combat = true -- the target comes and goes in a fight
+uo.shine.groups[1].playing, med.shineGroups[1].playing = false, false
+uo.shine.scripts.OnShow(uo.shine)
+med.scripts.OnShow(med)
+ok(uo.shine.groups[1].playing and med.shineGroups[1].playing, "it starts again when the frame shows, in combat too")
+combat = false
+ns.db.shine = false
+ns.Apply()
+ok(not uo.shine.shown and not med.shine.shown and not med.shineGroups[1].playing, "the light is off")
+med.scripts.OnShow(med)
+ok(not med.shineGroups[1].playing, "and stays off")
+ns.db.shine, ns.db.style = true, "corners"
+ns.Apply()
+ok(not uo.shine.shown and med.shine.shown, "no metal edge, no light on it")
 
 -- Again and again: nothing is made twice
 local before = made
@@ -190,7 +290,7 @@ Fire("PLAYER_TARGET_CHANGED")
 ok(portraits.target == 2, "no target, no portrait drawn")
 ns.db.enabled = false
 ns.Apply()
-ok(Count(ns.ornaments, true) == 11, "nothing changes in combat")
+ok(Count(ns.ornaments, true) == 17, "nothing changes in combat")
 Slash("")
 ok(eui.opened == nil, "the settings stay shut in combat")
 combat = false
@@ -200,13 +300,14 @@ portraits = {}
 Fire("PLAYER_TARGET_CHANGED")
 ok(next(portraits) == nil, "no events while the portraits are off")
 Slash("on")
-ok(Count(ns.ornaments, true) == 11, "/zodeui on")
+ok(Count(ns.ornaments, true) == 17, "/zodeui on")
 Slash("status")
 Slash("")
 ok(eui.opened == "ZodUI_Ellesmere", "/zodeui opens the page")
 
 -- Every style; each part off by itself
-for _, style in ipairs({ "corners", "slim", "ornate" }) do
+for _, style in ipairs({ "corners", "slim", "ornate", "royal", "sunblade", "ivory", "obsidian", "amethyst", "crimson",
+    "prism", "frozen", "ember", "void", "moonwell", "dragon", "horde", "alliance", "legendary", "myclass" }) do
     ns.db.style = style
     ns.Apply()
     local o = ns.ornaments.EllesmereUIUnitFrames_Player
@@ -222,7 +323,7 @@ ns.db.style = "corners"
 for _, u in ipairs(ns.UNITS) do
     ns.db.units[u[1]] = false
     ns.Apply()
-    ok(Count(ns.ornaments, true) == (u[1] == "boss" and 6 or 10), u[1] .. " off")
+    ok(Count(ns.ornaments, true) == (u[1] == "boss" and 12 or u[1] == "party" and 11 or 16), u[1] .. " off")
     ns.db.units[u[1]] = true
 end
 ns.db.portraits.target = false
@@ -287,9 +388,9 @@ ok(module.getHeaderBuilder("Ornaments") == module.getHeaderBuilder("Presets"), "
 ok(module.getHeaderBuilder("Ornaments")(Widget(), 800) > 100, "the preview")
 module.onPageCacheRestore()
 combat = false
-for i = 1, 3 do
+for i = 1, #ns.PRESETS do
     ns.UsePreset(i)
-    ok(ns.Theme().styles[ns.db.style], "preset " .. i)
+    ok(ns.Style(), "preset " .. i)
 end
 ns.db.portraits.player = false
 ns.UsePreset(3)
@@ -338,7 +439,7 @@ for _, e in ipairs({ {}, false }) do
     Slash("status")
     Quiet(ns.ImportProfile)
     ns.Apply()
-    ok(Count(ns.ornaments) == (e and 11 or 0), "works with less EUI")
+    ok(Count(ns.ornaments) == (e and 17 or 0), "works with less EUI")
 end
 ns = Load(EUIMock(), { size = "x", units = 5, tint = { r = 0.5 }, crestPos = 3, outset = 9, theme = "gone" })
 ok(ns.db.size == 28 and ns.db.units.player and ns.db.tint.r == 0.5 and ns.db.tint.g == 1 and ns.db.crestPos == nil and ns.db.outset == 9, "saved settings are mended")
@@ -363,7 +464,7 @@ ns = Load(EUIMock())
 ok(Count(ns.ornaments) == 0 and Count(ns.medallions) == 0, "nothing is made in the fight")
 combat = false
 Fire("PLAYER_REGEN_ENABLED")
-ok(Count(ns.ornaments, true) == 11 and Count(ns.medallions, true) == 2, "and all of it after")
+ok(Count(ns.ornaments, true) == 17 and Count(ns.medallions, true) == 2, "and all of it after")
 
 print(("%d checks, %d failed"):format(checks, fails))
 return fails

@@ -2,11 +2,45 @@ local ADDON, ns = ...
 
 -- The settings, in EUI's panel (its plugin API), with a live preview above every page.
 
+-- A painted style: its frame and its ring, the bar running out of the portrait.
+local function Painted(style)
+    return { enabled = true, style = style, size = 16, outset = 8, alpha = 100, portraitSize = 60, portraitX = 10, portraitY = 0,
+        portraits = { player = true, target = true } }
+end
+
 local PRESETS = {
-    { "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraits = { player = true, target = true } } },
+    { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
+        portraits = { player = true, target = true } } },
     { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
-    { "Grand", { enabled = true, style = "ornate", size = 16, outset = 5, alpha = 100, portraits = { player = true, target = true } } },
+    { "Grand", { enabled = true, style = "ornate", size = 16, outset = 5, alpha = 100, portraitSize = 50, portraitX = -2,
+        portraits = { player = true, target = true } } },
+    { header = "CLASSES", "My class", Painted("myclass") },
+    { "Warrior", Painted("warrior") },
+    { "Paladin", Painted("paladin") },
+    { "Hunter", Painted("hunter") },
+    { "Rogue", Painted("rogue") },
+    { "Priest", Painted("priest") },
+    { "Shaman", Painted("shaman") },
+    { "Mage", Painted("mage") },
+    { "Warlock", Painted("warlock") },
+    { "Druid", Painted("druid") },
+    { header = "FACTIONS", "Horde", Painted("horde") },
+    { "Alliance", Painted("alliance") },
+    { header = "STYLES", "Legendary", Painted("legendary") },
+    { "Royal Gold", Painted("royal") },
+    { "Sunblade", Painted("sunblade") },
+    { "Ivory Court", Painted("ivory") },
+    { "Obsidian", Painted("obsidian") },
+    { "Amethyst", Painted("amethyst") },
+    { "Crimson Regent", Painted("crimson") },
+    { "Prism", Painted("prism") },
+    { "Frozen Throne", Painted("frozen") },
+    { "Emberforge", Painted("ember") },
+    { "Void", Painted("void") },
+    { "Moonwell", Painted("moonwell") },
+    { "Dragonscale", Painted("dragon") },
 }
+ns.PRESETS = PRESETS
 
 function ns.UsePreset(i)
     for k, v in pairs(PRESETS[i][2]) do ns.db[k] = ns.Copy(v) end
@@ -54,7 +88,7 @@ local function PaintMock(f, side)
         f.ornament:Hide()
     end
     if db.enabled and db.portraits[f.unit] then
-        ns.PaintMedallion(f.medallion, f, level + 3, side)
+        ns.PaintMedallion(f.medallion, f, level + 5, side)
         SetPortraitTexture(f.medallion.face, "player")
     else
         f.medallion:Hide()
@@ -142,7 +176,7 @@ local PAGES = {}
 
 function PAGES.Ornaments(p)
     local theme = ns.Theme()
-    local values, order = { none = "None" }, { "none" }
+    local values, order = { none = "None", myclass = "My class" }, { "none", "myclass" }
     for _, key in ipairs(theme.styleOrder) do
         values[key] = theme.styles[key].name
         order[#order + 1] = key
@@ -151,6 +185,8 @@ function PAGES.Ornaments(p)
     p.Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay.")
     p.Slider("Opacity (%)", "alpha", 10, 100, 5)
     p.Color("Tint")
+    p.Toggle("Moving light", DB, "shine", "A glint that runs along the frame and round the portrait now and then.")
+    p.Toggle("Class colour", DB, "classColor", "The Prism style takes your class colour. The class styles have theirs painted.")
     p.Header("FRAMES")
     p.Dropdown("Frame style", "style", values, order)
     p.Slider("Corner size", "size", 8, 48, 1)
@@ -168,8 +204,8 @@ function PAGES.Ornaments(p)
 end
 
 function PAGES.Presets(p)
-    p.Header("PRESETS")
     for i, preset in ipairs(PRESETS) do
+        if preset.header then p.Header(preset.header) end
         p.Button(preset[1], function()
             ns.UsePreset(i)
             Rebuild()

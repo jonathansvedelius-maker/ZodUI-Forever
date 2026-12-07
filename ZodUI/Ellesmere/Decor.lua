@@ -13,10 +13,15 @@ local FRAMES = {
     focustarget = { "EllesmereUIUnitFrames_FocusTarget" },
     boss = { "EllesmereUIUnitFrames_Boss1", "EllesmereUIUnitFrames_Boss2", "EllesmereUIUnitFrames_Boss3",
         "EllesmereUIUnitFrames_Boss4", "EllesmereUIUnitFrames_Boss5" },
+    -- the secure header's five buttons, made as EUI loads, and the player's own
+    party = { "ERFPartyHeaderUnitButton1", "ERFPartyHeaderUnitButton2", "ERFPartyHeaderUnitButton3", "ERFPartyHeaderUnitButton4",
+        "ERFPartyHeaderUnitButton5", "ERFPartySelfButton" },
 }
 ns.UNITS = { { "player", "Player" }, { "target", "Target" }, { "focus", "Focus" }, { "pet", "Pet" },
-    { "targettarget", "Target of target" }, { "focustarget", "Focus target" }, { "boss", "Boss" } }
-local LEVEL = 12 -- above EUI's own border (the frame's level + 10)
+    { "targettarget", "Target of target" }, { "focustarget", "Focus target" }, { "boss", "Boss" }, { "party", "Party" } }
+local LEVEL = 12 -- above EUI's own border (the frame's level + 10), under its text (+ 20)
+-- The party frames stand close together, with their text at + 12 and a thin power bar: a thinner, tighter frame.
+local PARTY = { level = 11, size = 11, outset = 4 }
 
 local function Find(name)
     local f = _G[name]
@@ -69,34 +74,48 @@ function ns.NewOrnament(parent)
         t:SetPoint(e[7], o.corners[e[6]], e[8])
         o.edges[i] = t
     end
+    o.shine = ns.NewBarShine(o)
     return o
 end
 
--- The corner size that fits: on a low frame the top and bottom corners would run into each other.
-local function CornerSize(frame)
-    local size, h = ns.db.size, frame:GetHeight()
-    if issecretvalue and issecretvalue(h) or type(h) ~= "number" or h <= 0 then return size end
-    return math.min(size, math.floor((h + 2 * ns.db.outset) * 0.45))
+-- The tint, as r, g, b: the player's, and the class colour on a style made for it.
+local function Tint(style)
+    local c = ns.db.tint
+    local _, class = UnitClass("player")
+    local k = style and style.class and ns.db.classColor and class and RAID_CLASS_COLORS[class]
+    if not k then return c.r, c.g, c.b end
+    return c.r * k.r, c.g * k.g, c.b * k.b
 end
 
--- Draws ornament `o` round `frame` as the settings say.
-function ns.PaintOrnament(o, frame, level)
+-- The corner size that fits: on a low frame the top and bottom corners would run into each other.
+local function CornerSize(frame, size, outset)
+    local h = frame:GetHeight()
+    if issecretvalue and issecretvalue(h) or type(h) ~= "number" or h <= 0 then return size end
+    return math.min(size, math.floor((h + 2 * outset) * 0.45))
+end
+
+-- Draws ornament `o` round `frame` as the settings say. limit: the most size and outset may be, or nil.
+function ns.PaintOrnament(o, frame, level, limit)
     local db = ns.db
-    local style = ns.Theme().styles[db.style]
+    local style = ns.Style()
     if not style then
         o:Hide()
         return
     end
+    local size, outset = db.size, db.outset
+    if limit then size, outset = math.min(size, limit.size), math.min(outset, limit.outset) end
+    size = CornerSize(frame, size, outset)
     o:ClearAllPoints()
-    o:SetPoint("TOPLEFT", frame, "TOPLEFT", -db.outset, db.outset)
-    o:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", db.outset, -db.outset)
+    o:SetPoint("TOPLEFT", frame, "TOPLEFT", -outset, outset)
+    o:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", outset, -outset)
     o:SetFrameLevel(level)
     o:SetAlpha(db.alpha / 100)
-    local c, edge, size = db.tint, style.kind == "edge", CornerSize(frame)
+    local edge = style.kind == "edge"
+    local r, g, b = Tint(style)
     for i, t in ipairs(o.corners) do
         t:SetTexture(style.file)
         t:SetSize(size, size)
-        t:SetVertexColor(c.r, c.g, c.b)
+        t:SetVertexColor(r, g, b)
         if edge then
             Piece(t, CORNERS[i][2])
         else -- one corner, mirrored
@@ -108,11 +127,12 @@ function ns.PaintOrnament(o, frame, level)
         t:SetShown(edge)
         if edge then
             t:SetTexture(style.file)
-            t:SetVertexColor(c.r, c.g, c.b)
+            t:SetVertexColor(r, g, b)
             Piece(t, EDGES[i][1], EDGES[i][2])
         end
     end
     o:Show()
+    ns.PaintBarShine(o.shine, style, size, level, limit)
 end
 
 ---------------------------------------------------------------------------
@@ -126,29 +146,33 @@ function ns.NewMedallion(parent)
     m.face = m:CreateTexture(nil, "ARTWORK")
     m.ring = m:CreateTexture(nil, "OVERLAY")
     m.mask = m:CreateMaskTexture()
-    m.ring:SetAllPoints(m)
-    for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetPoint("CENTER") end
+    for _, t in ipairs({ m.back, m.face, m.mask, m.ring }) do t:SetPoint("CENTER") end
     m.back:AddMaskTexture(m.mask)
     m.face:AddMaskTexture(m.mask)
+    ns.NewRingShine(m)
     return m
 end
 
 -- side: "LEFT" or "RIGHT", the side of `frame` it stands on.
 function ns.PaintMedallion(m, frame, level, side)
     local db, theme = ns.db, ns.Theme()
-    local c, b, left = db.tint, theme.colors.back, side == "LEFT"
-    local hole = db.portraitSize * theme.ringHole
+    local b, left = theme.colors.back, side == "LEFT"
+    local style = ns.Style()
+    local look = style and style.ring and style or theme -- whose ring
+    local hole, ring = db.portraitSize * look.ringHole, db.portraitSize * look.ringScale
     m:ClearAllPoints()
     m:SetPoint(left and "RIGHT" or "LEFT", frame, side, left and db.portraitX or -db.portraitX, db.portraitY)
     m:SetSize(db.portraitSize, db.portraitSize)
     m:SetFrameLevel(level)
     m:SetAlpha(db.alpha / 100)
-    m.ring:SetTexture(theme.media.ring)
-    m.ring:SetVertexColor(c.r, c.g, c.b)
+    m.ring:SetTexture(look.ring or theme.media.ring)
+    m.ring:SetSize(ring, ring)
+    m.ring:SetVertexColor(Tint(look))
     m.mask:SetTexture(theme.media.mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     m.back:SetColorTexture(b[1], b[2], b[3], 1)
     for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetSize(hole, hole) end
     m:Show()
+    ns.PaintRingShine(m, db.portraitSize * look.ringWidth)
 end
 
 ---------------------------------------------------------------------------
@@ -182,11 +206,12 @@ function ns.ApplyDecor()
     local db = ns.db
     for _, u in ipairs(ns.UNITS) do
         local on = db.enabled and db.units[u[1]]
+        local limit = u[1] == "party" and PARTY or nil
         for _, name in ipairs(FRAMES[u[1]]) do
             local frame = on and Find(name)
             if frame then
                 ornaments[name] = ornaments[name] or ns.NewOrnament(frame)
-                ns.PaintOrnament(ornaments[name], frame, frame:GetFrameLevel() + LEVEL)
+                ns.PaintOrnament(ornaments[name], frame, frame:GetFrameLevel() + (limit and limit.level or LEVEL), limit)
             elseif ornaments[name] then
                 ornaments[name]:Hide()
             end
@@ -198,7 +223,7 @@ function ns.ApplyDecor()
         if frame then
             any = true
             medallions[unit] = medallions[unit] or ns.NewMedallion(frame)
-            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 1, side)
+            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 3, side) -- above the ornament's light
             Face(unit)
         elseif medallions[unit] then
             medallions[unit]:Hide()

@@ -35,6 +35,25 @@ for sx, sy, k in ((32, 4, 0.07), (96, 12, 0.05), (256, 32, 0.03)):
     g = Image.fromarray((rng.random((sy, sx)) * 255).astype("uint8")).resize((w, h), Image.BICUBIC)
     grain += (np.asarray(g) / 255 - 0.5) * 2 * k
 grey((0.92 - 0.2 * np.abs(t - 0.35)) * row + grain, "BarStone")
+x = np.arange(w)[None, :]
+bump = lambda at, wide: np.exp(-((t - at) / wide) ** 2)
+grey((0.78 + 0.22 * bump(0.2, 0.13) - 0.13 * bump(0.66, 0.2) + 0.14 * bump(1, 0.1)) * row, "BarLiquid")
+grey(0.89 - 0.13 * t + 0.065 * np.sin(2 * np.pi * (x / 64 + t * 0.7)) + 0.035 * np.sin(2 * np.pi * (x / 128 - t * 0.5)), "BarSilk")
+i, j = np.floor(x / 32 + t * 0.9).astype(int), np.floor(x / 32 - t * 0.9).astype(int)  # facets
+gem_bar = 0.88 - 0.1 * t + 0.028 * (i % 2 * 2 - 1) + 0.024 * ((j % 4) / 1.5 - 1)
+gem_bar[:2], gem_bar[-2:] = 1.0, 0.64
+grey(gem_bar, "BarCrystal")
+
+# --- the moving light, white: Glint for a bar (slanted), RingGlint (an arc, its ring as wide as the canvas)
+yy, xx = (np.mgrid[0:32, 0:64] + 0.5) / 32
+slant = xx - 1 + (yy - 0.5) * 0.5
+a = np.clip(0.95 * np.exp(-(slant / 0.16) ** 2) + 0.35 * np.exp(-(slant / 0.38) ** 2), 0, 1) * np.clip((1 - np.abs(xx - 1)) / 0.15, 0, 1)
+white = np.full((32, 64, 3), 255.0)
+save(Image.fromarray(np.dstack([white, a * 255]).astype("uint8"), "RGBA"), "Glint")
+yy, xx = (np.mgrid[0:128, 0:128] + 0.5) / 64 - 1
+r, th = np.hypot(xx, yy), np.abs(np.arctan2(xx, -yy))
+a = np.exp(-(th / 0.38) ** 2) * np.clip((r - 0.74) / 0.06, 0, 1) * np.clip((0.98 - r) / 0.06, 0, 1) * 0.9
+save(Image.fromarray(np.dstack([np.full((128, 128, 3), 255.0), a * 255]).astype("uint8"), "RGBA"), "RingGlint")
 
 # --- EdgeSlim: a backdrop edge file, 8 pieces of 32 (left right top bottom TL TR BL BR); the line hugs the outside.
 seg = 32

@@ -14,8 +14,10 @@ ns.DEFAULTS = {
     enabled = true,
     alpha = 100,
     tint = { r = 1, g = 1, b = 1 },
-    units = { player = true, target = true, focus = true, pet = true, targettarget = true, focustarget = true, boss = true },
-    style = "corners", -- a key of the theme's styles, or "none"
+    classColor = true, -- on the styles made for it
+    shine = true,
+    units = { player = true, target = true, focus = true, pet = true, targettarget = true, focustarget = true, boss = true, party = true },
+    style = "corners", -- a key of the theme's styles, "myclass" or "none"
     size = 28,
     outset = 6,
     portraits = { player = true, target = true },
@@ -124,7 +126,7 @@ end)
 
 function ns.Status()
     ns.Print("EllesmereUI plugin API " .. tostring(ns.EUI and ns.EUI.PLUGIN_API_VERSION or "none")
-        .. ", SharedMedia " .. (ns.mediaOK and "registered" or "missing")
+        .. ", SharedMedia " .. ns.MediaStatus()
         .. ", ornaments " .. (ns.db.enabled and "on" or "off") .. ".")
     local found, missing = ns.FoundFrames()
     ns.Print("frames found: " .. (#found > 0 and table.concat(found, ", ") or "none") .. "."
