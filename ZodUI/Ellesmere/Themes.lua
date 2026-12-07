@@ -18,10 +18,25 @@ function ns.Theme()
     return ns.themes[ns.db and ns.db.theme] or ns.themes.ashen
 end
 
--- The frame style in use, or nil; slim: its thin one, if it has one, whatever the settings say.
+-- The style for who `unit` is: a player's class, an enemy's red, else gold.
+local function Who(unit)
+    local known = ns.Known
+    if not UnitExists(unit) then return "crimson" end
+    if known(UnitIsPlayer(unit)) then
+        local _, class = UnitClass(unit)
+        class = known(class)
+        return class and ns.Theme().styles[class:lower()] and class:lower() or "prism"
+    end
+    return known(UnitCanAttack("player", unit)) and "crimson" or "royal"
+end
+
+-- The frame style of `unit` (a key of db.units; nil: the main one), or nil. slim: its thin one, if it has one,
+-- whatever the settings say.
 -- "myclass": the style whose key is the player's class; Prism takes the colour of any other class.
-function ns.Style(slim)
-    local styles, key = ns.Theme().styles, ns.db.style
+function ns.Style(slim, unit)
+    local styles, key = ns.Theme().styles, unit and ns.db.styles[unit] or "same"
+    if key == "same" then key = ns.db.style end
+    if key == "who" then key = Who(unit) end
     local style = styles[key]
     if key == "myclass" then
         local _, class = UnitClass("player")

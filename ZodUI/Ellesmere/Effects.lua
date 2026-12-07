@@ -22,6 +22,7 @@ ns.EFFECTS = {
     { "elite", "Elites and bosses", "A halo round the target's portrait: gold for an elite, silver for a rare, red for a boss." },
     { "death", "Death", "The frame and the portrait of the dead turn grey." },
     { "burst", "Level up", "A burst of light when you gain a level or come back to life." },
+    { "party", "Low health in the party", "A party member's frame turns red, and beats, below 35% health." },
 }
 
 local GOLD, RED, WHITE = { 1, 0.72, 0.2 }, { 1, 0.05, 0.03 }, { 1, 1, 1 }
@@ -34,11 +35,7 @@ local NO_MANA = { WARRIOR = true, ROGUE = true, DEATHKNIGHT = true, DEMONHUNTER 
 local fx = {} -- by unit
 ns.fx = fx
 
--- A value the game keeps to itself counts as not known.
-local function Known(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Known = ns.Known
 
 ---------------------------------------------------------------------------
 -- Curves: share of health or mana -> colour
@@ -66,6 +63,8 @@ end
 ---------------------------------------------------------------------------
 -- The lights
 ---------------------------------------------------------------------------
+
+ns.Curves = Curves
 
 -- steps: { alpha, seconds } in order, then again from the first.
 local function Pulse(t, steps)
@@ -122,7 +121,11 @@ end
 -- Shows t in the colour c, or not at all (c nil).
 local function Set(t, c)
     t:SetShown(c ~= nil)
-    if not c then return end
+    if not c then
+        if t.pulse then t.pulse:Stop() end
+        if t.spin then t.spin:Stop() end
+        return
+    end
     t:SetVertexColor(c[1], c[2], c[3])
     if t.pulse and not t.pulse:IsPlaying() then t.pulse:Play() end
     if t.spin and not t.spin:IsPlaying() then t.spin:Play() end
@@ -131,11 +134,15 @@ end
 -- The same, the colour from a curve.
 local function SetCurve(t, color)
     if not (color and color.GetRGB) then return Set(t) end
+    local r, g, b = color:GetRGB()
+    if Known(r) and Known(g) and Known(b) and r + g + b <= 0 then return Set(t) end -- dark, and we may know it
     t:SetShown(true)
-    t:SetVertexColor(color:GetRGB())
+    t:SetVertexColor(r, g, b)
     if not t.pulse:IsPlaying() then t.pulse:Play() end
     if t.spin and not t.spin:IsPlaying() then t.spin:Play() end
 end
+
+ns.SetCurve = SetCurve
 
 -- Animations stop when their frame hides.
 local function Replay(list)
@@ -147,6 +154,14 @@ local function Replay(list)
             end
         end
     end
+end
+
+-- The beating light round a bar, filling f.
+function ns.NewBarLight(f)
+    local t = Light(f, "Bar", "OVERLAY", HEART)
+    t:SetAllPoints(f)
+    if t.SetTextureSliceMargins then t:SetTextureSliceMargins(24, 24, 24, 24) end
+    return t
 end
 
 local function NewBar(frame)
@@ -329,7 +344,7 @@ end)
 function ns.ApplyEffects(found, level)
     local db = ns.db
     local any, want = false, false
-    for _, e in ipairs(ns.EFFECTS) do want = want or db.effects[e[1]] end
+    for _, e in ipairs(ns.EFFECTS) do want = want or e[1] ~= "party" and db.effects[e[1]] end -- Party.lua has that one
     for _, unit in ipairs({ "player", "target" }) do
         local frame, m = found(unit), ns.medallions[unit]
         local x = fx[unit] or {}

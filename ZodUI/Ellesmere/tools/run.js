@@ -54,6 +54,10 @@ else {
         need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);
     for (const u of ["Player", "Target", "Focus", "Pet", "TargetTarget", "FocusTarget", "Boss"])
         need(uf, new RegExp("EllesmereUIUnitFrames_" + u + "\\b|\"EllesmereUIUnitFrames_\"|EllesmereUIUnitFrames_Boss\""), "frame " + u);
+    need(uf, /frame\.Castbar = CreateCastBar/, "cast bars at frame.Castbar");
+    need(uf, /uf\.Castbar and uf\.Castbar:GetParent\(\)/, "the cast bar's holder");
+    const rb = path.join(addons, "EllesmereUIResourceBars");
+    if (fs.existsSync(rb)) need(all(rb), /"ERB_CastBarFrame"/, "the player's cast bar");
     const rf = path.join(addons, "EllesmereUIRaidFrames");
     if (fs.existsSync(rf)) for (const f of ["ERFPartyHeader", "ERFPartySelfButton"]) need(all(rf), new RegExp(`"${f}"`), "party frame " + f);
     for (const k of src["Profile.lua"].match(/\bs\.\w+/g)) need(uf + core, new RegExp("\\b" + k.slice(2) + "\\b"), "profile key " + k.slice(2));

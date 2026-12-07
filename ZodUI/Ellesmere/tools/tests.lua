@@ -9,8 +9,8 @@ local function ok(v, what)
     end
 end
 
-local height = 30
-local READS = { GetHeight = true, GetFrameLevel = true, IsForbidden = true }
+local height = 35
+local READS = { GetHeight = true, GetFrameLevel = true, IsForbidden = true, Castbar = true, GetAttribute = true }
 local combat, timers, frames, made, popup, printed, portraits, reloads
 local noop = function() end
 
@@ -57,7 +57,10 @@ local function Widget(parent)
     function api:CreateMaskTexture() return Widget(self) end
     function api:CreateFontString() return Widget(self) end
     function api:RegisterEvent(e) self.events[e] = true end
-    function api:RegisterUnitEvent(e) self.events[e] = true end
+    function api:RegisterUnitEvent(e, ...)
+        self.events[e] = {}
+        for _, u in ipairs({ ... }) do self.events[e][u] = true end
+    end
     function api:UnregisterEvent(e) self.events[e] = nil end
     function api:UnregisterAllEvents() self.events = {} end
     function api:SetScript(s, fn) self.scripts[s] = fn end
@@ -68,8 +71,9 @@ local function Widget(parent)
 end
 
 -- One of EUI's frames: may be asked the methods in READS. Any other field or a write is an error.
-local function Guarded()
-    local real = { GetHeight = function() return height end, GetFrameLevel = function() return 5 end, IsForbidden = function() return false end }
+local function Guarded(cast, attr)
+    local real = { GetHeight = function() return height end, GetFrameLevel = function() return 5 end, IsForbidden = function() return false end,
+        Castbar = cast and { GetParent = function() return cast end }, GetAttribute = function() return attr end }
     return setmetatable({}, {
         __index = function(_, k)
             if not READS[k] then error("reads EUI frame field " .. tostring(k), 2) end
@@ -83,7 +87,7 @@ local UNITFRAMES = { "Player", "Target", "Focus", "Pet", "TargetTarget", "FocusT
 
 local function Fire(event, ...)
     local list = {}
-    for _, f in ipairs(frames) do if f.events[event] then list[#list + 1] = f end end
+    for _, f in ipairs(frames) do if f.events[event] == true or f.events[event] and f.events[event][...] then list[#list + 1] = f end end
     for _, f in ipairs(list) do f.scripts.OnEvent(f, event, ...) end
 end
 
@@ -121,8 +125,9 @@ end
 -- Loads the addon afresh. eui: the EllesmereUI table or nil; saved: ZodUIEllesmereDB.
 local function Load(eui, saved, noFrames)
     combat, timers, frames, made, popup, printed, portraits, reloads = false, {}, {}, 0, nil, {}, {}, 0
-    for _, n in ipairs(UNITFRAMES) do _G["EllesmereUIUnitFrames_" .. n] = not noFrames and Guarded() or nil end
-    for i = 1, 5 do _G["ERFPartyHeaderUnitButton" .. i] = not noFrames and Guarded() or nil end
+    for _, n in ipairs(UNITFRAMES) do _G["EllesmereUIUnitFrames_" .. n] = not noFrames and Guarded(not n:find("^%a+Target$") and Guarded() or nil) or nil end
+    ERB_CastBarFrame = not noFrames and Guarded() or nil
+    for i = 1, 5 do _G["ERFPartyHeaderUnitButton" .. i] = not noFrames and Guarded(nil, i == 1 and "player" or i < 4 and "party" .. (i - 1) or nil) or nil end
     ERFPartySelfButton = not noFrames and Guarded() or nil
     EllesmereUI, ZodUIEllesmereDB = eui, saved
     UIParent = Widget()
@@ -136,7 +141,7 @@ local function Load(eui, saved, noFrames)
     class = "DRUID"
     function UnitClass() return "Name", class end
     RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.5, b = 0.04 } }
-    function UnitExists(u) return u == "player" or u == "target" and _G.hasTarget end
+    function UnitExists(u) return u == "player" or u == "party1" or u == "party2" or u == "target" and _G.hasTarget end
     function SetPortraitTexture(t, u) portraits[u] = (portraits[u] or 0) + 1 end
     life, mana, dead, foe, threat, kind, group, fighting, rested = 1, 1, {}, true, 0, "normal", false, false, false
     Enum = { PowerType = { Mana = 0 } }
@@ -157,6 +162,9 @@ local function Load(eui, saved, noFrames)
     function UnitIsDeadOrGhost(u) return dead[u] or false end
     function UnitCanAttack() return foe end
     function UnitThreatSituation() return threat end
+    friend, offline = false, {}
+    function UnitIsPlayer() return friend end
+    function UnitIsConnected(u) return not offline[u] end
     function UnitClassification() return kind end
     function UnitAffectingCombat() return fighting end
     function IsInGroup() return group end
@@ -435,6 +443,118 @@ Fire("PLAYER_REGEN_DISABLED")
 ok(not Lit(me.bar.danger), "a fight ends it")
 timers, group, rested = {}, false, false
 
+-- Cast bars
+ok(Count(ns.casts, true) == 10, "player twice, target, focus, pet and five bosses: " .. Count(ns.casts, true))
+local pc = ns.casts[ERB_CastBarFrame]
+ok(pc and pc.parent == ERB_CastBarFrame and pc.level == 13 and pc.corners[1].size[1] <= 9 and pc.points[1][5] == 3, "the player's cast bar")
+local tc = ns.casts[EllesmereUIUnitFrames_Target.Castbar.GetParent()]
+ok(tc and tc.level == 15 and tc.unit == "target", "the target's")
+ns.db.units.boss = false
+ns.Apply()
+ok(Count(ns.casts, true) == 5, "no boss, no cast bar of theirs")
+ns.db.units.boss, ns.db.castbars = true, false
+ns.Apply()
+ok(Count(ns.casts, true) == 0, "cast bars off")
+ns.db.castbars = true
+local paint = ns.PaintOrnament
+ns.PaintOrnament = function(o, frame, ...)
+    if frame == ERB_CastBarFrame then error("no anchor") end
+    return paint(o, frame, ...)
+end
+ns.Apply()
+ok(not pc.shown and tc.shown, "a cast bar the game keeps from us goes without")
+ns.PaintOrnament = paint
+ns.Apply()
+
+-- Fitting: the frames and the portraits follow the frame
+timers = {}
+uo.scripts.OnSizeChanged(uo, 200 + 2 * uo.outset, 35 + 2 * uo.outset)
+uo.scripts.OnSizeChanged(uo, 210 + 2 * uo.outset, 70 + 2 * uo.outset)
+ok(#timers == 1, "one fitting for many changes")
+height = 70
+combat = true
+table.remove(timers)()
+ok(med.across == ns.db.portraitSize, "not in a fight")
+combat = false
+Fire("PLAYER_REGEN_ENABLED")
+ok(med.across == 2 * ns.db.portraitSize and med.points[1][4] == 2 * ns.db.portraitX, "a portrait twice as large")
+uo.scripts.OnSizeChanged(uo, 210 + 2 * uo.outset, 70 + 2 * uo.outset)
+ok(#timers == 0, "the same size is no change")
+issecretvalue = function() return true end
+uo.scripts.OnSizeChanged(uo, 1, 1)
+issecretvalue = nil
+ok(#timers == 0, "nor is a secret one")
+ns.db.portraitFit = false
+ns.Apply()
+ok(med.across == ns.db.portraitSize, "as it was set")
+ns.db.portraitFit, height = true, 1000
+ns.Apply()
+ok(med.across == 2.5 * ns.db.portraitSize, "within reason")
+height, ns.db.portraits.focus = 35, true
+ns.Apply()
+local fm = ns.medallions.focus
+ok(fm.shown and fm.points[1][1] == "LEFT" and fm.parent == EllesmereUIUnitFrames_Focus, "a focus portrait")
+ns.db.portraits.focus = false
+ns.Apply()
+ok(not fm.shown, "and off")
+
+-- A style for each frame
+local to, tm, wasStyle = ns.ornaments.EllesmereUIUnitFrames_Target, ns.medallions.target, ns.db.style
+ns.db.slim, ns.db.style, ns.db.styles.target, ns.db.styles.party = true, "frozen", "ember", "none"
+ns.Apply()
+ok(uo.corners[1].texture:find("SlimEdgeFrozen$") and med.ring.texture:find("SlimRingFrozen$"), "mine")
+ok(to.corners[1].texture:find("SlimEdgeEmber$") and tm.ring.texture:find("SlimRingEmber$") and tc.corners[1].texture:find("SlimEdgeEmber$"), "the target's own")
+ok(not po.shown, "and none on the party")
+ns.db.styles.target, ns.db.styles.party = "who", "same"
+ns.Apply()
+combat, foe = true, true
+Fire("PLAYER_TARGET_CHANGED")
+ok(to.corners[1].texture:find("SlimEdgeCrimson$") and tm.ring.texture:find("SlimRingCrimson$") and tc.edges[1].texture:find("SlimEdgeCrimson$"), "an enemy is red, in a fight too")
+foe = false
+Fire("PLAYER_TARGET_CHANGED")
+ok(to.corners[1].texture:find("SlimEdgeRoyal$"), "a friendly one is gold")
+friend, class = true, "MAGE"
+Fire("PLAYER_TARGET_CHANGED")
+ok(to.corners[1].texture:find("SlimEdgeMage$") and uo.corners[1].texture:find("SlimEdgeFrozen$"), "a player has their class, and mine stays")
+issecretvalue = function(v) return v == "MAGE" end
+Fire("PLAYER_TARGET_CHANGED")
+issecretvalue = nil
+ok(to.corners[1].texture:find("SlimEdgePrism$"), "a secret class is Prism")
+combat, friend, class, foe = false, false, "DRUID", true
+ns.db.styles.target, ns.db.style, ns.db.slim = "same", wasStyle, false
+ns.Apply()
+
+-- Low health in the party
+local p2, p5 = ns.partyLights.ERFPartyHeaderUnitButton2, ns.partyLights.ERFPartyHeaderUnitButton5
+ok(p2.unit == "party1" and p2.events.UNIT_HEALTH and p2.level == 16 and not p5.unit and not next(p5.events), "each button listens for its own")
+combat, life = true, 0.2
+Fire("UNIT_HEALTH", "party1")
+ok(Lit(p2.danger) and p2.danger.pulse.playing, "a member in danger")
+dead.party1 = true
+Fire("UNIT_HEALTH", "party1")
+ok(not p2.danger.shown, "the dead are not")
+dead.party1, offline.party1 = nil, true
+Fire("UNIT_HEALTH", "party1")
+ok(not p2.danger.shown, "nor who is offline")
+offline.party1, life = nil, 0.2
+issecretvalue = function(v) return type(v) == "number" end
+Fire("UNIT_HEALTH", "party1")
+ok(p2.danger.shown, "secret health still lights")
+issecretvalue, life = nil, 1
+Fire("UNIT_HEALTH", "party1")
+ok(not p2.danger.shown and not p2.danger.pulse.playing, "a light that is dark rests")
+timers, p2.button = {}, Guarded(nil, "raid7")
+Fire("GROUP_ROSTER_UPDATE")
+ok(p2.unit == "raid7" and #timers == 1, "another member on the button, in a fight too")
+timers[1]()
+combat, timers = false, {}
+ns.db.effects.party = false
+ns.Apply()
+ok(not p2.shown and not next(p2.events) and me.bar.shown, "party lights off")
+ns.db.effects.party = true
+ns.Apply()
+ok(p2.shown and p2.unit == "party1", "and on")
+
 -- Again and again: nothing is made twice
 local before = made
 for _ = 1, 5 do ns.Apply() end
@@ -549,6 +669,15 @@ eui.prebuild = false
 ok(module.getHeaderBuilder("Ornaments") == module.getHeaderBuilder("Presets"), "one header builder")
 ok(module.getHeaderBuilder("Ornaments")(Widget(), 800) > 100, "the preview")
 module.onPageCacheRestore()
+-- The quick choices
+for text, want in pairs({ ["My class for me, red for enemies"] = "who", ["The same style everywhere"] = "same" }) do
+    eui.rows = {}
+    eui.plugin.cfg.modules[1].buildPage("Styles", Widget(), -6)
+    eui.rows[text][1]()
+    ok(ns.db.styles.target == want and ns.db.styles.pet == "same", text)
+end
+for k in pairs(ns.db.styles) do ns.db.styles[k] = "same" end
+ns.Apply()
 combat = false
 for i = 1, #ns.PRESETS do
     ns.UsePreset(i)
@@ -600,7 +729,7 @@ for _, case in ipairs({ { 30, 18 }, { 21, 14 }, { 200, 28 }, { 0, 28 } }) do
     ns = Load(EUIMock())
     ok(ns.ornaments.EllesmereUIUnitFrames_Player.corners[1].size[1] == case[2], "corner size on height " .. height)
 end
-height = 30
+height = 35
 -- 0.1.0's untouched defaults move; a chosen value, or one saved since, stays
 ns = Load(EUIMock(), { portraitSize = 58, portraitX = 9 })
 ok(ns.db.portraitSize == 50 and ns.db.portraitX == 9, "old defaults move")

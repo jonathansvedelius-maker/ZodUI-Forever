@@ -43,7 +43,13 @@ local PRESETS = {
 ns.PRESETS = PRESETS
 
 function ns.UsePreset(i)
-    for k, v in pairs(PRESETS[i][2]) do ns.db[k] = ns.Copy(v) end
+    for k, v in pairs(PRESETS[i][2]) do
+        if type(v) == "table" then -- what the preset doesn't name stays
+            for k2, v2 in pairs(v) do ns.db[k][k2] = v2 end
+        else
+            ns.db[k] = v
+        end
+    end
     ns.Apply()
 end
 
@@ -83,12 +89,12 @@ local function PaintMock(f, side)
     f.text:SetTextColor(t[1], t[2], t[3])
     local level = f:GetFrameLevel()
     if db.enabled and db.units[f.unit] then
-        ns.PaintOrnament(f.ornament, f, level + 2)
+        ns.PaintOrnament(f.ornament, f, level + 2, nil, f.unit)
     else
         f.ornament:Hide()
     end
     if db.enabled and db.portraits[f.unit] then
-        ns.PaintMedallion(f.medallion, f, level + 5, side)
+        ns.PaintMedallion(f.medallion, f, level + 5, side, f.unit)
         SetPortraitTexture(f.medallion.face, "player")
     else
         f.medallion:Hide()
@@ -141,17 +147,18 @@ local function Rows(parent, y)
             ns.Apply()
         end, tip)
     end
-    local function Value(key)
-        return function() return ns.db[key] end, function(v)
-            ns.db[key] = v
+    local function Value(key, from) -- from(): the table, if not the settings themselves
+        from = from or function() return ns.db end
+        return function() return from()[key] end, function(v)
+            from()[key] = v
             ns.Apply()
         end
     end
     function rows.Slider(text, key, lo, hi, step)
         Add("Slider", text, lo, hi, step, Value(key))
     end
-    function rows.Dropdown(text, key, values, order)
-        local get, set = Value(key)
+    function rows.Dropdown(text, key, values, order, from)
+        local get, set = Value(key, from)
         Add("Dropdown", text, values, get, set, order)
     end
     function rows.Color(text)
@@ -167,6 +174,7 @@ end
 local function DB() return ns.db end
 local function Units() return ns.db.units end
 local function Effects() return ns.db.effects end
+local function Styles() return ns.db.styles end
 local function Portraits() return ns.db.portraits end
 
 local function Rebuild()
@@ -175,13 +183,49 @@ end
 
 local PAGES = {}
 
-function PAGES.Ornaments(p)
-    local theme = ns.Theme()
-    local values, order = { none = "None", myclass = "My class" }, { "none", "myclass" }
+-- The styles for a dropdown, after the choices given as { key, name }.
+local function StyleList(...)
+    local theme, values, order = ns.Theme(), {}, {}
+    for _, f in ipairs({ ... }) do
+        values[f[1]] = f[2]
+        order[#order + 1] = f[1]
+    end
     for _, key in ipairs(theme.styleOrder) do
         values[key] = theme.styles[key].name
         order[#order + 1] = key
     end
+    return values, order
+end
+
+local NONE, MINE, SAME, WHO = { "none", "None" }, { "myclass", "My class" }, { "same", "Same as mine" }, { "who", "By who it is" }
+
+local function SetStyles(main, styles)
+    ns.db.style = main or ns.db.style
+    for unit in pairs(ns.db.styles) do ns.db.styles[unit] = styles[unit] or "same" end
+    ns.Apply()
+    Rebuild()
+end
+
+function PAGES.Styles(p)
+    p.Header("QUICK CHOICES")
+    p.Button("My class for me, red for enemies", function() SetStyles("myclass", { target = "who", focus = "who", boss = "crimson" }) end)
+    p.Button("The same style everywhere", function() SetStyles(nil, {}) end)
+    p.Header("A STYLE FOR EACH FRAME")
+    p.Dropdown("Your frame", "style", StyleList(NONE, MINE))
+    for _, u in ipairs(ns.UNITS) do
+        if u[1] ~= "player" then
+            local values, order
+            if u[1] == "target" or u[1] == "focus" then -- a player's class, red for an enemy, gold for the rest
+                values, order = StyleList(SAME, WHO, NONE, MINE)
+            else
+                values, order = StyleList(SAME, NONE, MINE)
+            end
+            p.Dropdown(u[2], u[1], values, order, Styles)
+        end
+    end
+end
+
+function PAGES.Ornaments(p)
     p.Header("GENERAL")
     p.Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay.")
     p.Slider("Opacity (%)", "alpha", 10, 100, 5)
@@ -189,15 +233,18 @@ function PAGES.Ornaments(p)
     p.Toggle("Moving light", DB, "shine", "A glint that runs along the frame and round the portrait now and then.")
     p.Toggle("Class colour", DB, "classColor", "The Prism style takes your class colour. The class styles have theirs painted.")
     p.Header("FRAMES")
-    p.Dropdown("Frame style", "style", values, order)
+    p.Dropdown("Frame style", "style", StyleList(NONE, MINE))
     p.Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition. Small frames and the party always have it.")
     p.Slider("Corner size", "size", 8, 48, 1)
     p.Slider("Corner size on small frames", "smallSize", 6, 28, 1)
     p.Slider("Distance from the frame", "outset", 0, 20, 1)
     for _, u in ipairs(ns.UNITS) do p.Toggle(u[2], Units, u[1]) end
+    p.Toggle("Cast bars", DB, "castbars", "A thin frame on the cast bars of the frames above.")
     p.Header("PORTRAITS")
     p.Toggle("Player portrait", Portraits, "player", "A portrait of its own beside the frame. EllesmereUI's portrait is not changed.")
     p.Toggle("Target portrait", Portraits, "target")
+    p.Toggle("Focus portrait", Portraits, "focus")
+    p.Toggle("Follow the frame's height", DB, "portraitFit", "A taller frame gets a larger portrait.")
     p.Slider("Portrait size", "portraitSize", 24, 140, 1)
     p.Slider("Overlap with the frame", "portraitX", -60, 80, 1)
     p.Slider("Height offset", "portraitY", -60, 60, 1)
@@ -233,7 +280,7 @@ function ns.RegisterOptions()
             key = "Theme",
             title = "Ashen Light",
             description = "Ornaments for your unit frames. The bar and border textures are in EllesmereUI's own texture lists.",
-            pages = { "Ornaments", "Effects", "Presets" },
+            pages = { "Ornaments", "Styles", "Effects", "Presets" },
             buildPage = function(name, parent, y)
                 local rows = Rows(parent, y)
                 PAGES[name](rows)

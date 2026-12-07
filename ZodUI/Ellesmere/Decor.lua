@@ -30,10 +30,14 @@ local function Limit(unit)
     if SMALL[unit] then return { level = LEVEL, size = ns.db.smallSize, outset = math.floor(ns.db.smallSize * 0.4) } end
 end
 
-local function Find(name)
-    local f = _G[name]
+-- A cast bar: thin.
+local CAST = { size = 9, outset = 3 }
+
+local function Usable(f)
     if type(f) == "table" and f.GetFrameLevel and not (f.IsForbidden and f:IsForbidden()) then return f end
 end
+
+local function Find(name) return Usable(_G[name]) end
 
 function ns.FrameName(unit) return FRAMES[unit][1] end
 
@@ -69,6 +73,16 @@ local EDGES = {
     { 3, true, 3, "TOPLEFT", "TOPRIGHT", 4, "BOTTOMRIGHT", "BOTTOMLEFT" },
 }
 
+-- The frame, and so the ornament round it, has another size.
+local function Resized(o, w, h)
+    w, h = ns.Known(w), ns.Known(h)
+    if not (w and h and o.outset) then return end
+    w, h = math.floor(w - 2 * o.outset + 0.5), math.floor(h - 2 * o.outset + 0.5)
+    if w == o.w and h == o.h then return end
+    o.w, o.h = w, h
+    ns.Refit()
+end
+
 function ns.NewOrnament(parent)
     local o = CreateFrame("Frame", nil, parent)
     o:EnableMouse(false)
@@ -84,6 +98,7 @@ function ns.NewOrnament(parent)
         o.edges[i] = t
     end
     o.shine = ns.NewBarShine(o)
+    o:SetScript("OnSizeChanged", Resized)
     return o
 end
 
@@ -103,29 +118,12 @@ local function CornerSize(frame, size, outset)
     return math.min(size, math.floor((h + 2 * outset) * 0.45))
 end
 
--- Draws ornament `o` round `frame` as the settings say. limit: the most size and outset may be, or nil.
-function ns.PaintOrnament(o, frame, level, limit)
-    local db = ns.db
-    local style = ns.Style(limit ~= nil)
-    if not style then
-        o:Hide()
-        return
-    end
-    local size, outset = db.size, db.outset
-    if style.thin and not limit then size, outset = math.floor(size * 0.75 + 0.5), math.floor(outset * 0.5 + 0.5) end -- less metal in the same corner
-    if limit then size, outset = math.min(size, limit.size), math.min(outset, limit.outset) end
-    o.outset = outset -- for the effects
-    size = CornerSize(frame, size, outset)
-    o:ClearAllPoints()
-    o:SetPoint("TOPLEFT", frame, "TOPLEFT", -outset, outset)
-    o:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", outset, -outset)
-    o:SetFrameLevel(level)
-    o:SetAlpha(db.alpha / 100)
+-- The ornament's pictures and colours; no place or size, so in a fight too.
+local function Skin(o, style)
     local edge = style.kind == "edge"
     local r, g, b = Tint(style)
     for i, t in ipairs(o.corners) do
         t:SetTexture(style.file)
-        t:SetSize(size, size)
         t:SetVertexColor(r, g, b)
         if edge then
             Piece(t, CORNERS[i][2])
@@ -142,6 +140,29 @@ function ns.PaintOrnament(o, frame, level, limit)
             Piece(t, EDGES[i][1], EDGES[i][2])
         end
     end
+end
+
+-- Draws ornament `o` round `frame` as the settings say. limit: the most size and outset may be, or nil.
+-- unit: whose style, a key of db.units.
+function ns.PaintOrnament(o, frame, level, limit, unit)
+    local db = ns.db
+    local style = ns.Style(limit ~= nil, unit)
+    if not style then
+        o:Hide()
+        return
+    end
+    local size, outset = db.size, db.outset
+    if style.thin and not limit then size, outset = math.floor(size * 0.75 + 0.5), math.floor(outset * 0.5 + 0.5) end -- less metal in the same corner
+    if limit then size, outset = math.min(size, limit.size), math.min(outset, limit.outset) end
+    o.outset = outset -- for the effects
+    size = CornerSize(frame, size, outset)
+    o:ClearAllPoints()
+    o:SetPoint("TOPLEFT", frame, "TOPLEFT", -outset, outset)
+    o:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", outset, -outset)
+    o:SetFrameLevel(level)
+    o:SetAlpha(db.alpha / 100)
+    for _, t in ipairs(o.corners) do t:SetSize(size, size) end
+    Skin(o, style)
     o:Show()
     ns.PaintBarShine(o.shine, style, size, level, limit)
 end
@@ -164,27 +185,41 @@ function ns.NewMedallion(parent)
     return m
 end
 
--- side: "LEFT" or "RIGHT", the side of `frame` it stands on.
-function ns.PaintMedallion(m, frame, level, side)
-    local db, theme = ns.db, ns.Theme()
-    local b, left = theme.colors.back, side == "LEFT"
-    local style = ns.Style()
+-- The ring of the style of `unit`, and the face in it. m.across is set.
+local function SkinRing(m, unit)
+    local theme, style = ns.Theme(), ns.Style(nil, unit)
     local look = style and style.ring and style or theme -- whose ring
-    local hole, ring = db.portraitSize * look.ringHole, db.portraitSize * look.ringScale
-    m:ClearAllPoints()
-    m:SetPoint(left and "RIGHT" or "LEFT", frame, side, left and db.portraitX or -db.portraitX, db.portraitY)
-    m:SetSize(db.portraitSize, db.portraitSize)
-    m:SetFrameLevel(level)
-    m:SetAlpha(db.alpha / 100)
+    local hole, ring = m.across * look.ringHole, m.across * look.ringScale
     m.ring:SetTexture(look.ring or theme.media.ring)
     m.ring:SetSize(ring, ring)
     m.ring:SetVertexColor(Tint(look))
+    for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetSize(hole, hole) end
+    m.holeSize, m.ringSize = hole, m.across * look.ringWidth -- for the effects
+end
+
+-- The portrait's size and offsets in the settings are those on a frame this high.
+local FIT = 35
+local function Fit(frame)
+    local h = ns.Known(frame:GetHeight())
+    if not ns.db.portraitFit or type(h) ~= "number" or h <= 0 then return 1 end
+    return math.max(0.5, math.min(2.5, h / FIT))
+end
+
+-- side: "LEFT" or "RIGHT", the side of `frame` it stands on. unit: whose style.
+function ns.PaintMedallion(m, frame, level, side, unit)
+    local db, theme = ns.db, ns.Theme()
+    local b, left, k = theme.colors.back, side == "LEFT", Fit(frame)
+    m.across = math.floor(db.portraitSize * k + 0.5)
+    m:ClearAllPoints()
+    m:SetPoint(left and "RIGHT" or "LEFT", frame, side, (left and db.portraitX or -db.portraitX) * k, db.portraitY * k)
+    m:SetSize(m.across, m.across)
+    m:SetFrameLevel(level)
+    m:SetAlpha(db.alpha / 100)
     m.mask:SetTexture(theme.media.mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
     m.back:SetColorTexture(b[1], b[2], b[3], 1)
-    for _, t in ipairs({ m.back, m.face, m.mask }) do t:SetSize(hole, hole) end
-    m.holeSize, m.ringSize = hole, db.portraitSize * look.ringWidth -- for the effects
+    SkinRing(m, unit)
     m:Show()
-    ns.PaintRingShine(m, db.portraitSize * look.ringWidth)
+    ns.PaintRingShine(m, m.ringSize)
 end
 
 ---------------------------------------------------------------------------
@@ -194,24 +229,55 @@ end
 -- Kept in tables of our own: never as fields on EUI's frames.
 local ornaments, medallions = {}, {} -- by frame name; by unit
 ns.ornaments, ns.medallions = ornaments, medallions
-local SIDE = { player = "LEFT", target = "RIGHT" }
+local SIDE = { player = "LEFT", target = "RIGHT", focus = "RIGHT" }
+local casts = {} -- by cast bar
+ns.casts = casts
+
+-- A unit's cast bars: frame -> the level for the ornament, over EUI's border and under its text.
+local CASTERS = { player = true, target = true, focus = true, pet = true, boss = true }
+local function CastBars(unit)
+    local bars = {}
+    for _, name in ipairs(FRAMES[unit]) do
+        local frame = Find(name)
+        local bar = frame and frame.Castbar -- the status bar; EUI shows and places what it lies in
+        local holder = type(bar) == "table" and bar.GetParent and Usable(bar:GetParent())
+        if holder and holder ~= frame then bars[holder] = frame:GetFrameLevel() + 10 end
+    end
+    local own = unit == "player" and Find("ERB_CastBarFrame") -- the Resource Bars module's
+    if own then bars[own] = own:GetFrameLevel() + 8 end
+    return bars
+end
+
+-- "who": the one behind the frame is another, so the style may be. In a fight too.
+local function Reskin(unit)
+    if not ns.db.enabled or ns.db.styles[unit] ~= "who" or not UnitExists(unit) then return end
+    local o, m = ornaments[FRAMES[unit][1]], medallions[unit]
+    if o and o:IsShown() then Skin(o, ns.Style(nil, unit)) end
+    for _, cast in pairs(casts) do
+        if cast.unit == unit and cast:IsShown() then Skin(cast, ns.Style(true, unit)) end
+    end
+    if m and m:IsShown() then SkinRing(m, unit) end
+end
 
 local function Face(unit)
     local m = medallions[unit]
     if m and m:IsShown() and UnitExists(unit) then SetPortraitTexture(m.face, unit) end
 end
 
-local faces = CreateFrame("Frame")
-faces:SetScript("OnEvent", function(_, event, unit)
-    if event == "PLAYER_TARGET_CHANGED" then
-        Face("target")
+local CHANGED = { PLAYER_TARGET_CHANGED = "target", PLAYER_FOCUS_CHANGED = "focus" }
+local faces, focusFace = CreateFrame("Frame"), CreateFrame("Frame")
+local function OnFace(_, event, unit)
+    if CHANGED[event] then
+        Reskin(CHANGED[event])
+        Face(CHANGED[event])
     elseif event == "UNIT_PORTRAIT_UPDATE" then
         Face(unit)
     else
-        Face("player")
-        Face("target")
+        for u in pairs(SIDE) do Face(u) end
     end
-end)
+end
+faces:SetScript("OnEvent", OnFace)
+focusFace:SetScript("OnEvent", OnFace)
 
 -- Out of combat only: call ns.Apply.
 function ns.ApplyDecor()
@@ -223,30 +289,45 @@ function ns.ApplyDecor()
             local frame = on and Find(name)
             if frame then
                 ornaments[name] = ornaments[name] or ns.NewOrnament(frame)
-                ns.PaintOrnament(ornaments[name], frame, frame:GetFrameLevel() + (limit and limit.level or LEVEL), limit)
+                ns.PaintOrnament(ornaments[name], frame, frame:GetFrameLevel() + (limit and limit.level or LEVEL), limit, u[1])
             elseif ornaments[name] then
                 ornaments[name]:Hide()
             end
         end
     end
-    local any = false
+    local live = {}
+    for unit in pairs(CASTERS) do
+        for bar, level in pairs(db.enabled and db.castbars and db.units[unit] and CastBars(unit) or {}) do
+            local o = casts[bar] or ns.NewOrnament(bar)
+            casts[bar], live[bar], o.unit = o, true, unit
+            -- With EUI's Blizzard look the game may not let us anchor to a cast bar: then it goes without.
+            if not pcall(ns.PaintOrnament, o, bar, level, CAST, unit) then o:Hide() end
+        end
+    end
+    for bar, o in pairs(casts) do
+        if not live[bar] then o:Hide() end
+    end
+    local any = db.enabled and (db.styles.target == "who" or db.styles.focus == "who")
     for unit, side in pairs(SIDE) do
         local frame = db.enabled and db.portraits[unit] and Find(FRAMES[unit][1])
         if frame then
             any = true
             medallions[unit] = medallions[unit] or ns.NewMedallion(frame)
-            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 3, side) -- above the ornament's light
+            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 3, side, unit) -- above the ornament's light
             Face(unit)
         elseif medallions[unit] then
             medallions[unit]:Hide()
         end
     end
     ns.ApplyEffects(function(unit) return db.enabled and Find(FRAMES[unit][1]) end, function(frame) return frame:GetFrameLevel() + LEVEL end)
-    -- Listens only while a portrait is shown.
+    ns.ApplyParty(FRAMES.party, Find)
+    -- Listens only while a portrait, or a style that changes, is shown.
     faces:UnregisterAllEvents()
+    focusFace:UnregisterAllEvents()
     if any then
-        faces:RegisterEvent("PLAYER_TARGET_CHANGED")
+        for event in pairs(CHANGED) do faces:RegisterEvent(event) end
         faces:RegisterEvent("PORTRAITS_UPDATED")
         faces:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "player", "target")
+        focusFace:RegisterUnitEvent("UNIT_PORTRAIT_UPDATE", "focus")
     end
 end

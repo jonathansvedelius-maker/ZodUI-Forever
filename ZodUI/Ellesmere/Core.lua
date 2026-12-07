@@ -17,18 +17,28 @@ ns.DEFAULTS = {
     classColor = true, -- on the styles made for it
     shine = true,
     calm = true, -- no light for combat and aggro while alone
-    effects = { health = true, mana = true, execute = true, aggro = true, combat = true, resting = true, elite = true, death = true, burst = true },
+    effects = { health = true, mana = true, execute = true, aggro = true, combat = true, resting = true, elite = true, death = true, burst = true, party = true },
     units = { player = true, target = true, focus = true, pet = true, targettarget = true, focustarget = true, boss = true, party = true },
     style = "corners", -- a key of the theme's styles, "myclass" or "none"
+    -- another style on one kind of frame: "same" as style, or "who" (Themes.lua)
+    styles = { target = "same", focus = "same", pet = "same", targettarget = "same", focustarget = "same", boss = "same", party = "same" },
+    castbars = true,
     slim = true, -- the painted styles' thin edition
     size = 28,
     smallSize = 9, -- the most it is on the small frames
     outset = 6,
-    portraits = { player = true, target = true },
+    portraits = { player = true, target = true, focus = false },
+    portraitFit = true, -- its size and place follow the frame's height
     portraitSize = 50,
     portraitX = -2,
     portraitY = 0,
 }
+
+-- A value the game keeps to itself counts as not known.
+function ns.Known(v)
+    if issecretvalue and issecretvalue(v) then return nil end
+    return v
+end
 
 local function Copy(v)
     if type(v) ~= "table" then return v end
@@ -96,6 +106,17 @@ function ns.Apply()
         ns.ApplyDecor()
     end)
     ns.RefreshPreviews()
+end
+
+-- A unit frame changed its size: everything is fitted again, a moment later.
+local fitting
+function ns.Refit()
+    if fitting then return end
+    fitting = true
+    C_Timer.After(0.2, function()
+        fitting = nil
+        ns.Apply()
+    end)
 end
 
 local f = CreateFrame("Frame")
