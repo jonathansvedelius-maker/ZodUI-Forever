@@ -7,6 +7,12 @@ Two addons for WoW Forever:
 - **ZodUI**: a companion suite in one window (`/zod`): session and XP stats, loot log and rolls, gold, your characters, a dungeon guide, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
 - **Undead Route**: a step-by-step 1-60 leveling route for every race and class (`/route`). See [UndeadRoute/README.md](UndeadRoute/README.md).
 
+### Ashen Light for EllesmereUI
+
+An optional extra, **ZodUI_Ellesmere**: painted frames, portrait rings, effects and bar textures for EllesmereUI's unit frames (`/zodeui`). See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+
+![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](ZodUI/Ellesmere/docs/showcase.png)
+
 ## Installera (svenska)
 
 1. Gå till **[Releases](../../releases/latest)** och ladda ner `ZodUI-….zip` och `UndeadRoute-….zip`.

@@ -1,5 +1,7 @@
 # ZodUI Ellesmere Extension
 
+![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](docs/showcase.png)
+
 The Ashen Light theme for EllesmereUI on WoW Forever. `/zodeui` opens the settings in EllesmereUI's panel;
 `/zodeui on`, `off` and `status` work without it.
 
