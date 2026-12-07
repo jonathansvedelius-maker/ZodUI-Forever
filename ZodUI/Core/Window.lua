@@ -33,9 +33,9 @@ local NavButton -- below
 local function TintNav(b, on)
     local c = T.NavColor(on)
     b.label:SetTextColor(c[1], c[2], c[3])
-    if T.look == "ashen" and not on then c = T.GOLD end
+    if not on then c = T.GOLD end
     b.icon:SetVertexColor(c[1], c[2], c[3], on and 1 or 0.75)
-    if b.glow then b.glow:SetShown(on) end
+    b.glow:SetShown(on)
 end
 
 function ns.AddPage(page)
@@ -75,10 +75,10 @@ local function Heading(f, group)
     if head then return head end
     head = CreateFrame("Button", nil, f.navFrame)
     head:SetSize(NAV_W - 2, NAV_HEAD)
-    head.label = T.Text(head, "GameFontHighlightSmall", T.HeadColor())
+    head.label = T.Text(head, "GameFontHighlightSmall", T.GOLD)
     head.label:SetPoint("LEFT", 13, -3)
     head.label:SetText(group:upper())
-    head.sign = T.Text(head, "GameFontHighlightSmall", T.HeadColor())
+    head.sign = T.Text(head, "GameFontHighlightSmall", T.GOLD)
     head.sign:SetPoint("RIGHT", -12, -3)
     head.group = group
     head:SetScript("OnClick", function(self)
@@ -91,7 +91,7 @@ local function Heading(f, group)
         self.sign:SetTextColor(1, 1, 1)
     end)
     head:SetScript("OnLeave", function(self)
-        local c = T.HeadColor()
+        local c = T.GOLD
         self.label:SetTextColor(c[1], c[2], c[3])
         self.sign:SetTextColor(c[1], c[2], c[3])
     end)
@@ -198,7 +198,7 @@ local function ApplyFold()
     -- An update not looked at yet: the What's new button says so in gold.
     local unseen = ns.db.general.newsUnseen
     main.news.label:SetText(unseen and "What's new *" or "What's new")
-    if unseen then main.news.label:SetTextColor(T.GOLD[1], T.GOLD[2], T.GOLD[3]) else local c = T.ButtonText() main.news.label:SetTextColor(c[1], c[2], c[3]) end
+    if unseen then main.news.label:SetTextColor(T.GOLD[1], T.GOLD[2], T.GOLD[3]) else local c = T.TEXT main.news.label:SetTextColor(c[1], c[2], c[3]) end
     M.Pulse(main.news, unseen and not folded, 0.55, 1, 1.6) -- breathes until it is opened
     main.fold.label:SetText(folded and "+" or "-")
     main.fold.tipTitle = folded and "Unfold" or "Fold"
@@ -301,16 +301,12 @@ local function Build()
     bar:SetSize(WIDTH, TITLE_H)
     T.Flat(bar, T.SURFACE, 1, nil, "bar")
     T.Rule(bar)
-    if f.gameArt then -- the game's frame has a title band of its own: the title goes on it
-        bar:SetBackdropColor(0, 0, 0, 0)
-        bar:SetBackdropBorderColor(0, 0, 0, 0)
-    end
     T.Movable(f, ns.db.window, bar)
     local logo = bar:CreateTexture(nil, "ARTWORK")
     logo:SetSize(20, 20)
     logo:SetPoint("LEFT", 8, 0)
     logo:SetTexture(T.LOGO)
-    local title = T.Text(bar, T.look == "ashen" and "GameFontNormalLarge" or "GameFontNormal", T.GOLD)
+    local title = T.Text(bar, "GameFontNormalLarge", T.GOLD)
     title:SetPoint("LEFT", logo, "RIGHT", 6, 0)
     title:SetText("ZodUI")
     local version = T.Text(bar, "GameFontHighlightSmall", T.MUTED)
@@ -388,7 +384,7 @@ local function Build()
     local nav = CreateFrame("Frame", nil, f, "BackdropTemplate")
     nav:SetPoint("TOPLEFT", 0, -TITLE_H + 1)
     nav:SetSize(NAV_W, HEIGHT - TITLE_H + 1)
-    T.Flat(nav, T.PANEL, T.look == "ashen" and 0.75 or 1)
+    T.Flat(nav, T.PANEL, 0.75)
     f.nav = {}
     local listed = {}
     for _, page in ipairs(pageList) do
@@ -486,7 +482,7 @@ function NavButton(f, page)
         b.label:SetPoint("LEFT", 34, 0)
         b.label:SetText(page.title)
         b.glow = T.Glow(b, T.GOLD, 0.32, "BORDER")
-        if b.glow then b.glow:SetAllPoints(b) end
+        b.glow:SetAllPoints(b)
         TintNav(b, false)
         b:SetScript("OnClick", function(self) Select(self.page.key) end)
         b:SetScript("OnEnter", function(self)
@@ -592,12 +588,10 @@ local function Card(parent, i)
     card:SetPoint("TOPLEFT", ((i - 1) % 2) * (CARD_W + PAD), -math.floor((i - 1) / 2) * (CARD_H + 8))
     card.title = T.Text(card, "GameFontNormal", T.GOLD)
     card.title:SetPoint("TOPLEFT", 10, -8)
-    if T.look == "ashen" then
-        card.icon = card:CreateTexture(nil, "ARTWORK")
-        card.icon:SetSize(16, 16)
-        card.icon:SetPoint("TOPLEFT", 10, -7)
-        card.icon:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
-    end
+    card.icon = card:CreateTexture(nil, "ARTWORK")
+    card.icon:SetSize(16, 16)
+    card.icon:SetPoint("TOPLEFT", 10, -7)
+    card.icon:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
     card.left, card.right = {}, {}
     for n = 1, CARD_LINES do
         local y = -12 - n * 17
@@ -823,8 +817,7 @@ local general = {
             for i, accent in ipairs(T.ACCENTS) do choices[i] = { accent[1], accent[2] } end
             return choices
         end)() },
-        { type = "cycle", key = "look", label = "Look", reload = "The new look", choices = T.LOOKS },
-        { type = "note", text = "Ashen Light: dark slate in gold frames. Forever: the game's frames, buttons and warm colours. Modern: ZodUI's flat dark look. A new look or accent colour shows after /reload.", lines = 2 },
+        { type = "note", text = "A new accent colour shows after /reload.", lines = 1 },
         { type = "step", key = "scale", label = "Window size (or drag its corner)", min = 70, max = 150, step = 5, format = function(v) return v .. "%" end },
         { type = "step", key = "alpha", label = "Window opacity", min = 50, max = 100, step = 5, format = function(v) return v .. "%" end },
         { type = "check", key = "remember", label = "Open the window on the page I had open last" },

@@ -61,7 +61,8 @@ if (ashen.size < 8) {
     process.exit(1);
 }
 
-let L;
+const L = lauxlib.luaL_newstate();
+lualib.luaL_openlibs(L);
 
 function run(code, name) {
     if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring("@" + name)) !== lua.LUA_OK
@@ -72,15 +73,8 @@ function run(code, name) {
 }
 
 const quote = (file) => "[==========[" + fs.readFileSync(path.join(addonDir, file), "utf8") + "]==========]";
-// Once in each look that draws its own way: Ashen Light and the game's (TEST_LOOK in test.lua).
-for (const look of ["ashen", "game"]) {
-    console.log("=== look: " + look);
-    L = lauxlib.luaL_newstate();
-    lualib.luaL_openlibs(L);
-    run(`TEST_LOOK = "${look}"`, "look");
-    run("ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}", "files");
-    run("COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}", "companion");
-    run(fs.readFileSync(path.join(__dirname, "stub.lua"), "utf8"), "stub.lua");
-    const script = process.argv.includes("--bench") ? "bench.lua" : "test.lua";
-    run(fs.readFileSync(path.join(__dirname, script), "utf8"), script);
-}
+run("ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}", "files");
+run("COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}", "companion");
+run(fs.readFileSync(path.join(__dirname, "stub.lua"), "utf8"), "stub.lua");
+const script = process.argv.includes("--bench") ? "bench.lua" : "test.lua";
+run(fs.readFileSync(path.join(__dirname, script), "utf8"), script);

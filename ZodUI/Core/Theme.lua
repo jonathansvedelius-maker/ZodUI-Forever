@@ -1,36 +1,32 @@
 local ADDON, ns = ...
 
--- The look every ZodUI frame shares (the flat dark palette with a gold accent)
+-- The look every ZodUI frame shares (Ashen Light: dark slate in gold frames; its surfaces and parts are in Core\Skin.lua)
 -- and the widgets the pages are built from.
 
 local T = {}
 ns.T = T
 
 T.WHITE = "Interface\\Buttons\\WHITE8x8"
-T.FILL = T.WHITE -- what a progress bar is filled with
-T.TICK = "Interface\\RaidFrame\\ReadyCheck-Ready"
-T.LOGO = "Interface\\AddOns\\ZodUI\\Media\\Logo" -- the hammer in a sun, 64x64
-
 T.MEDAL = "Interface\\AddOns\\ZodUI\\Media\\Medal" -- a milestone reached; MedalGrey is one that is not
 T.ICONS = "Interface\\AddOns\\ZodUI\\Media\\Icons\\" -- white 32x32 icons to tint, made by tools/icons.py
 
-T.GOLD = { 1, 0.82, 0 }
-T.WINDOW = { 0.06, 0.06, 0.08 }
-T.PANEL = { 0.10, 0.10, 0.12 }
-T.SURFACE = { 0.14, 0.14, 0.17 }
-T.HOVER = { 0.20, 0.20, 0.24 }
-T.BORDER = { 0.25, 0.25, 0.25 }
-T.TEXT = { 0.92, 0.92, 0.92 }
-T.DIM = { 0.6, 0.6, 0.6 }
-T.MUTED = { 0.55, 0.55, 0.55 }
-T.GREEN = { 0.35, 0.85, 0.45 }
-T.RED = { 0.95, 0.40, 0.35 }
-T.BLUE = { 0.40, 0.73, 1 }
+T.GOLD = { 0.86, 0.72, 0.45 } -- #C5A66A, a little lighter: it is mostly small text
+T.WINDOW = { 0.075, 0.088, 0.112 }
+T.PANEL = { 0.098, 0.115, 0.145 }
+T.SURFACE = { 0.145, 0.172, 0.212 }
+T.HOVER = { 0.30, 0.25, 0.16 }
+T.BORDER = { 0.46, 0.38, 0.25 }
+T.TEXT = { 0.937, 0.886, 0.769 }
+T.DIM = { 0.70, 0.67, 0.60 }
+T.MUTED = { 0.60, 0.58, 0.53 }
+T.GREEN = { 0.45, 0.80, 0.50 }
+T.RED = { 0.93, 0.42, 0.36 }
+T.BLUE = { 0.45, 0.66, 0.86 }
 
 -- The accent every frame uses. T.GOLD is changed in place at login, before
 -- any frame is built, so a new accent shows after /reload.
 T.ACCENTS = {
-    { "gold", "Gold", { 1, 0.82, 0 } },
+    { "gold", "Gold", { 0.86, 0.72, 0.45 } },
     { "class", "Your class colour" },
     { "ice", "Ice blue", { 0.40, 0.78, 1 } },
     { "fel", "Fel green", { 0.45, 0.90, 0.35 } },
@@ -50,6 +46,7 @@ function T.ApplyAccent(key, classFile)
     end
     color = color or T.ACCENTS[1][3]
     T.GOLD[1], T.GOLD[2], T.GOLD[3] = color[1], color[2], color[3]
+    T.inkGold = "|c" .. T.Hex(T.GOLD) -- gold words in a text (T.StyleText)
 end
 
 function T.Hex(color)
@@ -69,60 +66,21 @@ function T.Flat(frame, color, alpha, border, kind)
     frame:SetBackdropBorderColor(b[1], b[2], b[3], 1)
 end
 
--- The look (Settings > General > Look). "game": WoW Forever's own window frame on the big windows and its
--- warm dark colours on everything else; "flat": ZodUI's flat dark grey. Like the accent, the colours are
--- changed in place at login, before any frame is built, so a new look shows after /reload.
--- "ashen": Ashen Light, dark slate in gold frames (Core\Skin.lua).
-T.LOOKS = { { "ashen", "Ashen Light" }, { "game", "Forever" }, { "flat", "Modern" } } -- short: the name fits its button
-T.look = "flat"
-local GAME = {
-    WINDOW = { 0.176, 0.13, 0.15 }, PANEL = { 0.12, 0.09, 0.10 }, SURFACE = { 0.21, 0.155, 0.16 },
-    HOVER = { 0.30, 0.22, 0.20 }, BORDER = { 0.45, 0.34, 0.18 },
-}
-function T.ApplyLook(key, accent)
-    T.look = (key == "flat" or key == "game") and key or "ashen"
-    if T.look == "ashen" then return T.ApplyAshen(accent) end
-    if T.look ~= "game" then return end
-    for name, c in pairs(GAME) do T[name][1], T[name][2], T[name][3] = c[1], c[2], c[3] end
-end
-
--- The game's yellow, as on its own window lists and headings (GameFontNormal).
-T.GAME_YELLOW = { 1, 0.82, 0 }
--- The colour of a page in the list on the left: with the Forever look the game's yellow, the open one white
--- (as the Dungeon Journal's and the game's Options lists); Modern: grey, the open one in the accent.
+-- The colour of a page in the list on the left, and of the open one.
+local NAV_OPEN = { 1, 0.95, 0.82 }
 function T.NavColor(on)
-    if T.look == "game" then return on and { 1, 1, 1 } or T.GAME_YELLOW end
-    if T.look == "ashen" then return on and { 1, 0.95, 0.82 } or T.TEXT end
-    return on and T.GOLD or { 0.8, 0.8, 0.8 }
-end
--- A group's heading in that list. With the Forever look the pages are the game's yellow, so the headings take
--- the accent to stand apart from them; with the gold accent, which is that same yellow, a warm tan instead.
-T.HEAD_TAN = { 0.80, 0.62, 0.42 }
-function T.HeadColor()
-    if T.look == "ashen" then return T.GOLD end
-    if T.look ~= "game" then return T.MUTED end
-    local y, a = T.GAME_YELLOW, T.GOLD
-    local same = math.abs(a[1] - y[1]) + math.abs(a[2] - y[2]) + math.abs(a[3] - y[3]) < 0.15
-    return same and T.HEAD_TAN or a
+    return on and NAV_OPEN or T.TEXT
 end
 
--- A window's close button: the game's red X with the Forever look, ZodUI's own X with Modern.
+-- A window's close button.
 function T.Close(parent, onClick)
-    if T.look == "game" then
-        local ok, b = pcall(CreateFrame, "Button", nil, parent, "UIPanelCloseButton")
-        if ok and b then
-            b:SetScript("OnClick", function(self, ...) if onClick then return onClick(self, ...) end end)
-            b.gameClose = true
-            return b
-        end
-    end
     local b = T.Button(parent, "X", 24, onClick)
     b.states = T.CLOSE_STATES
-    if T.look == "ashen" then T.ButtonState(b, "normal") end
+    T.ButtonState(b, "normal")
     return b
 end
 
--- After a setting that shows only after /reload (the look, the accent colour): ask, so it is not missed.
+-- After a setting that shows only after /reload (the accent colour): ask, so it is not missed.
 function T.AskReload(what)
     ns.Print(what .. " shows after /reload.")
     if not (StaticPopupDialogs and StaticPopup_Show) then return false end
@@ -135,206 +93,13 @@ function T.AskReload(what)
     return true
 end
 
--- The game's window frame, copied piece by piece onto `frame` (its four corners and four edges, by atlas, size
--- and anchor): nothing is named here but where to borrow it from, so it follows the game when its art changes.
--- Drawn under the frame's own content (a title in the game's title band stays readable), with the window's
--- background under it in turn. Borrowed from the first that has all eight:
---   1. the Options window (SettingsPanel.NineSlice), WoW Forever's own style;
---   2. the game's standard window layout (ButtonFrameTemplateNoPortrait), laid out on a hidden frame of ours,
---      for when the Options window has not been laid out yet or another addon (EllesmereUI's skin) emptied it.
--- False when neither has: the caller keeps the flat edge. T.artWhy says what happened (/zod look).
-local PIECES = { "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner",
-    "TopEdge", "BottomEdge", "LeftEdge", "RightEdge" }
-T.artWhy = "not tried yet"
-
--- A piece's size: its own, or its atlas's when it has not been laid out (0 x 0).
-local function PieceSize(src, atlas)
-    local w, h = src:GetWidth() or 0, src:GetHeight() or 0
-    if (w <= 0 or h <= 0) and C_Texture and C_Texture.GetAtlasInfo then
-        local ok, info = pcall(C_Texture.GetAtlasInfo, atlas)
-        if ok and type(info) == "table" then
-            if w <= 0 then w = info.width or 0 end
-            if h <= 0 then h = info.height or 0 end
-        end
-    end
-    return w, h
-end
-
--- Why `nine` cannot be copied, or nil when it can.
-local function Unusable(nine)
-    if type(nine) ~= "table" then return "not there" end
-    for _, key in ipairs(PIECES) do
-        local src = nine[key]
-        if type(src) ~= "table" or not src.GetAtlas then return key .. " missing" end
-        local atlas = src:GetAtlas()
-        if type(atlas) ~= "string" or atlas == "" then return key .. " has no atlas" end
-        local w, h = PieceSize(src, atlas)
-        if w <= 0 or h <= 0 then return key .. " has no size" end
-    end
-end
-
-local layoutFrame
-local function Sources()
-    local list = { { "the Options window", SettingsPanel and SettingsPanel.NineSlice } }
-    if not layoutFrame and NineSliceUtil and NineSliceUtil.ApplyLayoutByName and CreateFrame then
-        layoutFrame = CreateFrame("Frame", nil, UIParent)
-        layoutFrame:SetSize(400, 300)
-        layoutFrame:Hide()
-        if not pcall(NineSliceUtil.ApplyLayoutByName, layoutFrame, "ButtonFrameTemplateNoPortrait") then layoutFrame.failed = true end
-    end
-    list[2] = { "the game's window layout", layoutFrame and not layoutFrame.failed and layoutFrame or nil }
-    return list
-end
-
-function T.GameArt(frame)
-    local nine, from
-    local why = {}
-    for _, source in ipairs(Sources()) do
-        local bad = Unusable(source[2])
-        if not bad then nine, from = source[2], source[1] break end
-        why[#why + 1] = source[1] .. ": " .. bad
-    end
-    if not nine then
-        T.artWhy = "flat edge; " .. table.concat(why, "; ")
-        return false
-    end
-    -- Drawn on the window itself, in its BACKGROUND and BORDER layers: its texts (OVERLAY) and its child frames
-    -- (buttons, rows) are always above that. (A frame of its own under the window does not work: the game keeps a
-    -- child's level above its parent's, so the frame covered the tracker's first line.)
-    local holder = frame
-    local art = { bg = frame:CreateTexture(nil, "BACKGROUND", nil, -7) }
-    art.bg:SetTexture(T.WHITE)
-    art.bg:SetPoint("TOPLEFT", 4, -4)
-    art.bg:SetPoint("BOTTOMRIGHT", -4, 4)
-    local made, keyOf, pieces = {}, {}, {}
-    for _, key in ipairs(PIECES) do
-        local src = nine[key]
-        local atlas = src:GetAtlas()
-        keyOf[src] = key
-        local _, sub = src:GetDrawLayer()
-        local t = frame:CreateTexture(nil, "BORDER", nil, math.max(-8, math.min(7, tonumber(sub) or 0)))
-        t:SetAtlas(atlas, false)
-        if src.GetHorizTile and t.SetHorizTile then t:SetHorizTile(src:GetHorizTile()) end
-        if src.GetVertTile and t.SetVertTile then t:SetVertTile(src:GetVertTile()) end
-        if src.GetVertexColor then
-            local r, g, b = src:GetVertexColor()
-            t:SetVertexColor(r or 1, g or 1, b or 1, 1) -- the colour, never a fade another addon put on it
-        end
-        local w, h = PieceSize(src, atlas)
-        made[key] = t
-        pieces[key] = { t = t, w = w, h = h, points = {} }
-    end
-    -- The same anchors, to our frame or to our copy of the piece they hang on, kept so the pieces can be made
-    -- smaller (T.FitArt). A corner with no anchor of its own goes in its corner.
-    for key, piece in pairs(pieces) do
-        local src = nine[key]
-        for i = 1, (src.GetNumPoints and src:GetNumPoints() or 0) do
-            local point, rel, relPoint, x, y = src:GetPoint(i)
-            local target = (rel and keyOf[rel] and made[keyOf[rel]]) or holder
-            piece.points[#piece.points + 1] = { point, target, relPoint or point, x or 0, y or 0 }
-        end
-        if #piece.points == 0 and key:find("Corner") then
-            local corner = key:gsub("Corner", ""):upper()
-            piece.points[1] = { corner, holder, corner, 0, 0 }
-        end
-    end
-    frame.gameArt, frame.gameArtPieces, frame.gameArtFrom = art, pieces, from
-    T.artWhy = "the game's frame, from " .. from
-    T.FitArt(frame)
-    -- A window that grows and shrinks (a plugin's tracker) keeps its frame fitting.
-    if frame.HookScript then frame:HookScript("OnSizeChanged", function(self) T.FitArt(self) end) end
-    return true
-end
-
--- The game's corners are as tall as the Options window's title bar: on a window shorter (or narrower) than two
--- of them they would run into each other. Then every piece is drawn smaller, all by the same share, so the
--- frame keeps its shape. Returns that share (1: full size).
-function T.FitArt(frame)
-    local p = frame.gameArtPieces
-    if not p then return end
-    local needH = p.TopLeftCorner.h + p.BottomLeftCorner.h
-    local needW = p.TopLeftCorner.w + p.TopRightCorner.w
-    local h, w = frame:GetHeight() or 0, frame:GetWidth() or 0
-    local k = 1
-    if h > 0 and needH > 0 then k = math.min(k, h / needH) end
-    if w > 0 and needW > 0 then k = math.min(k, w / needW) end
-    k = math.max(0.25, k)
-    if frame.gameArtShare == k then return k end
-    frame.gameArtShare = k
-    for _, piece in pairs(p) do
-        local t = piece.t
-        t:SetSize(piece.w * k, piece.h * k)
-        t:ClearAllPoints()
-        for _, pt in ipairs(piece.points) do t:SetPoint(pt[1], pt[2], pt[3], pt[4] * k, pt[5] * k) end
-    end
-    return k
-end
-
--- A big window's background: with the game look, the game's frame and a plain background inside it;
--- else (or when the game's frame cannot be had) the flat one with its 1 px edge.
-local flatOnes = setmetatable({}, { __mode = "k" }) -- windows that wanted the game's frame and got the flat edge
-local hooked = false
-
--- The background is drawn by the frame's holder, under the game's frame; the window's own backdrop stays, empty.
-local function Framed(frame, color, alpha)
-    frame:SetBackdrop({ bgFile = T.WHITE, insets = { left = 4, right = 4, top = 4, bottom = 4 } })
-    frame:SetBackdropColor(0, 0, 0, 0)
-    frame.gameArt.bg:SetVertexColor(color[1], color[2], color[3], alpha or 1)
-end
-
--- Tries the game's frame again on the windows that fell back to the flat edge. Returns how many got it.
-function T.RetryArt()
-    local n = 0
-    for frame, c in pairs(flatOnes) do
-        if T.GameArt(frame) then
-            Framed(frame, c[1], c[2])
-            flatOnes[frame] = nil
-            n = n + 1
-        end
-    end
-    return n
-end
-
-function T.Window(frame, color, alpha, border)
-    if T.look == "ashen" then
-        T.Ornate(frame, color, alpha)
-        return false -- no title band of its own
-    end
-    if T.look == "game" and (frame.gameArt or T.GameArt(frame)) then
-        Framed(frame, color, alpha)
-        return true
-    end
-    T.Flat(frame, color, alpha, border)
-    if T.look == "game" then
-        flatOnes[frame] = { color, alpha }
-        -- The Options window is laid out when it first opens: try again then.
-        if not hooked and SettingsPanel and SettingsPanel.HookScript then
-            hooked = true
-            SettingsPanel:HookScript("OnShow", function() ns.After(0.2, T.RetryArt) end)
-        end
-    end
+-- A big window's background and its gold frame. Returns false: the frame has no title band of its own.
+function T.Window(frame, color, alpha)
+    T.Ornate(frame, color, alpha)
     return false
 end
 
--- /zod look: which look, where the frame came from or why there is none; and one more try.
 ns.pluginCommands = ns.pluginCommands or {}
-local NAMES = {}
-for _, look in ipairs(T.LOOKS) do NAMES[look[1]] = look[2] end
-ns.pluginCommands.look = function(arg)
-    local want = ({ ashen = "ashen", forever = "game", game = "game", modern = "flat", flat = "flat" })[(arg or ""):lower():match("^%s*(%S*)")]
-    if want then
-        ns.db.general.look = want
-        T.AskReload("The " .. NAMES[want] .. " look")
-        return
-    end
-    if T.look ~= "game" then
-        ns.Print("look: " .. NAMES[T.look] .. " (/zod look ashen, forever or modern switches).")
-        return
-    end
-    local n = T.RetryArt()
-    ns.Print("look: " .. NAMES[T.look] .. " (/zod look ashen, forever or modern switches). " .. T.artWhy .. "."
-        .. (n > 0 and (" " .. n .. " window" .. (n == 1 and "" or "s") .. " got it now.") or ""))
-end
 
 -- Every text is made here, so one setting (Settings > General > Text size) enlarges all of it.
 -- Every text made here, with the size its font came with: a new Text size setting re-sizes them all at
@@ -350,7 +115,7 @@ function T.Text(parent, font, color)
     fs:SetJustifyH("LEFT")
     fs:SetJustifyV("TOP")
     local path, size, flags = fs:GetFont()
-    if T.look == "ashen" and path and size then
+    if path and size then
         size = T.StyleText(fs, font, size, flags)
         path = fs:GetFont()
     end
@@ -390,46 +155,29 @@ function T.Panel(parent, color, alpha, kind)
     return f
 end
 
--- A button's label colour when it is not greyed: the game's yellow on its red buttons, white on ZodUI's own.
-function T.ButtonText()
-    if T.look == "ashen" then return T.TEXT end
-    return T.look == "game" and T.GAME_YELLOW or { 1, 1, 1 }
-end
-
 function T.Button(parent, label, width, onClick)
-    -- Forever look: the game's own red panel button (it lights up on its own under the mouse); else ZodUI's flat one.
-    local game = false
-    local b
-    if T.look == "game" then
-        local ok, made = pcall(CreateFrame, "Button", nil, parent, "UIPanelButtonTemplate")
-        if ok and made then b, game = made, true end
-    end
-    b = b or CreateFrame("Button", nil, parent, "BackdropTemplate")
-    b.game = game or nil
+    local b = CreateFrame("Button", nil, parent, "BackdropTemplate")
     b:SetSize(width, 24)
-    if not game then T.Flat(b, T.SURFACE, 1, nil, "button") end
+    T.Flat(b, T.SURFACE, 1, nil, "button")
     b.label = T.Text(b, "GameFontHighlightSmall")
     b.label:SetPoint("CENTER")
     b.label:SetText(label)
-    local c = T.ButtonText()
-    b.label:SetTextColor(c[1], c[2], c[3])
+    b.label:SetTextColor(T.TEXT[1], T.TEXT[2], T.TEXT[3])
     b:SetScript("OnEnter", function(self)
-        if not (self.off and T.look == "ashen") then T.ButtonState(self, "hover") end
+        if not self.off then T.ButtonState(self, "hover") end
         if self.tip then T.ShowTip(self, self.tipTitle, self.tip) end
     end)
     b:SetScript("OnLeave", function(self)
-        T.ButtonState(self, self.off and T.look == "ashen" and "off" or "normal")
+        T.ButtonState(self, self.off and "off" or "normal")
         if self.tip then T.HideTip() end
         if self.armed then T.Disarm(self) end -- moving away calls the click off
         if self.onLeave then self.onLeave(self) end -- a plugin's buttons
     end)
-    if T.look == "ashen" then
-        T.ButtonState(b, "normal")
-        b:SetScript("OnMouseDown", function(self) if not self.off then T.ButtonState(self, "pressed") end end)
-        b:SetScript("OnMouseUp", function(self)
-            if not self.off then T.ButtonState(self, self:IsMouseOver() and "hover" or "normal") end
-        end)
-    end
+    T.ButtonState(b, "normal")
+    b:SetScript("OnMouseDown", function(self) if not self.off then T.ButtonState(self, "pressed") end end)
+    b:SetScript("OnMouseUp", function(self)
+        if not self.off then T.ButtonState(self, self:IsMouseOver() and "hover" or "normal") end
+    end)
     -- b.confirm = "Sure?": a button that throws something away asks first. The first click
     -- changes its label to that question; only a second click within a few seconds goes through.
     b:SetScript("OnClick", function(self, ...)
@@ -466,13 +214,12 @@ end
 function T.Off(b, off, why)
     local was = b.off
     b.off = off or nil
-    if T.look == "ashen" and was ~= b.off then T.ButtonState(b, off and "off" or "normal") end
+    if was ~= b.off then T.ButtonState(b, off and "off" or "normal") end
     if off then
         b.label:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
         b.tip = why
     elseif not b.armed then
-        local c = T.ButtonText()
-        b.label:SetTextColor(c[1], c[2], c[3])
+        b.label:SetTextColor(T.TEXT[1], T.TEXT[2], T.TEXT[3])
         b.tip = nil
     end
 end
@@ -481,7 +228,7 @@ function T.Disarm(b)
     if not b.armed then return end
     b.armed = nil
     b.label:SetText(b.plain or "")
-    local c = T.ButtonText()
+    local c = T.TEXT
     b.label:SetTextColor(c[1], c[2], c[3])
 end
 
@@ -563,16 +310,14 @@ function T.Scroll(parent)
     sf:SetScrollChild(child)
     sf.thumb = sf:CreateTexture(nil, "OVERLAY")
     sf.thumb:SetTexture(T.WHITE)
-    sf.thumb:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], T.look == "ashen" and 0.9 or 0.6)
-    if T.look == "ashen" then -- the groove the thumb runs in
-        sf.track = sf:CreateTexture(nil, "ARTWORK")
-        sf.track:SetTexture(T.WHITE)
-        sf.track:SetVertexColor(0, 0, 0, 0.45)
-        sf.track:SetPoint("TOPRIGHT", 0, 0)
-        sf.track:SetPoint("BOTTOMRIGHT", 0, 0)
-        sf.track:SetWidth(3)
-        sf.track:Hide()
-    end
+    sf.thumb:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.9)
+    sf.track = sf:CreateTexture(nil, "ARTWORK") -- the groove the thumb runs in
+    sf.track:SetTexture(T.WHITE)
+    sf.track:SetVertexColor(0, 0, 0, 0.45)
+    sf.track:SetPoint("TOPRIGHT", 0, 0)
+    sf.track:SetPoint("BOTTOMRIGHT", 0, 0)
+    sf.track:SetWidth(3)
+    sf.track:Hide()
     sf.thumb:SetWidth(3)
     sf.thumb:Hide()
     -- Keeps the scroll inside the content and places the thumb; call after the child's height changes.
@@ -582,7 +327,7 @@ function T.Scroll(parent)
         if self:GetVerticalScroll() > range then self:SetVerticalScroll(range) end
         local show = range > 1 and view > 0
         self.thumb:SetShown(show)
-        if self.track then self.track:SetShown(show) end
+        self.track:SetShown(show)
         if show then
             local h = math.max(20, view * view / full)
             self.thumb:SetHeight(h)
@@ -603,25 +348,11 @@ end
 
 -- A one-line text field in a flat box; the EditBox is .edit.
 function T.Edit(parent, width, height)
-    local holder = T.Panel(parent, T.look == "ashen" and T.WINDOW or T.SURFACE, 1, "box")
+    local holder = T.Panel(parent, T.WINDOW, 1, "box")
     holder:SetSize(width, height or 24)
-    -- Forever look: the game's own input box (its rounded left, middle and right pieces) in a clear holder.
-    local e
-    if T.look == "game" then
-        local ok, made = pcall(CreateFrame, "EditBox", nil, holder, "InputBoxTemplate")
-        if ok and made then
-            e, holder.game = made, true
-            holder:SetBackdropColor(0, 0, 0, 0)
-            holder:SetBackdropBorderColor(0, 0, 0, 0)
-            e:SetPoint("TOPLEFT", 8, -2)
-            e:SetPoint("BOTTOMRIGHT", -4, 2)
-        end
-    end
-    if not e then
-        e = CreateFrame("EditBox", nil, holder)
-        e:SetPoint("TOPLEFT", 6, -4)
-        e:SetPoint("BOTTOMRIGHT", -6, 4)
-    end
+    local e = CreateFrame("EditBox", nil, holder)
+    e:SetPoint("TOPLEFT", 6, -4)
+    e:SetPoint("BOTTOMRIGHT", -6, 4)
     e:SetAutoFocus(false)
     e:SetFontObject("ChatFontNormal")
     -- A search box (holder.clearOnEscape) empties on the first Escape, and lets go on the next.
@@ -635,10 +366,10 @@ function T.Edit(parent, width, height)
         end
     end)
     e:SetScript("OnEditFocusGained", function()
-        if not holder.game then holder:SetBackdropBorderColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1) end
+        holder:SetBackdropBorderColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
     end)
     e:SetScript("OnEditFocusLost", function()
-        if not holder.game then holder:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1) end
+        holder:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
     end)
     holder.edit = e
     return holder
@@ -668,7 +399,7 @@ end
 
 -- A progress bar; :Set(fraction) fills it, .text is centred on it.
 function T.Bar(parent, width, height, color)
-    local bar = T.Panel(parent, T.look == "ashen" and T.WINDOW or T.SURFACE, 1, "plain")
+    local bar = T.Panel(parent, T.WINDOW, 1, "plain")
     bar:SetSize(width, height)
     bar.width = width
     bar.fill = bar:CreateTexture(nil, "ARTWORK")
@@ -755,7 +486,7 @@ function T.Table(parent, columns, width, height, rowHeight, noSort)
     head:SetPoint("TOPLEFT", 1, -1)
     head:SetSize(width - 2, ROW + 2)
     local headGlow = T.Glow(head, T.GOLD, 0.14)
-    if headGlow then headGlow:SetAllPoints(head) end
+    headGlow:SetAllPoints(head)
     local headCells = Cells(head, "GameFontHighlightSmall", T.GOLD)
     -- A click on a heading sorts by that column, a second click the other way, a third goes back to the
     -- page's own order. Numbers, money and percentages sort as numbers, the rest as text.

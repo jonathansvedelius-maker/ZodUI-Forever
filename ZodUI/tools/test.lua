@@ -104,7 +104,7 @@ W.bags[0] = {
     [4] = { id = 103, quality = 0, count = 2, price = 150 },
 }
 W.durability = { [1] = { 80, 100 }, [5] = { 60, 100 } }
-ZodUIDB = { general = TEST_LOOK == "game" and { ashenSeen = true, look = "game" } or { look = "flat", accent = "class" },
+ZodUIDB = { general = { ashenSeen = true, look = "game" }, -- a look from before 0.78.0
     chars = { ["Zod-Forever"] = { seen = W.clock - 2 * 86400 }, ["Alt-Forever"] = { name = "Alt", realm = "Forever", class = "MAGE", level = 31, money = 500000,
     xp = 1000, xpMax = 30000, rested = 3000, resting = true, seen = W.clock - 16 * 3600, zone = "Orgrimmar" } } }
 
@@ -164,7 +164,8 @@ check(ns.modules.databar.db.conflict == "NaowhForever_QoL", "the info bar is off
 check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
-check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. (TEST_LOOK == "game" and "Logo" or "Ashen\\Logo"), "the minimap button shows the logo")check(#ns.order == 54, "54 modules, got " .. #ns.order)
+check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. "Ashen\\Logo", "the minimap button shows the logo")
+check(#ns.order == 54, "54 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -1200,7 +1201,7 @@ check(T.GOLD[1] == 0.40 and T.GOLD[3] == 1, "an accent colour replaces the gold"
 T.ApplyAccent("class", "MAGE")
 check(math.abs(T.GOLD[1] - 0x69 / 255) < 0.001 and math.abs(T.GOLD[2] - 0xcc / 255) < 0.001, "the class colour can be the accent")
 T.ApplyAccent("nonsense")
-check(T.GOLD[1] == 1 and T.GOLD[2] == 0.82 and T.GOLD[3] == 0, "an unknown accent falls back to gold")
+check(T.GOLD[1] == 0.86 and T.GOLD[2] == 0.72 and T.GOLD[3] == 0.45, "an unknown accent falls back to gold")
 slash("home")
 ns.db.general.scale = 120
 ns.ApplyScale()
@@ -6404,10 +6405,11 @@ end
 
 ---------------------------------------------------------------------------
 say("--- look")
-if TEST_LOOK ~= "game" then
+do
     local T = ns.T
-    check(T.look == "ashen" and ns.db.general.ashenSeen and ns.db.general.accent == "gold",
-        "everyone sees Ashen Light once, whatever they had")
+    check(ns.db.general.look == nil and ns.db.general.ashenSeen == nil and T.LOOKS == nil and not ns.pluginCommands.look,
+        "there is one look, and an old choice of another is gone")
+    check(T.WINDOW[1] < T.WINDOW[3] and T.inkGold == "|c" .. T.Hex(T.GOLD), "in Ashen Light's slate and gold")
     local function has(f, kind) return f.backdrop == T.Backdrop(kind) end
     local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     f:SetSize(300, 200)
@@ -6454,92 +6456,18 @@ if TEST_LOOK ~= "game" then
     toast.scripts.OnMouseUp(toast)
     check(T.KindColor("success") == T.GREEN and T.KindColor() == T.GOLD, "in the colour of what it tells")
     reset()
-    slash("look")
-    check(printed("Ashen Light"), "/zod look names it")
-    slash("look modern")
-    check(ns.db.general.look == "flat", "/zod look modern leaves it")
-    slash("look ashen")
-    check(ns.db.general.look == "ashen", "and /zod look ashen comes back")
-end
-if TEST_LOOK == "game" then
-    local T = ns.T
-    check(T.look == "game" and T.WINDOW[1] > T.WINDOW[3], "the game look, chosen before, stays, in WoW Forever's warm colours")
-    -- Without the game's Options window there is no frame to copy: the flat edge stays.
-    local f = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    check(T.Window(f, T.WINDOW, 0.9) == false and f.backdrop.edgeFile and not f.gameArt, "no Options window: the flat edge")
-    -- With it, its eight pieces are copied, anchored to the window and to each other.
-    local pieces = {}
-    local function Piece(atlas)
-        local p = { GetAtlas = function() return atlas end, GetDrawLayer = function() return "OVERLAY", 1 end,
-            GetWidth = function() return 40 end, GetHeight = function() return 40 end, GetNumPoints = function() return 1 end }
-        p.GetPoint = function() return "TOPLEFT", pieces.TopLeftCorner ~= p and pieces.TopLeftCorner or nil, "TOPRIGHT", -2, 2 end
-        return p
-    end
-    local nine = {}
-    for _, key in ipairs({ "TopLeftCorner", "TopRightCorner", "BottomLeftCorner", "BottomRightCorner", "TopEdge", "BottomEdge",
-        "LeftEdge", "RightEdge" }) do
-        pieces[key] = Piece("Options_" .. key)
-        nine[key] = pieces[key]
-    end
-    SettingsPanel = { NineSlice = nine }
-    local g = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    check(T.Window(g, T.WINDOW, 0.9) == true and g.gameArt and not g.backdrop.edgeFile and g.backdrop.insets,
-        "the Options window's frame is copied, with a plain background inside it")
-    check(g.gameArtPieces.TopEdge.t.layer == "BORDER" and g.gameArt.bg.layer == "BACKGROUND",
-        "drawn on the window in its lowest layers, under its texts, so a title on its band shows")
-    local art = g.gameArt
-    T.Window(g, T.WINDOW, 0.9)
-    check(g.gameArt == art, "and not twice on one window")
-    -- A short window (a plugin's tracker, folded) gets the same frame, smaller, so the corners do not overlap.
-    g:SetSize(300, 400)
-    check(T.FitArt(g) == 1, "a window taller than two corners has them at full size")
-    g:SetHeight(40)
-    if g.scripts.OnSizeChanged then g.scripts.OnSizeChanged(g) end
-    check(g.gameArtShare == 0.5 and g.gameArtPieces.TopLeftCorner.t.w == 20, "a short one has them at the share it has room for")
-    -- A piece another addon took away: no half frame, the flat edge.
-    nine.LeftEdge = { GetAtlas = function() return nil end }
-    local h = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    check(T.Window(h, T.WINDOW, 0.9) == false and h.backdrop.edgeFile and not h.gameArt, "a missing piece gives the flat edge")
-    check(T.artWhy:find("LeftEdge has no atlas", 1, true), "and it says why: " .. T.artWhy)
-    -- Pieces not laid out yet (0 x 0) take their atlas's size.
-    nine.LeftEdge = Piece("Options_LeftEdge")
-    nine.LeftEdge.GetWidth = function() return 0 end
-    local savedTex = C_Texture
-    C_Texture = { GetAtlasInfo = function() return { width = 12, height = 64 } end }
-    local k = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    check(T.Window(k, T.WINDOW, 0.9) == true and k.gameArtPieces.LeftEdge.w == 12, "a piece with no size yet takes its atlas's")
-    C_Texture = savedTex
-    nine.LeftEdge = Piece("Options_LeftEdge")
-    -- The windows that got the flat edge get the frame when it can be had (the Options window opened; /zod look).
-    reset()
-    slash("look")
-    check(h.gameArt and f.gameArt and printed("got it now") and printed("from the Options window"),
-        "/zod look tries the flat ones again and says where the frame comes from")
-    reset()
     local shown
     StaticPopupDialogs, StaticPopup_Show = {}, function(which) shown = which end
-    slash("look modern")
-    check(ns.db.general.look == "flat" and printed("The Modern look shows after /reload") and shown == "ZODUI_RELOAD"
-        and StaticPopupDialogs.ZODUI_RELOAD.button1 == "Reload now", "/zod look modern switches the look and asks to reload")
+    T.AskReload("The new accent colour")
+    check(printed("The new accent colour shows after /reload") and shown == "ZODUI_RELOAD"
+        and StaticPopupDialogs.ZODUI_RELOAD.button1 == "Reload now", "a new accent colour asks to reload")
     StaticPopupDialogs, StaticPopup_Show = nil, nil
-    local btn = T.Button(UIParent, "Go", 80, function() end)
-    local r, g = btn.label:GetTextColor()
-    check(btn.game and r == 1 and g == 0.82, "the Forever look has the game's red buttons with yellow text")
-    check(T.Edit(UIParent, 120).game, "and the game's own text box")
     local tbl = T.Table(UIParent, { { "A", 100 } }, 200, 200)
     tbl:SetRows({ { "x" }, { "y" }, { "z" } })
     check(tbl.rows[2] and tbl.rows[2].stripe and not tbl.rows[1].stripe, "a table shades every other row")
     local function plainMoney(c) return (ns.Money(c):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
     check(plainMoney(2500) == "25s" and plainMoney(120005) == "12g 5c" and plainMoney(0) == "0c",
         "money leaves out a unit that is 0: " .. plainMoney(2500) .. ", " .. plainMoney(120005) .. ", " .. plainMoney(0))
-    local card = ns.Toast("Framed")
-    check(ns.toasts[1] and ns.toasts[1].inset == 4, "a notice has the game's tooltip edge in the Forever look")
-    ns.toasts[1].scripts.OnMouseUp(ns.toasts[1])
-    check(T.Close(UIParent, function() end).gameClose and T.NavColor(false) == T.GAME_YELLOW,
-        "the Forever look has the game's red X and its yellow list")
-    slash("look forever")
-    check(ns.db.general.look == "game", "and /zod look forever back")
-    SettingsPanel = nil
     check(ns.api.Theme.Window == T.Window, "plugins get the same window frame")
 end
 

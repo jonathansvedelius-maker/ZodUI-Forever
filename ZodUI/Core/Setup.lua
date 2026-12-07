@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.78.0", {
+        "Ashen Light is ZodUI's look now, for everyone. The Forever and Modern looks and /zod look are gone; your accent colour is still yours (Settings > General).",
+    } },
     { "0.77.1", {
         "For EllesmereUI: ZodUI_Ellesmere 0.5.4 shows the combat and aggro effects only in a group. Turn off Calm while solo (/zodeui, Effects) to have them alone too. Update that addon too.",
     } },

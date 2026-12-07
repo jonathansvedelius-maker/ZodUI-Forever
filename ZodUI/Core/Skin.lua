@@ -1,8 +1,8 @@
 local ADDON, ns = ...
 local T = ns.T
 
--- The design system behind T.Flat, T.Window, T.Button and the rest of Core\Theme.lua: what each look gives a
--- kind of surface, and Ashen Light's palette, type and parts. A page never names a texture or a colour of its
+-- The design system behind T.Flat, T.Window, T.Button and the rest of Core\Theme.lua: what each kind of
+-- surface is drawn with, and the type and parts of Ashen Light, ZodUI's look. A page never names a texture or a colour of its
 -- own: it asks Theme.lua for a part, and the part asks here.
 --
 -- Surfaces (the last argument of T.Flat and T.Panel):
@@ -11,10 +11,11 @@ local T = ns.T
 --   button   buttons
 --   box      tick boxes and text fields
 --   bar      a window's title bar: no edge
--- Only Ashen Light draws them differently; in the other looks every one is plain.
 
 local MEDIA = "Interface\\AddOns\\ZodUI\\Media\\Ashen\\" -- drawn by tools/ashen.py
 T.ASHEN = MEDIA
+T.LOGO, T.TICK = MEDIA .. "Logo", MEDIA .. "Check"
+T.FILL = MEDIA .. "Fill" -- what a progress bar is filled with
 
 local PLAIN = { bgFile = T.WHITE, edgeFile = T.WHITE, edgeSize = 1 }
 local function Edged(bg, size, inset)
@@ -22,7 +23,7 @@ local function Edged(bg, size, inset)
         insets = { left = inset, right = inset, top = inset, bottom = inset } }
 end
 -- One table for each kind, shared by every frame: T.Flat runs often and must not make garbage.
-local ASHEN = {
+local KINDS = {
     plain = PLAIN,
     panel = Edged(MEDIA .. "Panel", 12, 2),
     button = Edged(MEDIA .. "Fill", 10, 2),
@@ -31,20 +32,12 @@ local ASHEN = {
 }
 
 function T.Backdrop(kind)
-    return T.look == "ashen" and ASHEN[kind or "plain"] or PLAIN
+    return KINDS[kind or "plain"] or PLAIN
 end
 
 ---------------------------------------------------------------------------
--- Ashen Light: palette
+-- Colours of the parts
 ---------------------------------------------------------------------------
-
-local PALETTE = {
-    WINDOW = { 0.075, 0.088, 0.112 }, PANEL = { 0.098, 0.115, 0.145 }, SURFACE = { 0.145, 0.172, 0.212 },
-    HOVER = { 0.30, 0.25, 0.16 }, BORDER = { 0.46, 0.38, 0.25 },
-    TEXT = { 0.937, 0.886, 0.769 }, DIM = { 0.70, 0.67, 0.60 }, MUTED = { 0.60, 0.58, 0.53 },
-    GREEN = { 0.45, 0.80, 0.50 }, RED = { 0.93, 0.42, 0.36 }, BLUE = { 0.45, 0.66, 0.86 },
-}
-local GOLD = { 0.86, 0.72, 0.45 } -- the palette's #C5A66A, a little lighter: it is mostly small text
 
 -- A button's fill, edge and label in each state.
 T.STATES = {
@@ -67,15 +60,7 @@ function T.KindColor(kind)
     return T[T.KINDS[kind] or "GOLD"]
 end
 
--- Runs at login before any frame is built (T.ApplyLook).
-function T.ApplyAshen(accent)
-    for name, c in pairs(PALETTE) do
-        T[name][1], T[name][2], T[name][3] = c[1], c[2], c[3]
-    end
-    if not accent or accent == "gold" then T.GOLD[1], T.GOLD[2], T.GOLD[3] = GOLD[1], GOLD[2], GOLD[3] end
-    T.LOGO, T.TICK, T.FILL = MEDIA .. "Logo", MEDIA .. "Check", MEDIA .. "Fill"
-    T.inkGold, T.inkDim = "|c" .. T.Hex(T.GOLD), "|c" .. T.Hex(T.DIM)
-end
+T.inkGold, T.inkDim = "|c" .. T.Hex(T.GOLD), "|c" .. T.Hex(T.DIM)
 
 ---------------------------------------------------------------------------
 -- Type
@@ -86,7 +71,7 @@ local TITLE_FONT = "Fonts\\MORPHEUS.TTF"
 local secret = issecretvalue
 
 -- The pages write their gold and grey words with the codes |cffffd100 and |cff999999. Here those become the
--- look's own gold and grey, in the one place every text passes.
+-- palette's own gold and grey, in the one place every text passes.
 local function Ink(self, s)
     if type(s) == "string" and not (secret and secret(s)) and s:find("|cff", 1, true) then
         s = s:gsub("|cffffd100", T.inkGold):gsub("|cff999999", T.inkDim)
@@ -94,7 +79,7 @@ local function Ink(self, s)
     return self.plainSetText(self, s)
 end
 
--- A new text in Ashen Light: its ink, its colour and, for a title, its face. Returns the size it starts from.
+-- A new text: its ink, its colour and, for a title, its face. Returns the size it starts from.
 function T.StyleText(fs, font, size, flags)
     fs.plainSetText = fs.SetText
     fs.SetText = Ink
@@ -116,14 +101,7 @@ end
 
 -- Puts a button in a state: "normal", "hover", "pressed" or "off".
 function T.ButtonState(b, state)
-    if b.game or not b.SetBackdropColor then return end
-    if T.look ~= "ashen" then
-        local over = state == "hover" or state == "pressed"
-        local bg, edge = over and T.HOVER or T.SURFACE, over and T.GOLD or T.BORDER
-        b:SetBackdropColor(bg[1], bg[2], bg[3], 1)
-        b:SetBackdropBorderColor(edge[1], edge[2], edge[3], 1)
-        return
-    end
+    if not b.SetBackdropColor then return end
     local s = (b.states or T.STATES)[state]
     b:SetBackdropColor(s[1][1], s[1][2], s[1][3], 1)
     b:SetBackdropBorderColor(s[2][1], s[2][2], s[2][3], 1)
@@ -159,18 +137,16 @@ function T.Ornate(frame, color, alpha)
     FitTrim(trim)
 end
 
--- A soft light from the left, `color` fading out: a chosen row, a heading, a notice. nil in the other looks.
+-- A soft light from the left, `color` fading out: a chosen row, a heading, a notice.
 function T.Glow(parent, color, alpha, layer)
-    if T.look ~= "ashen" then return nil end
     local g = parent:CreateTexture(nil, layer or "BACKGROUND")
     g:SetTexture(MEDIA .. "Glow")
     g:SetVertexColor(color[1], color[2], color[3], alpha or 0.25)
     return g
 end
 
--- A gold line with a diamond in its middle, along the foot of `parent`. nil in the other looks.
+-- A gold line with a diamond in its middle, along the foot of `parent`.
 function T.Rule(parent)
-    if T.look ~= "ashen" then return nil end
     local line = parent:CreateTexture(nil, "OVERLAY")
     line:SetTexture(T.WHITE)
     line:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.55)

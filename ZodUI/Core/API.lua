@@ -28,7 +28,7 @@ ns.api = api
 local waiting = {}
 
 -- The palette and the widget builders ZodUI's own pages use, so a plugin looks
--- the same: Text, Panel, Flat, Window (a big window's frame, in the chosen look), Close (its close button), Button, Check, Edit, Table, Scroll, Bar, Paint,
+-- the same: Text, Panel, Flat, Window (a big window's frame), Close (its close button), Button, Check, Edit, Table, Scroll, Bar, Paint,
 -- ShowTip, HideTip, and the colours WINDOW, PANEL, SURFACE, HOVER, BORDER,
 -- GOLD (the accent), DIM, MUTED, GREEN, RED.
 api.Theme = ns.T

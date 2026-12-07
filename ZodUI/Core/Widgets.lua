@@ -210,15 +210,13 @@ local function Build(w)
     f.accent:SetTexture(T.WHITE)
     f.accent:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.9)
     f.accent:SetHeight(2)
-    local in_ = T.look == "ashen" and 6 or 1 -- clear of the cut corners
+    local in_ = 6 -- clear of the cut corners
     f.accent:SetPoint("TOPLEFT", in_, -1)
     f.accent:SetPoint("TOPRIGHT", -in_, -1)
     f.glow = T.Glow(f, T.GOLD, 0.16, "BORDER")
-    if f.glow then
-        f.glow:SetPoint("TOPLEFT", 3, -3)
-        f.glow:SetPoint("TOPRIGHT", -3, -3)
-        f.glow:SetHeight(HEAD - 3)
-    end
+    f.glow:SetPoint("TOPLEFT", 3, -3)
+    f.glow:SetPoint("TOPRIGHT", -3, -3)
+    f.glow:SetHeight(HEAD - 3)
     f.head = CreateFrame("Button", nil, f)
     f.head:SetPoint("TOPLEFT", 0, 0)
     f.head:SetPoint("TOPRIGHT", 0, 0)
@@ -330,7 +328,7 @@ local function Fill(w, rows, summary)
     local rowH = math.max(12, fontSize + 7)
     local head = db.title or Editing(w.key)
     f.head:SetShown(head)
-    if f.glow then f.glow:SetShown(head) end
+    f.glow:SetShown(head)
     f.title:SetText(w.title)
     f.count:SetText(summary or "")
     local countW = (summary and summary ~= "") and (math.ceil(T.TextWidth(f.count)) + 6) or 0

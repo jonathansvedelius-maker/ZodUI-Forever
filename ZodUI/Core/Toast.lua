@@ -43,30 +43,19 @@ local function Drop(toast)
     Layout(true)
 end
 
+local INSET = 3 -- inside the edge
+
 local function New()
     local toast = T.Panel(UIParent, T.WINDOW, 0.95)
-    -- Forever look: the game's tooltip edge in bronze, as the Dungeon Journal's small menus; the gold bar inside it.
-    local inset = 1
-    if T.look == "game" then
-        toast:SetBackdrop({ bgFile = T.WHITE, edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 12,
-            insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-        toast:SetBackdropColor(T.WINDOW[1], T.WINDOW[2], T.WINDOW[3], 0.95)
-        toast:SetBackdropBorderColor(0.57, 0.43, 0.20, 1)
-        inset = 4
-    end
-    if T.look == "ashen" then
-        inset = 3
-        toast.glow = T.Glow(toast, T.GOLD, 0.3, "BORDER")
-        toast.glow:SetPoint("TOPLEFT", 3, -3)
-        toast.glow:SetPoint("BOTTOMRIGHT", -3, 3)
-    end
-    toast.inset = inset
+    toast.glow = T.Glow(toast, T.GOLD, 0.3, "BORDER")
+    toast.glow:SetPoint("TOPLEFT", INSET, -INSET)
+    toast.glow:SetPoint("BOTTOMRIGHT", -INSET, INSET)
     toast:SetFrameStrata("DIALOG")
     toast:SetSize(300, HEIGHT)
     toast.mark = toast:CreateTexture(nil, "ARTWORK")
     toast.mark:SetTexture(T.WHITE)
     toast.mark:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
-    toast.mark:SetPoint("TOPLEFT", inset, -inset)
+    toast.mark:SetPoint("TOPLEFT", INSET, -INSET)
     toast.mark:SetSize(3, HEIGHT - 2)
     toast.icon = toast:CreateTexture(nil, "ARTWORK")
     toast.icon:SetSize(24, 24)
@@ -110,12 +99,10 @@ function ns.Toast(msg, opts)
     toast.click = opts and opts.click or nil
     toast.hint = opts and opts.hint or nil
     -- opts.icon: a picture before the words. The frames are reused, so one without puts the words back.
-    if toast.glow then -- opts.kind: what the notice tells, as a colour
-        local c = T.KindColor(opts and opts.kind)
-        toast.mark:SetVertexColor(c[1], c[2], c[3], 1)
-        toast.glow:SetVertexColor(c[1], c[2], c[3], 0.3)
-        toast:SetBackdropBorderColor(c[1] * 0.85, c[2] * 0.85, c[3] * 0.85, 1)
-    end
+    local c = T.KindColor(opts and opts.kind) -- what the notice tells, as a colour
+    toast.mark:SetVertexColor(c[1], c[2], c[3], 1)
+    toast.glow:SetVertexColor(c[1], c[2], c[3], 0.3)
+    toast:SetBackdropBorderColor(c[1] * 0.85, c[2] * 0.85, c[3] * 0.85, 1)
     local icon = opts and opts.icon
     local left = icon and 42 or 16
     if icon then toast.icon:SetTexture(icon) end
@@ -130,7 +117,7 @@ function ns.Toast(msg, opts)
     toast.text:SetWidth(width - left - 16)
     local height = math.max(HEIGHT, math.ceil(toast.text:GetStringHeight() or 0) + 16)
     toast:SetHeight(height)
-    toast.mark:SetHeight(height - 2 * (toast.inset or 1))
+    toast.mark:SetHeight(height - 2 * INSET)
     local general = ns.db and ns.db.general
     toast.left = (general and general.toastHold or HOLD) + FADE
     if general and general.toastSound and PlaySound then
