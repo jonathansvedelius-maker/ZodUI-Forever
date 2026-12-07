@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.79.2", {
+        "Fixed, for EllesmereUI: the target's portrait could be larger than yours (ZodUI_Ellesmere 0.6.2).",
+    } },
     { "0.79.1", {
         "For EllesmereUI: ZodUI_Ellesmere 0.6.1 lets you move each portrait by itself, sideways and up or down (Ornaments > Move each portrait).",
     } },

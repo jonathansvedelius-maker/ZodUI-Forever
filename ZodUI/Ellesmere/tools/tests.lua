@@ -9,7 +9,7 @@ local function ok(v, what)
     end
 end
 
-local height = 35
+local height, tall = 35, {}
 local READS = { GetHeight = true, GetFrameLevel = true, IsForbidden = true, Castbar = true, GetAttribute = true }
 local combat, timers, frames, made, popup, printed, portraits, reloads
 local noop = function() end
@@ -72,7 +72,7 @@ end
 
 -- One of EUI's frames: may be asked the methods in READS. Any other field or a write is an error.
 local function Guarded(cast, attr)
-    local real = { GetHeight = function() return height end, GetFrameLevel = function() return 5 end, IsForbidden = function() return false end,
+    local real = { GetHeight = function(f) return tall[f] or height end, GetFrameLevel = function() return 5 end, IsForbidden = function() return false end,
         Castbar = cast and { GetParent = function() return cast end }, GetAttribute = function() return attr end }
     return setmetatable({}, {
         __index = function(_, k)
@@ -497,6 +497,16 @@ ok(fm.shown and fm.points[1][1] == "LEFT" and fm.parent == EllesmereUIUnitFrames
 ns.db.portraits.focus = false
 ns.Apply()
 ok(not fm.shown, "and off")
+
+-- A taller target frame: its portrait is still as large as the player's
+tall[EllesmereUIUnitFrames_Target] = 41
+ns.Apply()
+ok(ns.medallions.target.across == med.across, "the two portraits are the same size")
+tall[EllesmereUIUnitFrames_Player] = 70
+ns.Apply()
+ok(ns.medallions.target.across == med.across and med.across == 2 * ns.db.portraitSize, "both follow the player's frame")
+tall = {}
+ns.Apply()
 
 -- Each portrait moves by itself, the same way on both sides
 local function At(m) return m.points[1][4], m.points[1][5] end

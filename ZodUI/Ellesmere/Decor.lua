@@ -205,10 +205,10 @@ local function Fit(frame)
     return math.max(0.5, math.min(2.5, h / FIT))
 end
 
--- side: "LEFT" or "RIGHT", the side of `frame` it stands on. unit: whose style.
-function ns.PaintMedallion(m, frame, level, side, unit)
+-- side: "LEFT" or "RIGHT", the side of `frame` it stands on. unit: whose style. measure: the frame whose height it follows, if another.
+function ns.PaintMedallion(m, frame, level, side, unit, measure)
     local db, theme = ns.db, ns.Theme()
-    local b, left, k = theme.colors.back, side == "LEFT", Fit(frame)
+    local b, left, k = theme.colors.back, side == "LEFT", Fit(measure or frame)
     local move = db.portraitMove[unit]
     m.across = math.floor(db.portraitSize * k + 0.5)
     m:ClearAllPoints()
@@ -314,7 +314,8 @@ function ns.ApplyDecor()
         if frame then
             any = true
             medallions[unit] = medallions[unit] or ns.NewMedallion(frame)
-            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 3, side, unit) -- above the ornament's light
+            ns.PaintMedallion(medallions[unit], frame, frame:GetFrameLevel() + LEVEL + 3, side, unit,
+                unit == "target" and Find(FRAMES.player[1]) or nil) -- as large as the player's, though its frame may be taller; above the ornament's light
             Face(unit)
         elseif medallions[unit] then
             medallions[unit]:Hide()
