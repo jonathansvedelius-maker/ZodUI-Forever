@@ -32,6 +32,8 @@ ns.DEFAULTS = {
     portraitSize = 50,
     portraitX = -2,
     portraitY = 0,
+    -- and each one's own move: right and up
+    portraitMove = { player = { x = 0, y = 0 }, target = { x = 0, y = 0 }, focus = { x = 0, y = 0 } },
 }
 
 -- A value the game keeps to itself counts as not known.

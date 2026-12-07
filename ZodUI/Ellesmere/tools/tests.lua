@@ -498,6 +498,18 @@ ns.db.portraits.focus = false
 ns.Apply()
 ok(not fm.shown, "and off")
 
+-- Each portrait moves by itself, the same way on both sides
+local function At(m) return m.points[1][4], m.points[1][5] end
+local px, py = At(med)
+local tx, ty = At(ns.medallions.target)
+ns.db.portraitMove.player.x, ns.db.portraitMove.target.x, ns.db.portraitMove.target.y = 30, 30, -20
+ns.Apply()
+local px2, py2 = At(med)
+local tx2, ty2 = At(ns.medallions.target)
+ok(px2 == px + 30 and py2 == py and tx2 == tx + 30 and ty2 == ty - 20, "a portrait moves right and up")
+for _, m in pairs(ns.db.portraitMove) do m.x, m.y = 0, 0 end
+ns.Apply()
+
 -- A style for each frame
 local to, tm, wasStyle = ns.ornaments.EllesmereUIUnitFrames_Target, ns.medallions.target, ns.db.style
 ns.db.slim, ns.db.style, ns.db.styles.target, ns.db.styles.party = true, "frozen", "ember", "none"
@@ -735,7 +747,8 @@ ns = Load(EUIMock(), { portraitSize = 58, portraitX = 9 })
 ok(ns.db.portraitSize == 50 and ns.db.portraitX == 9, "old defaults move")
 ns = Load(EUIMock(), { version = 3, portraitSize = 58, slim = false, crest = true, crestPos = {} })
 ok(ns.db.slim == true and ns.db.portraitSize == 58 and ns.db.version == 4 and ns.db.crest == nil and ns.db.crestPos == nil, "slim for all, and no crest")
-ns = Load(EUIMock(), { version = 4, portraitSize = 58, slim = false })
+ns = Load(EUIMock(), { version = 4, portraitSize = 58, slim = false, portraitMove = { target = { x = "far" } } })
+ok(ns.db.portraitMove.target.x == 0 and ns.db.portraitMove.player.y == 0, "a broken move is mended")
 ok(ns.db.slim == false and ns.db.portraitSize == 58, "a later choice stays")
 
 -- A reload in the middle of a fight

@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.79.1", {
+        "For EllesmereUI: ZodUI_Ellesmere 0.6.1 lets you move each portrait by itself, sideways and up or down (Ornaments > Move each portrait).",
+    } },
     { "0.79.0", {
         "For EllesmereUI: ZodUI_Ellesmere 0.6.0 puts frames on the cast bars, can give each unit frame a style of its own (your class on you, red on enemies: its new Styles page), follows when you resize your frames, and shows low health in the party. Update that addon too, and restart the game.",
     } },

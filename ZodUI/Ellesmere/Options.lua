@@ -154,8 +154,8 @@ local function Rows(parent, y)
             ns.Apply()
         end
     end
-    function rows.Slider(text, key, lo, hi, step)
-        Add("Slider", text, lo, hi, step, Value(key))
+    function rows.Slider(text, key, lo, hi, step, from)
+        Add("Slider", text, lo, hi, step, Value(key, from))
     end
     function rows.Dropdown(text, key, values, order, from)
         local get, set = Value(key, from)
@@ -248,6 +248,12 @@ function PAGES.Ornaments(p)
     p.Slider("Portrait size", "portraitSize", 24, 140, 1)
     p.Slider("Overlap with the frame", "portraitX", -60, 80, 1)
     p.Slider("Height offset", "portraitY", -60, 60, 1)
+    p.Header("MOVE EACH PORTRAIT")
+    for _, u in ipairs({ { "player", "Player" }, { "target", "Target" }, { "focus", "Focus" } }) do
+        local function Move() return ns.db.portraitMove[u[1]] end
+        p.Slider(u[2] .. " X (left, right)", "x", -400, 400, 1, Move)
+        p.Slider(u[2] .. " Y (down, up)", "y", -400, 400, 1, Move)
+    end
 end
 
 function PAGES.Effects(p)

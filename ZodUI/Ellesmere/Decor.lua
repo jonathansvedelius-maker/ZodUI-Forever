@@ -209,9 +209,10 @@ end
 function ns.PaintMedallion(m, frame, level, side, unit)
     local db, theme = ns.db, ns.Theme()
     local b, left, k = theme.colors.back, side == "LEFT", Fit(frame)
+    local move = db.portraitMove[unit]
     m.across = math.floor(db.portraitSize * k + 0.5)
     m:ClearAllPoints()
-    m:SetPoint(left and "RIGHT" or "LEFT", frame, side, (left and db.portraitX or -db.portraitX) * k, db.portraitY * k)
+    m:SetPoint(left and "RIGHT" or "LEFT", frame, side, ((left and db.portraitX or -db.portraitX) + move.x) * k, (db.portraitY + move.y) * k)
     m:SetSize(m.across, m.across)
     m:SetFrameLevel(level)
     m:SetAlpha(db.alpha / 100)
