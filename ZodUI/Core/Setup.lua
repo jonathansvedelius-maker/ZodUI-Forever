@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.82.0", {
+        "New, for EllesmereUI: twenty heroes, portrait rings with matching frames (ZodUI_Ellesmere 0.9.0; /zodeui, Presets).",
+    } },
     { "0.81.0", {
         "New, for EllesmereUI: Scarlet Hex, a preset in crimson and gold with portrait rings of its own (ZodUI_Ellesmere 0.8.0; /zodeui, Presets).",
     } },

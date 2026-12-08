@@ -701,6 +701,16 @@ end
 for k in pairs(ns.db.styles) do ns.db.styles[k] = "same" end
 ns.Apply()
 combat = false
+ok(#ns.HEROES == 20, "twenty heroes")
+for _, h in ipairs(ns.HEROES) do
+    ns.db.style = h[1]
+    ns.Apply()
+    local s, n, o = ns.Theme().styles[h[1]], 0, 0
+    for _, key in ipairs(ns.Theme().styleOrder) do if key == h[1] then n = n + 1 end end
+    for _, p in ipairs(ns.PRESETS) do if p[1] == h[2] and p[2].style == h[1] then o = o + 1 end end
+    ok(s.name == h[2] and n == 1 and o == 1, "hero " .. h[1] .. ": one style, one preset")
+    ok(ns.medallions.player.ring.texture == s.ring and s.ring:lower():find("ring" .. h[1], 1, true) and s.slim.ring == s.ring, "hero " .. h[1] .. " has its ring")
+end
 for i = 1, #ns.PRESETS do
     ns.UsePreset(i)
     ok(ns.Style(), "preset " .. i)

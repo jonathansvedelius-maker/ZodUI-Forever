@@ -68,6 +68,14 @@ local function Scarlet()
     return s
 end
 
+-- The heroes: a ring of their own (tools/rings.py: Ring<Key>), full and slim alike, and another style's frame. Key, name, frame.
+ns.HEROES = {
+    { "runecore", "Runecore", "Crimson" }, { "vanguard", "Vanguard", "Mage" }, { "stormforge", "Stormforge", "Frozen" }, { "raven", "Raven", "Obsidian" }, { "eagle", "Golden Eagle", "Crimson" },
+    { "verdant", "Verdant", "Hunter" }, { "violet", "Violet Orb", "Warlock" }, { "falcon", "Steel Falcon", "Horde" }, { "trickster", "Trickster", "Dragon" }, { "thunderbolt", "Thunderbolt", "Crimson" },
+    { "frostshard", "Frostshard", "Frozen" }, { "magma", "Magma", "Ember" }, { "cosmos", "Cosmos", "Amethyst" }, { "dawn", "Dawnbringer", "Alliance" }, { "engine", "Emerald Engine", "Dragon" },
+    { "ironclad", "Ironclad", "Horde" }, { "glacier", "Glacier", "Mage" }, { "seraph", "Seraph", "Ivory" }, { "abyss", "Abyss", "Ember" }, { "sorcerer", "Sorcerer", "Crimson" },
+}
+
 ns.AddTheme("ashen", {
     name = "Ashen Light",
     media = { ring = M .. "Ring", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
@@ -115,6 +123,16 @@ ns.AddTheme("ashen", {
     previewBar = M .. "BarGlass",
     profile = { bar = "sm:Ashen Glass", border = "sm:Ashen Light Slim", borderSize = 1, borderOffset = 3 },
 })
+
+for i, h in ipairs(ns.HEROES) do
+    local s, theme = Painted(h[2], h[3]), ns.themes.ashen
+    local ring = M .. "Ring" .. h[1]:gsub("^%l", string.upper)
+    local hole = i <= 5 and 0.75 or 0.78 -- the first five are painted with a wider band
+    s.ring, s.ringHole, s.ringScale = ring, hole, 1.4
+    s.slim.ring, s.slim.ringHole, s.slim.ringScale = ring, hole, 1.4
+    theme.styles[h[1]] = s
+    table.insert(theme.styleOrder, 1 + i, h[1]) -- after Scarlet Hex
+end
 
 -- Those cut from a painting by tools/bars.py
 for _, name in ipairs({ "Satin", "Gemstone", "Elixir", "Marble", "Dragonscale", "Damascus", "Aurora",

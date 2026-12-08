@@ -48,6 +48,9 @@ local PRESETS = {
     { "Moonwell", Painted("moonwell") },
     { "Dragonscale", Painted("dragon") },
 }
+for i, h in ipairs(ns.HEROES) do
+    PRESETS[#PRESETS + 1] = { header = i == 1 and "HEROES" or nil, h[2], Painted(h[1]) }
+end
 ns.PRESETS = PRESETS
 
 function ns.UsePreset(i)
