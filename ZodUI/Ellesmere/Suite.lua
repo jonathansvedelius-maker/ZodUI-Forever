@@ -495,12 +495,14 @@ function PARTS.castbars(live)
             p:SetPoint("TOPLEFT", o, "TOPLEFT")
             p:SetPoint("BOTTOMRIGHT", o, "BOTTOMRIGHT")
             p:SetFrameLevel(o:GetFrameLevel())
-            local w = math.max(26, math.min(90, (h + 2 * o.outset) * 1.7 / Tall("cap", 1)))
+            -- As high as the frame, and in over its end: its corners are cut, and a cap outside them would leave gaps.
+            local w, over = math.min(90, (h + 2 * o.outset) * 1.08 / Tall("cap", 1)), o.outset + 1
             for i, cap in ipairs(p.caps) do
                 local right = i == 2
                 ns.PaintPiece(cap, w, right)
                 cap:ClearAllPoints()
-                cap:SetPoint(right and "LEFT" or "RIGHT", p, right and "RIGHT" or "LEFT", right and -2 or 2, 0)
+                cap:SetPoint(right and "LEFT" or "RIGHT", p, right and "RIGHT" or "LEFT", right and -over or over, 0)
+                cap:SetFrameLevel(o:GetFrameLevel() + 1)
             end
             p:Show()
         end

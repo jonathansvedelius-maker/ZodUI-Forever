@@ -994,6 +994,13 @@ timers = {}
 
 -- Caps on the cast bars
 ok(Shown("castbars") == 8, "player twice, target, five bosses: " .. Shown("castbars"))
+do
+    local o = ns.casts[ERB_CastBarFrame]
+    local l, r = ns.suite.castbars[o].caps[1], ns.suite.castbars[o].caps[2]
+    local high = o.bar:GetHeight() + 2 * o.outset
+    ok(l.size[2] >= high and l.size[2] <= high * 1.1 or l.size[1] == 90, "a cap is as high as the frame")
+    ok(l.points[1][4] == 4 and r.points[1][4] == -4 and l.level == o.level + 1, "in over the frame's end")
+end
 ns.db.castbars = false
 ns.Apply()
 ok(Shown("castbars") == 0, "no frames on them, no caps")
