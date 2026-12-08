@@ -6,10 +6,10 @@ The Ashen Light theme for EllesmereUI on WoW Forever. `/zodeui` opens the settin
 `/zodeui on`, `off` and `status` work without it.
 
 - Bar and border textures, in EllesmereUI's own texture lists
-- 27 frame styles for the unit and party frames, 24 of them painted with a ring of their own, in a full and a slim edition: one for each class ("My class" picks yours on every character), the factions and more; a moving light; round portraits for player and target
+- 28 frame styles for the unit and party frames, 25 of them painted with a ring of their own, in a full and a slim edition: one for each class ("My class" picks yours on every character), the factions and more; a moving light; round portraits for player and target
 - A style for each frame, if you like: your class on yourself, red on enemies. Frames on the cast bars too, and all of it follows when you resize your frames
 - Effects that tell you something: low health (the party's too), low mana, a target nearly dead, aggro, combat, resting, elites, death and a new level. Combat and aggro light up only in a group, unless you turn off Calm while solo. `/zodeui effects` shows them all
-- The suite: painted metal round the rest of the screen, in four themes (Ashen Throne, Moonwell, Gravebound, Sunforged) with gems in your class colour. Wings beside the action bars, frames on the minimap, the chat, the damage meters, the raid and the tooltips, caps on the cast bars
+- The suite: painted metal round the rest of the screen, in five themes (Ashen Throne, Moonwell, Gravebound, Sunforged, Scarlet Hex) with gems in your class colour. Wings beside the action bars, frames on the minimap, the chat, the damage meters, the raid and the tooltips, caps on the cast bars
 - A button that makes a ZodUI Suite copy of your EllesmereUI profile, with room for the metal: bars, chat, minimap and meters come in from the screen's edge, and texts off the borders. The profile you have is not changed
 - A button that makes an Ashen Light copy of your EllesmereUI profile
 
@@ -17,4 +17,4 @@ What it may touch in EllesmereUI, and why: [docs/FEASIBILITY.md](docs/FEASIBILIT
 It lives in ZodUI's repo as `Ellesmere/` and is installed as the folder `ZodUI_Ellesmere`.
 
 Tests: `node tools/run.js` (also checks the installed EllesmereUI; run it after an EUI update).
-Textures: `python tools/textures.py`; the painted styles: `python tools/painted.py`; the bars: `python tools/bars.py`; the effects' light: `python tools/effects.py`; the suite: `python tools/suite.py` (needs scipy too).
+Textures: `python tools/textures.py`; the painted styles: `python tools/painted.py` and `python tools/rings.py`; the bars: `python tools/bars.py`; the effects' light: `python tools/effects.py`; the suite: `python tools/suite.py` (needs scipy too).

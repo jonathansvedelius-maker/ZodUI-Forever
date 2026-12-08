@@ -37,4 +37,13 @@ ns.ART = {
         divider = { file = "SuiteSunforgedDivider", w = 254, h = 53, W = 256, H = 64, gem = { 118, 19, 32, 32 } },
         pendant = { file = "SuiteSunforgedPendant", w = 126, h = 117, W = 128, H = 128, gem = { 51, 16, 32, 64 } },
     },
+    scarlet = {
+        wing = { file = "SuiteScarletWing", w = 134, h = 254, W = 256, H = 256, gem = { 81, 63, 32, 64 }, top = 0.0122, bottom = 0.8746 },
+        corner = { file = "SuiteScarletCorner", w = 128, h = 128, W = 128, H = 128, gem = { 23, 18, 32, 32 }, inset = 0.1980 },
+        small = { file = "SuiteScarletSmall", w = 64, h = 64, W = 64, H = 64, gem = { 11, 8, 16, 16 }, inset = 0.1980 },
+        crest = { file = "SuiteScarletCrest", w = 254, h = 123, W = 256, H = 128, gem = { 113, 57, 32, 64 } },
+        cap = { file = "SuiteScarletCap", w = 126, h = 99, W = 128, H = 128, gem = { 90, 31, 32, 64 } },
+        divider = { file = "SuiteScarletDivider", w = 224, h = 62, W = 256, H = 64, gem = { 104, 15, 32, 32 } },
+        pendant = { file = "SuiteScarletPendant", w = 121, h = 126, W = 128, H = 128, gem = { 49, 13, 32, 64 } },
+    },
 }

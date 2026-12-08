@@ -8,7 +8,8 @@ from scipy import ndimage as nd
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(TOOLS, "..")
-THEMES = ("ashen", "moonwell", "gravebound", "sunforged")
+THEMES = ("ashen", "moonwell", "gravebound", "sunforged", "scarlet")
+CAPPED = {"scarlet": 30}  # its corner's arms end in caps, this long: the line is what lies before them
 # piece: a point near its middle on the sheet, the canvas, the picture's most in it
 PIECES = {"Wing": ((260, 300), (256, 256), (254, 254)), "Corner": ((560, 220), (128, 128), (128, 128)),
           "Small": ((560, 220), (64, 64), (64, 64)), "Crest": ((1180, 360), (256, 128), (254, 126)),
@@ -44,7 +45,9 @@ def gem(p):
     lab, n = nd.label(nd.binary_closing(red, iterations=3))
     if not n:
         raise SystemExit("no gem")
-    biggest = 1 + int(np.argmax(nd.sum(red, lab, range(1, n + 1))))
+    # enamel may be red too, but is darker
+    bright = red & (r > 160)
+    biggest = 1 + int(np.argmax(nd.sum(bright, lab, range(1, n + 1))))
     return nd.binary_fill_holes(lab == biggest)
 
 
@@ -103,7 +106,8 @@ for theme in THEMES:
         p = find(sheet, at)
         extra = ""
         if piece in ("Corner", "Small"):  # the same corner, for where it is drawn small: the game's own shrinking flickers
-            p, inset = corner(p)
+            cap = CAPPED.get(theme, 0)
+            p, inset = corner(p[:p.shape[0] - cap, :p.shape[1] - cap])
             extra = f", inset = {inset:.4f}"
         if piece == "Wing":  # the straight side: from where to where
             # the post that meets the bar, and its ends

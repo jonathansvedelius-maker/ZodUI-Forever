@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.81.0", {
+        "New, for EllesmereUI: Scarlet Hex, a preset in crimson and gold with portrait rings of its own (ZodUI_Ellesmere 0.8.0; /zodeui, Presets).",
+    } },
     { "0.80.0", {
         "New, for EllesmereUI: the suite. ZodUI_Ellesmere 0.7.1 puts painted metal round the action bars, minimap, chat, damage meters, raid and tooltips, in four themes (/zodeui, Suite).",
         "It can also make a copy of your EllesmereUI profile with room for the metal. The profile you have is not changed.",

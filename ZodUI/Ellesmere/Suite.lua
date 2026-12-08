@@ -6,7 +6,8 @@ local ADDON, ns = ...
 
 local M = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
-ns.METALS = { { "ashen", "Ashen Throne" }, { "moonwell", "Moonwell" }, { "gravebound", "Gravebound" }, { "sunforged", "Sunforged" } }
+ns.METALS = { { "ashen", "Ashen Throne" }, { "moonwell", "Moonwell" }, { "gravebound", "Gravebound" }, { "sunforged", "Sunforged" },
+    { "scarlet", "Scarlet Hex" } }
 ns.GEMS = { { "class", "Class colour" }, { "ruby", "Ruby" }, { "sapphire", "Sapphire" }, { "emerald", "Emerald" }, { "amethyst", "Amethyst" },
     { "amber", "Amber" }, { "diamond", "Diamond" } }
 local GEM = { ruby = { 1, 0.12, 0.20 }, sapphire = { 0.20, 0.50, 1 }, emerald = { 0.16, 0.95, 0.42 }, amethyst = { 0.72, 0.36, 1 },

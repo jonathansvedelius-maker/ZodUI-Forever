@@ -611,7 +611,7 @@ ok(eui.opened == "ZodUI_Ellesmere", "/zodeui opens the page")
 
 -- Every style; each part off by itself
 for _, style in ipairs({ "corners", "slim", "ornate", "royal", "sunblade", "ivory", "obsidian", "amethyst", "crimson",
-    "prism", "frozen", "ember", "void", "moonwell", "dragon", "horde", "alliance", "legendary", "myclass" }) do
+    "prism", "frozen", "ember", "void", "moonwell", "dragon", "horde", "alliance", "legendary", "scarlet", "myclass" }) do
     ns.db.style = style
     ns.Apply()
     local o = ns.ornaments.EllesmereUIUnitFrames_Player
@@ -819,6 +819,9 @@ ok(block.crests[1].shown and not block.crests[2].shown, "the middle is free")
 ns.db.suite.gem, ns.db.suite.metal = "ruby", "sunforged"
 ns.Apply()
 ok(gem.color[1] == 1 and gem.color[2] == 0.12 and wing.art.texture:find("SuiteSunforgedWing$"), "another metal, another gem")
+for i, p in ipairs(ns.PRESETS) do if p[1] == "Scarlet Hex" then ns.UsePreset(i) end end
+ok(ns.db.style == "scarlet" and wing.art.texture:find("SuiteScarletWing$") and ns.db.suite.on == true and ns.db.suite.chat == true, "Scarlet Hex brings its metal; the suite's other settings stay")
+ok(ns.Theme().styles.scarlet.ring:find("[^m]RingScarlet$") and ns.Style(true).ring:find("SlimRingScarlet$") and MEDIA.RingScarlet and MEDIA.SlimRingScarlet, "and its rings")
 ns.db.suite.metal = "nonsense"
 ns.Apply()
 ok(wing.art.texture:find("SuiteAshenWing$") and next(ns.suiteErrors) == nil, "an unknown metal is the first")

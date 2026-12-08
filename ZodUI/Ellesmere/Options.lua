@@ -8,6 +8,13 @@ local function Painted(style)
         portraits = { player = true, target = true } }
 end
 
+-- The suite's metal goes with it; whether the suite shows is left as it is.
+local function Scarlet()
+    local p = Painted("scarlet")
+    p.suite = { metal = "scarlet", gem = "ruby" }
+    return p
+end
+
 local PRESETS = {
     { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
         portraits = { player = true, target = true } } },
@@ -26,7 +33,8 @@ local PRESETS = {
     { "Druid", Painted("druid") },
     { header = "FACTIONS", "Horde", Painted("horde") },
     { "Alliance", Painted("alliance") },
-    { header = "STYLES", "Legendary", Painted("legendary") },
+    { header = "STYLES", "Scarlet Hex", Scarlet() },
+    { "Legendary", Painted("legendary") },
     { "Royal Gold", Painted("royal") },
     { "Sunblade", Painted("sunblade") },
     { "Ivory Court", Painted("ivory") },

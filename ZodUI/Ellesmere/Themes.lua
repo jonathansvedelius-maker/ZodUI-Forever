@@ -60,6 +60,14 @@ local function Painted(name, file, board)
             ringHole = SLIM_HOLE[board], ringScale = SLIM_SCALE[board], class = class, thin = true } }
 end
 
+-- Its rings are painted by themselves (tools/rings.py); its frame is Crimson Regent's.
+local function Scarlet()
+    local s = Painted("Scarlet Hex", "Crimson")
+    s.ring, s.ringHole, s.ringScale = M .. "RingScarlet", 0.75, 1.404
+    s.slim.ring, s.slim.ringHole, s.slim.ringScale = M .. "SlimRingScarlet", 0.87, 1.43
+    return s
+end
+
 ns.AddTheme("ashen", {
     name = "Ashen Light",
     media = { ring = M .. "Ring", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
@@ -93,8 +101,9 @@ ns.AddTheme("ashen", {
         horde = Painted("Horde", "Horde", 4),
         alliance = Painted("Alliance", "Alliance", 4),
         legendary = Painted("Legendary", "Legendary", 4),
+        scarlet = Scarlet(),
     },
-    styleOrder = { "prism", "frozen", "ember", "void", "moonwell", "dragon", "royal", "sunblade", "ivory", "obsidian", "amethyst", "crimson",
+    styleOrder = { "scarlet", "prism", "frozen", "ember", "void", "moonwell", "dragon", "royal", "sunblade", "ivory", "obsidian", "amethyst", "crimson",
         "warrior", "paladin", "hunter", "rogue", "priest", "shaman", "mage", "warlock", "druid",
         "horde", "alliance", "legendary", "corners", "slim", "ornate" },
     ringHole = 0.69, -- how much of the portrait's size the face fills
