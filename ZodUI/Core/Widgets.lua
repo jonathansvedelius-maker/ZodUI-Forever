@@ -30,7 +30,7 @@ local LOOK = { on = false, scale = 100, width = 220, rows = 6, alpha = 85, text 
     combat = "show", hideEmpty = true, lock = false, grow = "down" }
 ns.WIDGET_LOOK = LOOK
 -- What the numbers may be; the edit panel steps inside the same ranges, and a saved value outside them is pulled in.
-local RANGE = { scale = { 50, 200 }, width = { 140, 480 }, rows = { 1, 12 }, text = { -2, 6 }, alpha = { 0, 100 } }
+local RANGE = { scale = { 50, 200 }, width = { 140, 480 }, rows = { 1, 20 }, text = { -2, 6 }, alpha = { 0, 100 } }
 ns.WIDGET_RANGE = RANGE
 
 local list, byKey = {}, {}

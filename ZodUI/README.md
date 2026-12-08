@@ -47,6 +47,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Hand-me-downs | A Bind on Equip item that is no upgrade for you but is one for another of your characters is said, and named again at the mailbox (with Forever Leveling BiS). `/zod handouts` | on |
 | Milestones | Small achievements of your own from what ZodUI keeps: levels, quests, dungeons, finds, gold, zones, levels without dying. `/zod milestones` | on |
 | Guild leaderboard | This week's levels, quests, dungeons and purple finds of everyone in your guild who runs ZodUI. `/zod top` | on |
+| Quest overview | Your quest log as a plan on the screen: how many quests are ready and where to hand them in, and where to do the rest, in a short walking order from where you stand. A click sets a waypoint. Places come from QuestieDB, else the game's own map. `/zod quests`, `/zod quests panel` | on |
 | Dungeon quests | The dungeons worth running at your level for the quests you have left there, the ones with blue rewards first, and where each quest starts; it says so when you stand in a zone where one starts. Reads ForeverDungeonJournal's quest lists. `/zod dungeons`, `/zod dungeons sfk` | on |
 | Dungeon prep | Entering a dungeon lists your quests for it, and with others in your group who run ZodUI, which they have too and which of theirs you lack. `/zod prep`, `/zod prep share` | on |
 | Travel | Your hearthstone and when it is ready, and the portals mages offer in chat right now. `/zod travel`, `/zod travel uc` | on |

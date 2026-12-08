@@ -44,6 +44,9 @@ ns.ACTIONS = {
         { "Who to ask along", buttons = { { "Show", "raids group" }, { "Attendance", "raids attendance" } } },
         { "Invite the ones you ran with most", field = "4", buttons = { { "Invite", "raids invite" } } },
     } },
+    { title = "Quest overview", module = "questplan", rows = {
+        { "Where to hand in and do your quests", buttons = { { "Show", "quests" }, { "Panel on/off", "quests panel" } } },
+    } },
     { title = "Dungeon quests", module = "dungeons", rows = {
         { "Dungeons worth running now, or one dungeon's quests", field = "a dungeon, or empty", buttons = { { "Show", "dungeons" } } },
     } },

@@ -165,7 +165,7 @@ check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
 check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. "Ashen\\Logo", "the minimap button shows the logo")
-check(#ns.order == 54, "54 modules, got " .. #ns.order)
+check(#ns.order == 55, "55 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -5286,6 +5286,173 @@ do
     ForeverDungeonJournal_NS, W.map, W.doneQuests, W.questLog, W.instance = saved.fdj, saved.map, saved.done, saved.log, saved.instance
     UnitFactionGroup, W.level = saved.faction, saved.level
     D.Forget()
+end
+
+---------------------------------------------------------------------------
+say("--- quest overview")
+do
+    local Q = ns.modules.questplan
+    local errorsBefore = #ns.errors
+    local saved = { log = W.questLog, map = W.map, instance = W.instance, failed = W.failedQuests, n = C_QuestLog.GetNumQuestLogEntries,
+        pos = C_Map.GetPlayerMapPosition, lib = LibQuestieDB }
+    local px, py = 62, 20
+    C_QuestLog.GetNumQuestLogEntries = function() return #(W.questLog or {}), #(W.questLog or {}) end
+    C_Map.GetPlayerMapPosition = function()
+        if W.instance then return nil end
+        return { GetXY = function() return px / 100, py / 100 end }
+    end
+    CreateVector2D = function(x, y) return { x = x, y = y } end
+    -- 1424 and 1458 lie on one continent, 1458 to the north; 1413 is overseas. 30 yards to the percent.
+    C_Map.GetWorldPosFromMapPos = function(map, v)
+        assert(type(v) == "table" and v.x and v.y, "GetWorldPosFromMapPos(map, vector)")
+        local at = ({ [1424] = { 0, 0 }, [1458] = { 0, -5000 }, [1413] = { 1, 0 } })[map]
+        if at then return at[1], { x = v.x * 3000, y = v.y * 3000 + at[2] } end
+    end
+    W.map, W.instance, W.failedQuests = 1424, nil, { [8] = true }
+    local function quest(id, title, complete, ...)
+        local o = {}
+        for _, t in ipairs({ ... }) do o[#o + 1] = { text = t[1], finished = t[2] or false } end
+        return { questID = id, title = title, level = 25, complete = complete, objectives = o }
+    end
+
+    -- No quests, then quests without QuestieDB.
+    LibQuestieDB, W.questLog = nil, {}
+    Q.Forget()
+    reset()
+    slash("quests")
+    check(printed("no quests in your log.") and Q:Card() == nil and #Q:Rows(14, true) == 0, "an empty log is no plan")
+    W.questLog = { { title = "Hillsbrad", isHeader = true }, quest(1, "Battle", false, { "Farmer slain: 3/10" }) }
+    Q.Forget()
+    reset()
+    slash("quests")
+    check(printed("1 quest, 0 ready to hand in.") and printed("No known place: Battle") and printed("With the QuestieDB addon"),
+        "without QuestieDB or a mark on the map a quest has no known place")
+    C_QuestLog.GetQuestsOnMap = function(map) return map == 1424 and { { questID = 1, x = 0.33, y = 0.40 } } or {} end
+    Q.Forget()
+    check(#Q:Plan().work == 1 and Q:Plan().work[1].spot.x == 33 and #Q:Plan().lost == 0, "the game's own mark is used")
+    C_QuestLog.GetQuestsOnMap = nil
+
+    -- With QuestieDB.
+    local npcs = {
+        [10] = { "Darthalia", { [267] = { { 62, 19 } } } }, [11] = { "Krusk", { [267] = { { 63, 20 } } } },
+        [12] = { "Faranell", { [1497] = { { 48, 69 } } } }, [13] = { "Thork", { [17] = { { 51, 30 } } } },
+        [20] = { "Hillsbrad Farmer", { [267] = { { 33, 40 }, { 34, 41 }, { 33, 41 }, { 35, 40 }, { 33, 42 }, { 34, 42 }, { 33, 39 }, { 90, 90 } } } },
+        [21] = { "Farmer Ray", { [267] = { { 34, 38 } } } }, [22] = { "Bear", { [267] = { { 40, 60 } } } },
+        [23] = { "Arugal", { [209] = { { -1, -1 } } } },
+    }
+    local quests = {
+        [1] = { o = { { { 20 }, { 21 } } } }, [2] = { o = { nil, nil, { { 500 } } } }, [3] = { f = { { 10 } } }, [4] = { f = { { 11 } } },
+        [5] = { f = { { 12 } } }, [6] = { f = { { 13 } } }, [7] = { o = { { { 23 } } } }, [9] = { o = { { { 22 } } } }, [10] = { o = "odd", f = 7 },
+    }
+    LibQuestieDB = {
+        Quest = { objectives = function(id) return quests[id] and quests[id].o end, finishedBy = function(id) return quests[id] and quests[id].f end,
+            triggerEnd = function(id) if id == 11 then error("broken") end end },
+        Npc = { name = function(id) return npcs[id] and npcs[id][1] end, spawns = function(id) return npcs[id] and npcs[id][2] end },
+        Item = { name = function() return "Farm Ledger" end, npcDrops = function(id) return id == 500 and { 20 } or nil end },
+        Object = {},
+        Support = { Get = function(name)
+            return name == "ZoneDB" and { private = {
+                areaIdToUiMapId = "return { [267] = 1424, [1497] = 1458, [17] = 1413, [209] = 310, }", areaIdToUiMapIdOverride = "return { [1] = 2 }",
+                dungeons = { [209] = { "Shadowfang Keep", nil, 130, { { 267, 10, 10 } } }, [210] = "odd" },
+            } }
+        end },
+    }
+    W.questLog = {
+        { title = "Hillsbrad", isHeader = true },
+        quest(1, "Battle of Hillsbrad", false, { "Hillsbrad Farmer slain: 3/10" }, { "Farmer Ray slain: 0/1" }),
+        quest(2, "Ledgers", false, { "Farm Ledger: 1/4" }),
+        quest(3, "Report to Darthalia", true, { "Talked: 1/1", true }),
+        quest(4, "Word to Krusk", false), -- nothing to do but see someone
+        quest(5, "Elixir", true, { "Potion: 1/1", true }),
+        quest(6, "Overseas", true, { "Sail: 1/1", true }),
+        quest(7, "Arugal Must Die", false, { "Arugal slain: 0/1" }),
+        quest(8, "Failed One", false, { "Escort: 0/1" }),
+        quest(9, "Bears", false, { "Bear slain: 2/5" }),
+        quest(10, "Odd Data", false, { "Odd: 0/1" }),
+        quest(11, "Broken Data", false, { "Broken: 0/1" }),
+    }
+    Q.Forget()
+    local p = Q:Plan()
+    check(p.total == 10 and p.ready == 4, "quests are counted, failed ones aside, one that only asks to see someone as ready: " .. p.total .. ", " .. p.ready)
+    check(#p.handins == 3 and #p.handins[1].quests == 2 and p.handins[2].quests[1].id == 5 and p.handins[3].quests[1].id == 6,
+        "hand-ins in one village are one stop, the nearest first and overseas last")
+    check(p.work[1].quests[1].id == 9 and #p.work[2].quests == 2 and #p.work == 3, "quests done in one place are one stop, the nearest place first")
+    check(p.work[2].spot.x > 32 and p.work[2].spot.x < 36, "a camp is its middle, not a stray far off: " .. p.work[2].spot.x)
+    check(p.work[3].spot.place == "Shadowfang Keep" and p.work[3].spot.map == 1424 and p.work[3].spot.x == 10, "a quest inside a dungeon is at its entrance")
+    check(#p.lost == 2, "data this does not know is a quest with no known place: " .. #p.lost)
+
+    -- What is shown.
+    local rows, summary = Q:Rows(20, true)
+    local text = {}
+    for i, r in ipairs(rows) do text[i] = plain(r.left) .. "|" .. plain(r.right or "") end
+    local shown = table.concat(text, "\n")
+    check(summary == "4 of 10 ready" and text[1] == "Hand in|3 stops" and text[2] == "1. Darthalia, Hillsbrad Foothills|2 quests  30 yd",
+        "the panel: the hand-ins with how far: " .. tostring(text[2]))
+    check(shown:find("Do now|3 places", 1, true) and shown:find("    Bear slain|2/5", 1, true) and not shown:find("Farmer Ray", 1, true)
+        and shown:find("2 more quests|no known place", 1, true), "what is left to do at the first place only:\n" .. shown)
+    check(not table.concat((function() local t = {} for i, r in ipairs((Q:Rows(20, false))) do t[i] = r.left end return t end)(), "\n"):find("Bear slain", 1, true),
+        "and not at all when that is off")
+    local few = Q:Rows(4, true)
+    check(#few == 4 and few[4].left:find("more lines", 1, true), "too many lines end with how many more")
+    W.calls = {}
+    reset()
+    rows[2].click()
+    check(printed("waypoint to Darthalia, Hillsbrad Foothills: Hillsbrad Foothills (62, 19)."), "a click on a stop sets a waypoint")
+    check(Q:Card().lines[1][2] == "4 of 10", "Home's card counts them")
+    reset()
+    slash("quests")
+    check(printed("10 quests, 4 ready to hand in.") and printed("Hand in 1. Darthalia, Hillsbrad Foothills: Report to Darthalia, Word to Krusk")
+        and printed("Do 3. Shadowfang Keep: Arugal Must Die") and not printed("With the QuestieDB addon"), "/zod quests says it in chat")
+
+    -- It stands still while you do, and follows when you walk.
+    px = 63
+    check(Q:Plan() == p, "a few steps do not reshuffle it")
+    px, py = 34, 45
+    local q = Q:Plan()
+    check(q ~= p and #q.work[1].quests == 2, "a longer walk works the order out again")
+    W.instance = { "Shadowfang Keep", "party" }
+    check(Q:Plan() == q, "inside a dungeon it keeps the last place you were seen")
+    W.instance = nil
+    W.questLog[2].objectives[1].finished = true
+    check(Q:Plan() == q, "nothing is asked again until the log changes")
+    fire("QUEST_LOG_UPDATE")
+    local after = Q:Plan()
+    check(after ~= q, "a change in the log does it")
+    W.questLog[2].objectives[2].finished = true
+    W.questLog[2].complete = true
+    fire("QUEST_LOG_UPDATE")
+    check(Q:Plan().ready == 5, "a finished quest moves to the hand-ins")
+
+    -- The order is not just the nearest next: the one behind you is taken on the way out.
+    px, py = 50, 50
+    npcs[30], npcs[31], npcs[32] = { "A", { [267] = { { 58, 50 } } } }, { "B", { [267] = { { 41, 50 } } } }, { "C", { [267] = { { 90, 50 } } } }
+    quests[30], quests[31], quests[32] = { f = { { 30 } } }, { f = { { 31 } } }, { f = { { 32 } } }
+    W.questLog = { quest(30, "A", true), quest(31, "B", true), quest(32, "C", true) }
+    Q.Forget()
+    local order = {}
+    for i, stop in ipairs(Q:Plan().handins) do order[i] = stop.quests[1].title end
+    check(table.concat(order) == "BAC", "a short way round rather than the nearest first: " .. table.concat(order))
+
+    -- The panel.
+    ns.RenderWidget("questplan")
+    check(ZodUIWidget_questplan and ZodUIWidget_questplan:IsShown() and has("3 of 3 ready", ZodUIWidget_questplan), "the panel is on the screen from the start")
+    reset()
+    slash("quests panel")
+    check(not ZodUIWidget_questplan:IsShown() and printed("off the screen"), "/zod quests panel hides it")
+    slash("quests panel")
+    check(ZodUIWidget_questplan:IsShown(), "and shows it again")
+    slash("questplan off")
+    reset()
+    slash("quests")
+    check(printed("Quest overview is off.") and not ZodUIWidget_questplan:IsShown(), "with the module off it is gone, and says so")
+    slash("questplan on")
+    ns.SetWidget("questplan", false)
+
+    check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
+    W.questLog, W.map, W.instance, W.failedQuests, LibQuestieDB = saved.log, saved.map, saved.instance, saved.failed, saved.lib
+    C_QuestLog.GetNumQuestLogEntries, C_Map.GetPlayerMapPosition = saved.n, saved.pos
+    C_Map.GetWorldPosFromMapPos, CreateVector2D = nil, nil
+    Q.Forget()
 end
 
 ---------------------------------------------------------------------------

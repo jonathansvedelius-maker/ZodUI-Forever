@@ -24,7 +24,7 @@ ns.DEFAULTS = {
     styles = { target = "same", focus = "same", pet = "same", targettarget = "same", focustarget = "same", boss = "same", party = "same" },
     castbars = true,
     -- the metal round the rest of the screen (Suite.lua)
-    suite = { on = true, only = false, metal = "ashen", gem = "class", bars = true, minimap = true, chat = true, meters = true, raid = true, tooltips = true, castbars = true,
+    suite = { on = true, only = false, metal = "ashen", gem = "class", bars = true, slimBars = false, minimap = true, chat = true, meters = true, raid = true, tooltips = true, castbars = true,
         size = 84, wing = 200, chatTabs = 18, raidTop = 16 },
     slim = true, -- the painted styles' thin edition
     size = 28,

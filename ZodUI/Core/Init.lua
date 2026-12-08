@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.82.0"
+ns.version = "0.83.0"
 ns.modules = {} -- by key
 ns.order = {} -- in load order, which is the order Settings lists them
 ns.errors = {}
@@ -218,8 +218,10 @@ ns.NEEDS = {
         what = "its map pictures (the Dungeon guide shows them for Forever's dungeons and the ones the game has no map for) and its quest lists (Dungeon quests)" },
     CodexForever = { name = "Codex Forever",
         what = "Alt-click on an item opens it there, and the search ends with a Codex line" },
+    QuestieDB = { name = "QuestieDB", better = true,
+        what = "where quests are handed in and done (Quest overview; without it: only what the game's own map marks)" },
 }
-ns.NEEDS_ORDER = { "ForeverLevelingBiS", "NaowhForever_BiS", "ForeverDungeonJournal", "CodexForever" }
+ns.NEEDS_ORDER = { "ForeverLevelingBiS", "NaowhForever_BiS", "ForeverDungeonJournal", "CodexForever", "QuestieDB" }
 
 -- One line about a needed addon: its name, whether it is on, and what it is for.
 function ns.NeedText(addon)
@@ -713,6 +715,7 @@ ns.COMMANDS = {
     { "/zod handouts", "Hand-me-downs in your bags, and whom each is for" },
     { "/zod top", "This week's levels, quests, dungeons and purple finds of your guild's ZodUI players" },
     { "/zod dungeons", "The dungeons worth running at your level for their quests; /zod dungeons sfk: one dungeon's quests and where each starts" },
+    { "/zod quests", "Where to hand in and do the quests in your log, in walking order; /zod quests panel shows or hides it on the screen" },
     { "/zod prep", "Your quests for the dungeon you are in, and who in your group has which; /zod prep share offers yours" },
     { "/zod travel", "Your hearthstone and the portals offered in chat now; /zod travel uc for one city" },
     { "/zod rules", "Say the loot rules in your group's chat; /zod rules log: who broke them" },

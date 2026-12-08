@@ -785,7 +785,7 @@ local function Place(name, l, b, r, t, hidden, scale)
     local f, s = {}, scale or 1
     local api = { GetLeft = function() return at[f][1] / s end, GetBottom = function() return at[f][2] / s end, GetRight = function() return at[f][3] / s end,
         GetTop = function() return at[f][4] / s end, GetHeight = function() return (at[f][4] - at[f][2]) / s end, GetEffectiveScale = function() return s end,
-        GetFrameLevel = function() return 10 end, IsVisible = function() return not hidden end, IsForbidden = function() return false end }
+        GetFrameLevel = function() return level[f] or 10 end, IsVisible = function() return not hidden end, IsForbidden = function() return false end }
     at[f] = { l, b, r, t }
     setmetatable(f, { __index = function(_, k) return api[k] or error("reads " .. name .. "." .. tostring(k), 2) end,
         __newindex = function(_, k) error("writes " .. name .. "." .. k, 2) end })
@@ -836,6 +836,21 @@ ns.db.suite.metal = "nonsense"
 ns.Apply()
 ok(wing.art.texture:find("SuiteAshenWing$") and next(ns.suiteErrors) == nil, "an unknown metal is the first")
 ns.db.suite.metal, ns.db.suite.gem = "ashen", "class"
+-- Slim: a thin frame instead of the wings
+do
+    local f = block.frame
+    ok(ns.DEFAULTS.suite.slimBars == false and not f.shown, "slim action bars are off from the start")
+    level[EABBar_Bar6] = 15
+    ns.db.suite.slimBars = true
+    ns.Apply()
+    ok(block.shown and f.shown and not wing.shown and not block.wings[2].shown and not block.rail.shown and not block.below.shown, "slim: no wings, a frame")
+    ok(f.level == 45 and f.corners[1].level == 45 and block.crests[1].level == 45 and f.corners[1].shown and f.corners[1].size[1] == 84, "over the buttons of every bar, its corners as large as the chat's")
+    ok(f.rails[1].shown and f.rails[3].shown and not f.rails[2].shown and f.corners[3].alpha == 0, "no line below at the screen's edge")
+    ok(block.crests[1].shown and next(ns.suiteErrors) == nil, "the ornament stays")
+    ns.db.suite.slimBars = false
+    ns.Apply()
+    ok(wing.level == 10 and block.crests[1].level == 10 and not f.shown and wing.shown and block.wings[2].shown and block.rail.shown, "and the wings come back")
+end
 -- The suite's profile: the player's own layout with room for the metal
 do
     Place("EABBar_PetBar", 900, 96, 1100, 126)
@@ -879,6 +894,15 @@ do
     Place("EllesmereUIDMFrame1", 1500, 100, 1700, 250) EllesmereUIDMFrame2 = nil
     ns.Apply()
     for _, p in pairs(ns.suite.bars) do if p.shown then ok(p.below.shown, "with room, a line below the bars") end end
+    ns.db.suite.slimBars = true
+    ns.Apply()
+    for _, p in pairs(ns.suite.bars) do if p.shown then ok(p.frame.rails[2].shown and p.frame.corners[3].alpha ~= 0 and not p.frame.rails[3].shown, "slim, with room: all four sides, the corners' arms the short ones") end end
+    ns.db.suite.size = 40
+    ns.Apply()
+    for _, p in pairs(ns.suite.bars) do if p.shown then ok(p.frame.corners[1].size[1] == 40 and p.frame.rails[3].shown, "smaller corners: lines between them") end end
+    ns.db.suite.size = 84
+    ns.db.suite.slimBars = false
+    ns.Apply()
     ns.ImportSuiteProfile()
     ok(data.EllesmereUIActionBars.barPositions.MainBar.y == -421 and data.EllesmereUIMinimap.minimap.position.x == 865 and data.EllesmereUIChat.chat.chatPosition.x == 44
         and data.EllesmereUIDamageMeters.dm.windows[1].width == 300, "with room enough nothing moves")

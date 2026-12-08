@@ -230,6 +230,9 @@ local function NewBlock(owner)
     p.wings = { ns.NewPiece(p, "wing"), ns.NewPiece(p, "wing") }
     p.rail = p:CreateTexture(nil, "BACKGROUND")
     p.below = p:CreateTexture(nil, "BACKGROUND")
+    p.frame = ns.NewPanel(p) -- slim: instead of the wings and their lines
+    p.frame:SetPoint("TOPLEFT")
+    p.frame:SetPoint("BOTTOMRIGHT")
     p.crests = { ns.NewPiece(p, "divider"), ns.NewPiece(p, "divider"), ns.NewPiece(p, "divider") }
     return p
 end
@@ -253,16 +256,8 @@ function ns.BarBlock()
     return best, rects
 end
 
--- A wing on each side, a line along the top, and one below if there is room.
-function PARTS.bars(live)
-    local best, rects = ns.BarBlock()
-    if not best then return end
-    local p = Get("bars", best.f, NewBlock)
-    if not Over(p, best) then return end
-    live[p] = true
-    local level = best.f:GetFrameLevel() -- under the buttons
-    p:SetFrameLevel(level)
-    local w, h = (best.r - best.l) / best.s, (best.t - best.b) / best.s
+-- A wing on each side, a line along the top, and one below if there is room. `line`: how far over the block it lies.
+local function Wings(p, best, level, h, line)
     local a = Art("wing")
     -- The wing's post is centred on the block, but the wing doesn't go below the screen.
     local tall = math.max(110, math.min(280, h * ns.db.suite.wing / 100))
@@ -278,9 +273,10 @@ function PARTS.bars(live)
         wing:SetPoint(right and "TOPLEFT" or "TOPRIGHT", p, right and "TOPRIGHT" or "TOPLEFT", 0, top)
         wing:SetFrameLevel(level)
     end
-    local corner, line = 64, 3 -- the rail is a corner's, this large; its line lies this far over the block
+    local corner = 64 -- the rail is a corner's, this large
     local up = line + Art("corner").inset * corner
     Rail(p.rail, "T", corner)
+    p.rail:Show()
     p.rail:ClearAllPoints()
     p.rail:SetPoint("TOPLEFT", p, "TOPLEFT", -3, up) -- into the wings' posts
     p.rail:SetPoint("BOTTOMRIGHT", p, "TOPRIGHT", 3, up - corner)
@@ -289,6 +285,43 @@ function PARTS.bars(live)
     p.below:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", -3, -up)
     p.below:SetPoint("TOPRIGHT", p, "BOTTOMRIGHT", 3, corner - up)
     p.below:SetShown(not Edges(best).B)
+    p.frame:Hide()
+end
+
+-- Slim: a thin frame with corners, no wings.
+local function Slim(p, best, level, h, line)
+    for _, wing in ipairs(p.wings) do wing:Hide() end
+    p.rail:Hide()
+    p.below:Hide()
+    p.frame:SetFrameLevel(level)
+    -- Corners as large as the chat's. On low bars the upper and the lower one's arms run into each other, and are the side by themselves.
+    local size, edges = math.min(ns.db.suite.size, math.floor(h * 0.92)), Edges(best)
+    ns.PaintPanel(p.frame, size, line, edges)
+    if not (edges.T or edges.B) and 2 * size >= h + 2 * (line + Art("corner").inset * size) then
+        p.frame.rails[3]:Hide()
+        p.frame.rails[4]:Hide()
+    end
+end
+
+local OVER = 30 -- above a bar's own level: over its buttons, whose layers EUI puts up to 20 above them
+
+function PARTS.bars(live)
+    local best, rects = ns.BarBlock()
+    if not best then return end
+    local p = Get("bars", best.f, NewBlock)
+    if not Over(p, best) then return end
+    live[p] = true
+    local level, line = best.f:GetFrameLevel(), 3 -- under the buttons
+    p:SetFrameLevel(level)
+    local w, h = (best.r - best.l) / best.s, (best.t - best.b) / best.s
+    local draw = ns.db.suite.slimBars and Slim or Wings
+    if ns.db.suite.slimBars then -- over the buttons of every bar in the block
+        for _, r in ipairs(rects) do
+            if r.l >= best.l - 4 and r.r <= best.r + 4 and r.b >= best.b - 4 and r.t <= best.t + 4 then level = math.max(level, r.f:GetFrameLevel()) end
+        end
+        level = level + OVER
+    end
+    draw(p, best, level, h, line)
     -- On the line: an ornament in the middle, or, if another bar stands there, one over each half.
     local dw = math.min(240, w * 0.26)
     local dh = Tall("divider", dw)
@@ -475,7 +508,7 @@ function PARTS.castbars(live)
 end
 
 ns.SUITE = {
-    { "bars", "Action bars", "A wing on each side of your action bars. Bars that stand edge to edge count as one." },
+    { "bars", "Action bars", "A wing on each side of your action bars, or a thin frame (Slim action bars). Bars that stand edge to edge count as one." },
     { "minimap", "Minimap", "A frame on a square minimap, a crest and a pendant on a round one." },
     { "chat", "Chat", "A frame on EllesmereUI's chat panel. A side at the edge of the screen has none." },
     { "meters", "Damage meters", "A frame on EllesmereUI's damage meters." },

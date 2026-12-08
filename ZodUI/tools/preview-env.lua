@@ -99,6 +99,33 @@ ForeverDungeonJournal_NS = {
     },
 }
 
+-- A quest log and a little of QuestieDB, so Quest overview has something to show.
+do
+    local function obj(text, done) return { text = text, finished = done or false } end
+    local log = {
+        { questID = 527, title = "Battle of Hillsbrad", objectives = { obj("Hillsbrad Farmer slain: 3/10"), obj("Farmer Ray slain: 0/1") } },
+        { questID = 528, title = "Farm Ledgers", objectives = { obj("Farm Ledger: 1/4") } },
+        { questID = 529, title = "Elixir of Suffering", objectives = {} }, { questID = 530, title = "Time To Strike", objectives = {} },
+        { questID = 531, title = "Souvenirs of Death", objectives = {} }, { questID = 532, title = "A Lost Letter", objectives = { obj("Letter found: 0/1") } },
+    }
+    local at = { [529] = { 61, 19, "Lydon" }, [530] = { 62, 20, "Darthalia" }, [531] = { 80, 45, "Keeper Bel'varil" }, [527] = { 33, 40, "Hillsbrad Farmer" },
+        [528] = { 34, 41, "Hillsbrad Farmer" } }
+    C_QuestLog.GetNumQuestLogEntries = function() return #log, #log end
+    C_QuestLog.GetInfo = function(i) return log[i] end
+    local objectives = C_QuestLog.GetQuestObjectives
+    C_QuestLog.GetQuestObjectives = function(id)
+        for _, q in ipairs(log) do if q.questID == id then return q.objectives end end
+        return objectives(id)
+    end
+    local function one(id) return at[id] and { { id } } end
+    local function tuple(id) return at[id] and { { { id } } } end
+    LibQuestieDB = {
+        Quest = { finishedBy = one, objectives = tuple },
+        Npc = { name = function(id) return at[id] and at[id][3] end, spawns = function(id) return at[id] and { [267] = { at[id] } } end },
+        Support = { Get = function() return { private = { areaIdToUiMapId = "[267] = 1424", dungeons = {} } } end },
+    }
+end
+
 -- A minimap to hang the minimap button on.
 Minimap = CreateFrame("Frame", "Minimap", UIParent, "BackdropTemplate")
 Minimap:SetSize(140, 140)

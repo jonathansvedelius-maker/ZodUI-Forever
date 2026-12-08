@@ -63,6 +63,10 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.83.0", {
+        "Quest overview: a panel on the screen with how many of your quests are ready, where to hand them in and where to do the rest, in a short walking order from where you stand. A click sets a waypoint. Places come from QuestieDB. /zod quests; /zod quests panel hides it. Restart the game to get it.",
+        "For EllesmereUI: Slim action bars puts a thin frame round your action bars instead of the wings (ZodUI_Ellesmere 0.10.0; /zodeui, Suite).",
+    } },
     { "0.82.0", {
         "New, for EllesmereUI: twenty heroes, portrait rings with matching frames (ZodUI_Ellesmere 0.9.0; /zodeui, Presets).",
     } },

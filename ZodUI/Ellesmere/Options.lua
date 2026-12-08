@@ -290,6 +290,7 @@ function PAGES.Suite(p)
     p.Toggle("Only in that profile", Suite, "only", "The suite is hidden in your other EllesmereUI profiles.")
     p.Header("WHERE")
     for _, s in ipairs(ns.SUITE) do p.Toggle(s[2], Suite, s[1], s[3]) end
+    p.Toggle("Slim action bars", Suite, "slimBars", "A thin frame round your action bars instead of the wings.")
     p.Header("SIZES")
     p.Slider("Wings (% of the bars' height)", "wing", 100, 300, 5, Suite)
     p.Slider("Corners", "size", 24, 128, 2, Suite)

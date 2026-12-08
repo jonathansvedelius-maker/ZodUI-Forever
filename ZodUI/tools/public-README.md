@@ -17,6 +17,7 @@ An optional extra, **ZodUI_Ellesmere**: painted frames, portrait rings, effects 
    Du ska få mappen `AddOns\ZodUI`, alltså inte `AddOns\ZodUI-0.64.0\ZodUI`.
 3. Installera de här addonen också:
    - **Rekommenderas:** ForeverDungeonJournal, för dungeon-kartorna och dungeon-uppdragen i ZodUI (`/zod dungeons`).
+   - **Rekommenderas:** Questie med QuestieDB, som visar ZodUI:s questöverblick var uppdragen lämnas in och görs (`/zod quests`).
    - **Valfritt:** Forever Leveling BiS (ZodUI:s Hand-me-downs och uppgraderingar i Loot shout) och Codex Forever (Alt-klick på föremål).
    - **Valfritt:** `ZodUILoad-….zip` från samma release, om du vill se vilka addons som laddar långsammast (`/zod load`). Packa upp den bredvid ZodUI; mappen heter `!!!ZodUILoad` så att spelet laddar den först.
    - **Valfritt:** `ZodUI_Ellesmere-….zip` från samma release, om du använder EllesmereUI: Ashen Light-ramar och porträtt på dina unit frames (`/zodeui`). Se [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
@@ -27,7 +28,7 @@ An optional extra, **ZodUI_Ellesmere**: painted frames, portrait rings, effects 
 
 ## Install (English)
 
-Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal is recommended (dungeon maps and `/zod dungeons`); Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` puts Ashen Light frames and portraits on your unit frames (`/zodeui`).
+Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal (dungeon maps and `/zod dungeons`) and Questie with QuestieDB (where your quests are, `/zod quests`) are recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` puts Ashen Light frames and portraits on your unit frames (`/zodeui`).
 
 ## Undead Route is retired
 
