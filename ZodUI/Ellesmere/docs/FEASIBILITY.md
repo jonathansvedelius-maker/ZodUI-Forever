@@ -23,6 +23,8 @@ EllesmereUI's licence is "all rights reserved": this addon contains none of its 
 | Frames on cast bars | Our own frame, a child of the holder of `frame.Castbar` (read only) or of `ERB_CastBarFrame` | No frame on that cast bar |
 | Fitting to a changed size | `OnSizeChanged` on **our** frame, which is anchored to EUI's | The fit waits until EUI's options close |
 | Party low health | The button's `unit` attribute (read only) and the game's own health events | That light stays dark |
+| The suite's wings and frames (Suite.lua) | Our own frames, children of named ones (`EABBar_MainBar`, `EllesmereUIDMFrame1`, `EllesmereUIRaidFrameContainer`, `Minimap`, `GameTooltip`). Where they are is read out of combat (`GetLeft` and so on) | That part is not drawn; `/zodeui status` names one that failed |
+| A frame on the chat panel | The panel has no name: its place is worked out from `ChatFrame1` and EUI's margins and set on `UIParent`. Nothing is anchored to the chat window, which would taint it | The frame lies a little off; a setting moves its top |
 | Live preview when a page first opens | `EllesmereUI:SetContentHeader`, as EUI's own pages do; `getHeaderBuilder` only serves a page shown again | The preview shows on the second visit only |
 | Profile preset | Sets known keys (`healthBarTexture`, `borderTexture`, ...) in unit tables the profile already has | EUI ignores a key it doesn't know; the old profile is untouched |
 
@@ -37,7 +39,7 @@ EllesmereUI's licence is "all rights reserved": this addon contains none of its 
 | `RegisterBorderDefaults("unitframes", ...)` | Public, but it would **replace** EUI's own table |
 | Writing `EllesmereUIDB` directly | Skips EUI's backup, migrations and reload handling |
 | Hooking EUI functions or frame scripts | Forbidden by `PLUGINS_API.md`; EUI names the addon in a popup |
-| Nameplates and raid frames | Pooled or secure-header frames that can be made in combat; no stable names to rely on |
+| Nameplates and each raid member's frame | Pooled or secure-header frames that can be made in combat; no stable names to rely on |
 
 ## An own unit frame module?
 

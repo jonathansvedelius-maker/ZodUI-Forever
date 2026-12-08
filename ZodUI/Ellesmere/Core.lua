@@ -23,6 +23,9 @@ ns.DEFAULTS = {
     -- another style on one kind of frame: "same" as style, or "who" (Themes.lua)
     styles = { target = "same", focus = "same", pet = "same", targettarget = "same", focustarget = "same", boss = "same", party = "same" },
     castbars = true,
+    -- the metal round the rest of the screen (Suite.lua)
+    suite = { on = true, only = false, metal = "ashen", gem = "class", bars = true, minimap = true, chat = true, meters = true, raid = true, tooltips = true, castbars = true,
+        size = 84, wing = 200, chatTabs = 18, raidTop = 16 },
     slim = true, -- the painted styles' thin edition
     size = 28,
     smallSize = 9, -- the most it is on the small frames
@@ -106,6 +109,7 @@ function ns.Apply()
     if not ns.db then return end
     ns.OutOfCombat("apply", function()
         ns.ApplyDecor()
+        ns.ApplySuite()
     end)
     ns.RefreshPreviews()
 end
@@ -152,6 +156,7 @@ function ns.Status()
     local found, missing = ns.FoundFrames()
     ns.Print("frames found: " .. (#found > 0 and table.concat(found, ", ") or "none") .. "."
         .. (#missing > 0 and (" Not there (off in EllesmereUI?): " .. table.concat(missing, ", ") .. ".") or ""))
+    for part, err in pairs(ns.suiteErrors) do ns.Print("the suite's " .. part .. " could not be drawn: " .. err) end
 end
 
 SLASH_ZODUIELLESMERE1 = "/zodeui"

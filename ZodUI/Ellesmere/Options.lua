@@ -104,6 +104,7 @@ end
 local function PaintPreview(p)
     PaintMock(p.player, "LEFT")
     PaintMock(p.target, "RIGHT")
+    if ns.db.enabled and ns.db.suite.on then ns.PaintPiece(p.pendant, 56) else p.pendant:Hide() end
 end
 
 function ns.RefreshPreviews()
@@ -122,6 +123,8 @@ local function BuildHeader(header, width)
     p.player:SetPoint("RIGHT", p, "CENTER", -40, 0)
     p.target = Mock(p, "Target", 0.75, 0.18, 0.14, "target")
     p.target:SetPoint("LEFT", p, "CENTER", 40, 0)
+    p.pendant = ns.NewPiece(p, "pendant") -- the suite's metal and gem
+    p.pendant:SetPoint("CENTER")
     previews[p] = true
     p:SetScript("OnShow", PaintPreview)
     PaintPreview(p)
@@ -256,6 +259,33 @@ function PAGES.Ornaments(p)
     end
 end
 
+local function Suite() return ns.db.suite end
+
+local function Choices(list)
+    local values, order = {}, {}
+    for i, c in ipairs(list) do values[c[1]], order[i] = c[2], c[1] end
+    return values, order
+end
+
+function PAGES.Suite(p)
+    p.Header("THE WHOLE SCREEN")
+    p.Toggle("Show the suite", Suite, "on", "Painted metal round your action bars, minimap, chat and more.")
+    local values, order = Choices(ns.METALS)
+    p.Dropdown("Metal", "metal", values, order, Suite)
+    values, order = Choices(ns.GEMS)
+    p.Dropdown("Gems", "gem", values, order, Suite)
+    p.Header("A PROFILE THAT FITS")
+    p.Button("Make a " .. ns.SUITE_PROFILE .. " profile", function() ns.ImportSuiteProfile() end)
+    p.Toggle("Only in that profile", Suite, "only", "The suite is hidden in your other EllesmereUI profiles.")
+    p.Header("WHERE")
+    for _, s in ipairs(ns.SUITE) do p.Toggle(s[2], Suite, s[1], s[3]) end
+    p.Header("SIZES")
+    p.Slider("Wings (% of the bars' height)", "wing", 100, 300, 5, Suite)
+    p.Slider("Corners", "size", 24, 128, 2, Suite)
+    p.Slider("Height of the chat tabs", "chatTabs", 0, 40, 1, Suite)
+    p.Slider("Room above the raid", "raidTop", 0, 40, 1, Suite)
+end
+
 function PAGES.Effects(p)
     p.Header("EFFECTS")
     p.Toggle("Calm while solo", DB, "calm", "Alone, no light for combat or aggro. A pet is not a group.")
@@ -286,7 +316,7 @@ function ns.RegisterOptions()
             key = "Theme",
             title = "Ashen Light",
             description = "Ornaments for your unit frames. The bar and border textures are in EllesmereUI's own texture lists.",
-            pages = { "Ornaments", "Styles", "Effects", "Presets" },
+            pages = { "Ornaments", "Suite", "Styles", "Effects", "Presets" },
             buildPage = function(name, parent, y)
                 local rows = Rows(parent, y)
                 PAGES[name](rows)

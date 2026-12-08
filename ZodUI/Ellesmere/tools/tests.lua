@@ -769,5 +769,226 @@ combat = false
 Fire("PLAYER_REGEN_ENABLED")
 ok(Count(ns.ornaments, true) == 17 and Count(ns.medallions, true) == 2, "and all of it after")
 
+-- The suite: a screen 2000 x 1000, its frames where `at` says, in screen pixels from the bottom left
+local at, level = {}, {}
+local function Place(name, l, b, r, t, hidden, scale)
+    local f, s = {}, scale or 1
+    local api = { GetLeft = function() return at[f][1] / s end, GetBottom = function() return at[f][2] / s end, GetRight = function() return at[f][3] / s end,
+        GetTop = function() return at[f][4] / s end, GetHeight = function() return (at[f][4] - at[f][2]) / s end, GetEffectiveScale = function() return s end,
+        GetFrameLevel = function() return 10 end, IsVisible = function() return not hidden end, IsForbidden = function() return false end }
+    at[f] = { l, b, r, t }
+    setmetatable(f, { __index = function(_, k) return api[k] or error("reads " .. name .. "." .. tostring(k), 2) end,
+        __newindex = function(_, k) error("writes " .. name .. "." .. k, 2) end })
+    _G[name] = f
+    return f
+end
+hasTarget, fightAtLogin = true, nil
+ns = Load(EUIMock())
+for name in pairs(MEDIA) do MEDIA[name] = true end
+for metal, kinds in pairs(ns.ART) do
+    for kind, a in pairs(kinds) do ok(MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
+    for kind in pairs(ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end
+end
+for _, m in ipairs(ns.METALS) do ok(ns.ART[m[1]], "metal " .. m[1]) end
+for _, s in ipairs(ns.SUITE) do ok(ns.db.suite[s[1]] == true, "part " .. s[1] .. " has its setting") end
+local function Shown(part) return Count(ns.suite[part] or {}, true) end
+ok(Shown("bars") == 0 and Shown("chat") == 0 and Shown("raid") == 0 and next(ns.suiteErrors) == nil, "nothing to draw on, nothing drawn, no error")
+
+Place("UIParent", 0, 0, 2000, 1000)
+local main = Place("EABBar_MainBar", 600, 64, 1000, 94)
+Place("EABBar_Bar2", 600, 32, 1000, 62)
+Place("EABBar_Bar3", 600, 0, 1000, 30)
+Place("EABBar_Bar4", 1002, 64, 1402, 94)
+Place("EABBar_Bar5", 1002, 32, 1402, 62)
+Place("EABBar_Bar6", 1002, 0, 1402, 30)
+Place("EABBar_Bar7", 0, 900, 900, 1000, true)
+Place("EABBar_PetBar", 900, 96, 1100, 126)
+ns.Apply()
+local block = ns.suite.bars[main]
+ok(Shown("bars") == 1 and block and block.shown, "six bars are one block")
+ok(block.points[1][4] == 0 and block.points[1][5] == 0 and block.points[2][4] == 402 and block.points[2][5] == -64, "which lies over them all")
+local wing, gem = block.wings[1], block.wings[1].gem
+ok(block.parent == main and block.level == 10 and wing.shown and block.wings[2].shown, "two wings, under the buttons")
+ok(wing.points[1][5] - wing.size[2] >= -94.01, "the wing stays on the screen")
+ok(wing.art.coord[1] == 0 and block.wings[2].art.coord[2] == 0 and gem.points[1][1] == "TOPLEFT" and block.wings[2].gem.points[1][1] == "TOPRIGHT" and gem.points[1][2] == -block.wings[2].gem.points[1][2], "the right one is mirrored, its gem too")
+ok(gem.color[2] == 0.5, "the gem in the class colour")
+ok(not block.crests[1].shown and block.crests[2].shown and block.crests[3].shown, "the pet bar stands in the middle: an ornament on each side")
+EABBar_PetBar = nil
+ns.Apply()
+ok(block.crests[1].shown and not block.crests[2].shown, "the middle is free")
+ns.db.suite.gem, ns.db.suite.metal = "ruby", "sunforged"
+ns.Apply()
+ok(gem.color[1] == 1 and gem.color[2] == 0.12 and wing.art.texture:find("SuiteSunforgedWing$"), "another metal, another gem")
+ns.db.suite.metal = "nonsense"
+ns.Apply()
+ok(wing.art.texture:find("SuiteAshenWing$") and next(ns.suiteErrors) == nil, "an unknown metal is the first")
+ns.db.suite.metal, ns.db.suite.gem = "ashen", "class"
+-- The suite's profile: the player's own layout with room for the metal
+do
+    Place("EABBar_PetBar", 900, 96, 1100, 126)
+    Place("EABBar_Bar8", 1500, 500, 1900, 530)
+    Place("Minimap", 1740, 736, 1990, 986)
+    Place("ChatFrame1", 44, 27, 616, 310)
+    Place("EllesmereUIDMFrame1", 1700, 85, 2000, 229)
+    Place("EllesmereUIDMFrame2", 1700, 8, 2000, 75, false, 0.5)
+    ns.Apply()
+    ok(not block.below.shown, "no line under bars at the screen's edge")
+    local function Pos(x, y, point) return { x = x, y = y, point = point, relPoint = point } end
+    local eui, data = ns.EUI
+    eui.DecodeImportString = function()
+        data = {
+            EllesmereUIActionBars = { bars = { MainBar = { keybindFontSize = 16 }, Bar2 = { keybindFontSize = 11 }, Bar3 = {}, x = 1 },
+                barPositions = { MainBar = Pos(-200, -421, "CENTER"), Bar2 = Pos(0, 0), PetBar = Pos(0, -389, "CENTER"), Bar8 = Pos(700, 15, "CENTER") } },
+            EllesmereUIMinimap = { minimap = { position = Pos(865, 361, "CENTER"), clockOffsetY = 10, clockScale = 2, locationOffsetY = -12, locationScale = 2 } },
+            EllesmereUIChat = { chat = { chatPosition = Pos(44, 27, "BOTTOMLEFT"), chatFontSize = 15 } },
+            EllesmereUIDamageMeters = { dm = { windows = { { width = 300, position = { x = 1700, y = 229 } }, { width = 600, position = { x = 3400, y = 150 } } } } } }
+        return { data = { addons = data } }
+    end
+    ns.ImportSuiteProfile()
+    local x, n = eui.exportArgs, 0
+    for folder in pairs(x[2]) do n = n + 1 ok(ns.FIT[folder], folder) end
+    ok(x[1] == "Mine" and n == 4 and x[3] == false and x[4] == false and x[6] == false and x[7] == false and x[8] == false, "four modules, no layout, spells, globals, overrides or skins")
+    ok(eui.import.profileName == "ZodUI Suite" and eui.import.profileName ~= "Mine" and eui.encoded.data.addons == data, "under a name of its own")
+    local ab, m, d = data.EllesmereUIActionBars, data.EllesmereUIMinimap.minimap, data.EllesmereUIDamageMeters.dm.windows
+    ok(ab.barPositions.MainBar.y == -403 and ab.barPositions.MainBar.x == -200 and ab.barPositions.PetBar.y == -371, "the bars go up, with the one that stands on them")
+    ok(ab.barPositions.Bar8.y == 15 and ab.barPositions.Bar2.y == 0 and ab.bars.MainBar.keybindFontSize == 13 and ab.bars.Bar2.keybindFontSize == 11, "a bar elsewhere stays; large key names shrink")
+    ok(m.position.x == 857 and m.position.y == 357, "the minimap comes in")
+    ok(m.clockOffsetY == -1 and m.clockScale == 1.6 and m.locationPosition == "belowMap" and m.locationScale == 1.2, "its texts leave the border")
+    local c = data.EllesmereUIChat.chat
+    ok(c.chatPosition.x == 58 and c.chatPosition.y == 44 and c.chatFontSize == 15, "the chat's panel, not its window, comes in")
+    ok(d[1].width == 282 and d[1].position.x == 1700 and d[1].position.y == 239, "the meters get narrower from the right, and go up")
+    ok(d[2].width == 564 and d[2].position.x == 3400 and d[2].position.y == 170, "in their own scale")
+    -- With room enough nothing is moved
+    Place("EABBar_MainBar", 600, 84, 1000, 114) Place("EABBar_Bar4", 1002, 84, 1402, 114)
+    Place("EABBar_Bar2", 600, 52, 1000, 82) Place("EABBar_Bar5", 1002, 52, 1402, 82)
+    Place("EABBar_Bar3", 600, 20, 1000, 50) Place("EABBar_Bar6", 1002, 20, 1402, 50)
+    Place("Minimap", 1700, 700, 1950, 950) Place("ChatFrame1", 80, 60, 600, 300)
+    Place("EllesmereUIDMFrame1", 1500, 100, 1700, 250) EllesmereUIDMFrame2 = nil
+    ns.Apply()
+    for _, p in pairs(ns.suite.bars) do if p.shown then ok(p.below.shown, "with room, a line below the bars") end end
+    ns.ImportSuiteProfile()
+    ok(data.EllesmereUIActionBars.barPositions.MainBar.y == -421 and data.EllesmereUIMinimap.minimap.position.x == 865 and data.EllesmereUIChat.chat.chatPosition.x == 44
+        and data.EllesmereUIDamageMeters.dm.windows[1].width == 300, "with room enough nothing moves")
+    -- Empty modules, broken ones, nothing to measure
+    local say, said = ns.Print, nil
+    ns.Print = function(t) said = t end
+    for _, t in ipairs({ {}, { minimap = 1, chat = 1, dm = 1, bars = 1, barPositions = 1 }, { minimap = {}, chat = {}, dm = { windows = {} }, barPositions = {} } }) do
+        eui.import = nil
+        eui.DecodeImportString = function()
+            local a = {}
+            for folder in pairs(ns.FIT) do a[folder] = t end
+            return { data = { addons = a } }
+        end
+        ns.ImportSuiteProfile()
+        ok(eui.import, "an odd profile goes through as it is")
+    end
+    eui.import = nil
+    eui.DecodeImportString = function() return { data = { addons = {} } } end
+    ns.ImportSuiteProfile()
+    ok(not eui.import and said:find("no profile made"), "no modules, no profile")
+    -- In its own profile
+    eui.GetActiveProfileName = function() return "ZodUI Suite" end
+    ns.ImportSuiteProfile()
+    ok(not eui.import and said:find("switch to your own"), "never over itself")
+    ns.Print = say
+    ns.db.suite.only = true
+    ns.Apply()
+    ok(Shown("bars") == 1, "only in its profile: there")
+    eui.GetActiveProfileName = function() return "Mine" end
+    ns.Apply()
+    ok(Shown("bars") == 0 and Shown("minimap") == 0 and Shown("chat") == 0, "and in no other")
+    ns.db.suite.only = false
+    for _, name in ipairs({ "Minimap", "ChatFrame1", "EllesmereUIDMFrame1", "EABBar_PetBar", "EABBar_Bar8" }) do _G[name] = nil end
+end
+-- Frames that don't make a rectangle stay apart; a scaled bar is where it is seen
+ok(#ns.Blocks({ { l = 0, r = 10, b = 0, t = 10 }, { l = 0, r = 12.9, b = 11, t = 20 }, { l = 0, r = 30, b = 21, t = 30 } }, 5) == 2, "blocks")
+for i = 2, 7 do _G["EABBar_Bar" .. i] = nil end
+main = Place("EABBar_MainBar", 600, 400, 1000, 440, false, 0.5)
+ns.Apply()
+block = ns.suite.bars[main]
+ok(Shown("bars") == 1 and block.shown and block.wings[1].size[2] >= 110 and block.points[2][4] == 0, "a bar of its own scale; the old block is gone")
+main = Place("EABBar_MainBar", 600, 400, 640, 800)
+ns.Apply()
+ok(Shown("bars") == 0, "no wings on a column")
+
+-- The panels
+local map = Place("Minimap", 1790, 740, 1990, 990)
+GetMinimapShape = function() return "SQUARE" end
+local chat = Place("ChatFrame1", 44, 27, 616, 310)
+local dm = Place("EllesmereUIDMFrame1", 1700, 100, 2000, 250)
+Place("EllesmereUIDMFrame2", 1700, 8, 2000, 92)
+local tip = Place("GameTooltip", 0, 0, 0, 0)
+ns.Apply()
+local mp, cp, dp = ns.suite.minimap[map], ns.suite.chat[UIParent], ns.suite.meters[dm]
+ok(mp.shown and mp.level == 10 and mp.parent == map and mp.corners[1].alpha == 1 and mp.rails[4].shown, "the minimap")
+ok(cp.parent == UIParent and cp.points[1][2] == UIParent and cp.points[1][5] == 310 + 3 + 18 - 1000 and cp.points[2][4] == 626 - 2000, "the chat's place is set on the screen, never on the chat window")
+ok(not cp.rails[3].shown and not cp.rails[2].shown and cp.rails[1].shown and cp.rails[4].shown, "no line at the screen's edge")
+ok(cp.corners[1].alpha == 0 and cp.corners[2].alpha == 1 and cp.corners[3].alpha == 0 and cp.corners[4].alpha == 0, "nor a corner")
+ok(cp.rails[1].points[1][3] == "TOPLEFT" and cp.rails[1].points[2][3] == "BOTTOMLEFT", "the line runs to the edge, and from the corner")
+ok(Shown("meters") == 1 and dp.shown and not dp.rails[4].shown and dp.corners[1].kind == "corner", "two meters, one frame")
+ok(ns.suite.tooltips[tip].corners[1].kind == "small" and ns.suite.tooltips[tip].corners[1].size[1] == 30 and not ns.suite.tooltips[tip].scripts.OnSizeChanged, "a tooltip has the small corners, and no script")
+GetMinimapShape = function() return "ROUND" end
+ns.Apply()
+ok(not mp.shown and ns.suite.round[map].crest.shown, "a round minimap")
+GetMinimapShape = nil
+
+-- The raid
+local box = Place("EllesmereUIRaidFrameContainer", 100, 400, 101, 401)
+box = Place("EllesmereUIRaidFrameContainer", 100, 400, 600, 800)
+for g = 1, 3 do Place("ERFGroupHeader" .. g, 100 + (g - 1) * 112, 470, 210 + (g - 1) * 112, 800) end
+ns.Apply()
+ok(Shown("raid") == 0, "not in a party")
+IsInRaid = function() return true end
+timers = {}
+Fire("GROUP_ROSTER_UPDATE")
+ok(#timers >= 1 and Shown("raid") == 0, "a raid: in a moment")
+for _, fn in ipairs(timers) do fn() end
+timers = {}
+local rp = ns.suite.raid[box]
+ok(rp and rp.shown and rp.crest.shown and rp.points[1][5] == 16 and rp.points[2][4] == 434 - 600 and rp.points[2][5] == 70, "one frame round three groups")
+combat = true
+made = 0
+Fire("GROUP_ROSTER_UPDATE")
+for _, fn in ipairs(timers) do fn() end
+ok(made == 0, "nothing is made or placed in a fight")
+combat = false
+Fire("PLAYER_REGEN_ENABLED")
+timers = {}
+
+-- Caps on the cast bars
+ok(Shown("castbars") == 8, "player twice, target, five bosses: " .. Shown("castbars"))
+ns.db.castbars = false
+ns.Apply()
+ok(Shown("castbars") == 0, "no frames on them, no caps")
+ns.db.castbars = true
+
+-- Places the game keeps to itself; a part that fails; off
+issecretvalue = function(v) return v == 1790 end
+ns.Apply()
+ok(not mp.shown and not ns.suite.round[map].shown and cp.shown and next(ns.suiteErrors) == nil, "a secret place is none")
+issecretvalue = nil
+GetMinimapShape = function() error("broken") end
+ns.Apply()
+ok(ns.suiteErrors.minimap and cp.shown and rp.shown, "one part fails, the rest is drawn")
+printed = {}
+Slash("status")
+ok(table.concat(printed, " "):find("minimap could not be drawn"), "and the status says so")
+GetMinimapShape = nil
+for _, s in ipairs(ns.SUITE) do ns.db.suite[s[1]] = false end
+ns.Apply()
+for part in pairs(ns.suite) do ok(Shown(part) == 0, part .. " off") end
+for _, s in ipairs(ns.SUITE) do ns.db.suite[s[1]] = true end
+ns.Apply()
+ok(cp.shown and next(ns.suiteErrors) == nil, "and on")
+ns.db.suite.on = false
+ns.Apply()
+for part in pairs(ns.suite) do ok(Shown(part) == 0, part .. " off with the suite") end
+ns.db.suite.on = true
+Slash("off")
+for part in pairs(ns.suite) do ok(Shown(part) == 0, part .. " off with the addon") end
+IsInRaid = nil
+for _, n in ipairs({ "EABBar_MainBar", "Minimap", "ChatFrame1", "EllesmereUIDMFrame1", "EllesmereUIDMFrame2", "GameTooltip", "EllesmereUIRaidFrameContainer",
+    "ERFGroupHeader1", "ERFGroupHeader2", "ERFGroupHeader3" }) do _G[n] = nil end
+
 print(("%d checks, %d failed"):format(checks, fails))
 return fails

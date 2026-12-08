@@ -56,8 +56,20 @@ else {
         need(uf, new RegExp("EllesmereUIUnitFrames_" + u + "\\b|\"EllesmereUIUnitFrames_\"|EllesmereUIUnitFrames_Boss\""), "frame " + u);
     need(uf, /frame\.Castbar = CreateCastBar/, "cast bars at frame.Castbar");
     need(uf, /uf\.Castbar and uf\.Castbar:GetParent\(\)/, "the cast bar's holder");
+    // What the suite's profile changes
+    for (const [mod, re] of [["ActionBars", /positions = EAB\.db\.profile\.barPositions/], ["ActionBars", /s\.keybindFontSize/], ["Minimap", /minimap:SetPoint\(p\.position\.point/],
+        ["Minimap", /ResolveElementAnchor\(p\.clockPosition or "top"/], ["Minimap", /ResolveElementAnchor\(p\.locationPosition or "bottom"/], ["Minimap", /belowMap\s*= \{ "TOP",/],
+        ["Chat", /cfg\.chatPosition/], ["DamageMeters", /frame:SetPoint\("TOPLEFT", UIParent, "BOTTOMLEFT", pos\.x, pos\.y\)/], ["DamageMeters", /frame:SetSize\(wdb\.width/]]) {
+        const dir = path.join(addons, "EllesmereUI" + mod);
+        if (fs.existsSync(dir)) need(all(dir), re, mod + " " + re);
+    }
     const rb = path.join(addons, "EllesmereUIResourceBars");
     if (fs.existsSync(rb)) need(all(rb), /"ERB_CastBarFrame"/, "the player's cast bar");
+    for (const [dir, re, what] of [["EllesmereUIActionBars", /"EABBar_" \.\. key/, "the action bars' names"],
+        ["EllesmereUIDamageMeters", /"EllesmereUIDMFrame" \.\. /, "the damage meters' names"], ["EllesmereUIRaidFrames", /"ERFGroupHeader" \.\. /, "the raid groups' names"],
+        ["EllesmereUIRaidFrames", /"EllesmereUIRaidFrameContainer"/, "the raid's container"], ["EllesmereUIRaidFrames", /"ERFFlatHeader"/, "the merged raid"],
+        ["EllesmereUIChat", /l = -10,\s+r = 10,\s+t = 3,/, "the chat panel's margins"]])
+        if (fs.existsSync(path.join(addons, dir))) need(all(path.join(addons, dir)), re, what);
     const rf = path.join(addons, "EllesmereUIRaidFrames");
     if (fs.existsSync(rf)) for (const f of ["ERFPartyHeader", "ERFPartySelfButton"]) need(all(rf), new RegExp(`"${f}"`), "party frame " + f);
     for (const k of src["Profile.lua"].match(/\bs\.\w+/g)) need(uf + core, new RegExp("\\b" + k.slice(2) + "\\b"), "profile key " + k.slice(2));

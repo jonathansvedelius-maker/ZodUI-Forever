@@ -300,7 +300,7 @@ function ns.ApplyDecor()
     for unit in pairs(CASTERS) do
         for bar, level in pairs(db.enabled and db.castbars and db.units[unit] and CastBars(unit) or {}) do
             local o = casts[bar] or ns.NewOrnament(bar)
-            casts[bar], live[bar], o.unit = o, true, unit
+            casts[bar], live[bar], o.unit, o.bar = o, true, unit, bar
             -- With EUI's Blizzard look the game may not let us anchor to a cast bar: then it goes without.
             if not pcall(ns.PaintOrnament, o, bar, level, CAST, unit) then o:Hide() end
         end
