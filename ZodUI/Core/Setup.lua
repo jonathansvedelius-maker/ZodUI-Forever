@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.0", {
+        "Buff back: when another player gives you a class buff, a button offers to give them yours, one click or a key (Key Bindings, ZodUI). Paladins, priests, mages and druids. Strangers are only named with friendly nameplates on. /zod buffback test shows it, /zod unlock moves it. Restart the game to get it.",
+    } },
     { "0.85.0", {
         "Seal reminder, for paladins: No seal! on the screen in a fight or with an enemy targeted. /zod seal test shows it, /zod unlock moves it. Restart the game to get it.",
         "Gathering log: every vein, herb and skin you gather, with what it gave, where and when, what today's is worth and how much that is an hour. Click one for a waypoint. /zod gather.",

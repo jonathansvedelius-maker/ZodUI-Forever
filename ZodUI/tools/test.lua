@@ -165,7 +165,7 @@ check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
 check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. "Ashen\\Logo", "the minimap button shows the logo")
-check(#ns.order == 57, "57 modules, got " .. #ns.order)
+check(#ns.order == 58, "58 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -7541,6 +7541,131 @@ do
     M:Enable()
     C_SpellBook, C_Secrets, C_UnitAuras, UnitCanAttack, IsMounted = oldBook, oldSecrets, oldAuras, oldAttack, oldMounted
     C_Spell.IsSpellUsable = nil
+    check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
+end
+
+---------------------------------------------------------------------------
+say("--- buff back")
+do
+    local M = ns.modules.buffback
+    local errorsBefore = #ns.errors
+    local known, theirs, hidden, power = {}, {}, false, 1
+    local oldBook, oldSecrets, oldAuras, oldClass, oldPower = C_SpellBook, C_Secrets, C_UnitAuras, UnitClass, UnitPowerType
+    local oldUnits, oldPlayers, oldParty = W.units, W.players, W.party
+    C_SpellBook = { IsSpellKnown = function(id) return known[id] or false end }
+    C_Secrets = { ShouldAurasBeSecret = function() return hidden end }
+    C_UnitAuras = { GetAuraDataByIndex = function(unit, i) return unit ~= "player" and theirs[i] and { name = theirs[i] } or nil end }
+    UnitPowerType = function() return power end
+    W.units = { player = "Zod", nameplate1 = "Thrall", party1 = "Jaina", target = "Gnoll" }
+    W.players = { nameplate1 = true, party1 = true }
+    W.party = {}
+    local function shown() return M.button ~= nil and M.button:IsShown() end
+    local function macro() return M.button and M.button:GetAttribute("macrotext1") end
+    local function buffed(unit, name)
+        fire("UNIT_AURA", "player", { addedAuras = { { sourceUnit = unit, name = name or "Power Word: Fortitude", isHelpful = true } } })
+    end
+    local function reset() if M.button then M:Dismiss() end end
+
+    check(_G["BINDING_NAME_CLICK ZodUIBuffBack:LeftButton"] ~= nil, "the button has a key binding name")
+    buffed("nameplate1")
+    check(not shown(), "a paladin who knows no blessing is offered nothing")
+    known[19740] = true
+    buffed("nameplate1")
+    check(shown() and macro() == "/target Thrall\n/cast Blessing of Might\n/targetlasttarget",
+        "a stranger's buff offers Might, cast by targeting them: " .. tostring(macro()))
+    check(M.button:GetAttribute("type1") == "macro" and M.button.text:GetText():find("Thrall", 1, true), "the button names them")
+    check(M.button.sub:GetText() == "for their Power Word: Fortitude", "and what they gave")
+    reset()
+    known[19742], power = true, 0
+    buffed("nameplate1")
+    check(macro() and macro():find("Blessing of Wisdom", 1, true), "a caster gets Wisdom")
+    reset()
+    known[20217] = true
+    buffed("nameplate1")
+    check(macro() and macro():find("Blessing of Kings", 1, true), "Kings when you know it")
+    reset()
+    M.db.blessing = "might"
+    buffed("nameplate1")
+    check(macro() and macro():find("Blessing of Might", 1, true), "the setting picks the blessing")
+    reset()
+    theirs = { "Greater Blessing of Might" }
+    buffed("nameplate1")
+    check(not shown(), "not when they already have it")
+    theirs = {}
+    M.db.blessing = "auto"
+
+    buffed("nameplate1", "Renew")
+    check(not shown(), "a heal over time is no class buff")
+    buffed("target")
+    check(not shown(), "a buff from a creature is left alone")
+    buffed(nil)
+    check(not shown(), "nor one the game cannot name")
+    hidden = true
+    buffed("nameplate1")
+    check(not shown(), "nothing while auras are hidden")
+    hidden = false
+    W.combat = true
+    buffed("nameplate1")
+    check(not shown(), "nothing in combat, where the button cannot be set")
+    W.combat = false
+
+    W.party = { party1 = true }
+    buffed("party1", "Arcane Intellect")
+    check(macro() == "/cast [@Jaina] Blessing of Kings", "a group member is cast on by name: " .. tostring(macro()))
+    reset()
+    M.db.group = false
+    buffed("party1", "Arcane Intellect")
+    check(not shown(), "the group can be left out")
+    M.db.group = true
+    W.party = {}
+
+    buffed("nameplate1")
+    W.combat = true
+    M.button.scripts.OnClick(M.button, "RightButton")
+    check(shown(), "a right-click in combat waits")
+    W.combat = false
+    fire("PLAYER_REGEN_ENABLED")
+    check(not shown(), "and hides it after the fight")
+
+    buffed("nameplate1")
+    M.button.scripts.OnClick(M.button, "RightButton")
+    check(not shown() and macro() == nil, "a right-click dismisses it")
+    buffed("nameplate1")
+    fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-9", 20217)
+    check(not shown(), "your blessing landing takes it away")
+    buffed("nameplate1")
+    check(not shown(), "the same player is not offered again soon after")
+    buffed("party1", "Mark of the Wild")
+    W.party = { party1 = true }
+    buffed("party1", "Mark of the Wild")
+    check(shown(), "someone else is")
+    pump(61, 0.5)
+    check(not shown(), "it goes after a minute")
+    W.party = {}
+
+    UnitClass = function() return "Mage", "MAGE", 8 end
+    known[1459], power = true, 1
+    buffed("nameplate1")
+    check(not shown(), "a mage gives no Intellect to a warrior")
+    power = 0
+    W.units.nameplate2, W.players.nameplate2 = "Anduin", true
+    buffed("nameplate2")
+    check(macro() == "/target Anduin\n/cast Arcane Intellect\n/targetlasttarget", "but does to a caster")
+    reset()
+    UnitClass = function() return "Warrior", "WARRIOR", 1 end
+    buffed("nameplate2")
+    check(not shown(), "classes without a buff are left alone")
+    UnitClass = oldClass
+    ns.MyClass()
+
+    slash("buffback test")
+    check(shown(), "/zod buffback test shows it")
+    M:Disable()
+    check(not shown(), "switching the module off hides it")
+    M:Enable()
+    C_SpellBook, C_Secrets, C_UnitAuras, UnitClass, UnitPowerType = oldBook, oldSecrets, oldAuras, oldClass, oldPower
+    W.units, W.players, W.party = oldUnits, oldPlayers, oldParty
+    ns.MyClass()
     check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
 end
 

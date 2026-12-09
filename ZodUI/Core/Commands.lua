@@ -54,6 +54,9 @@ ns.ACTIONS = {
     { title = "Seal reminder", module = "seal", rows = {
         { "The reminder on the screen", buttons = { { "Sample", "seal test" } } },
     } },
+    { title = "Buff back", module = "buffback", rows = {
+        { "The button that buffs back", buttons = { { "Sample", "buffback test" } } },
+    } },
     { title = "Dungeon prep", module = "prep", rows = {
         { "Your quests for a dungeon", field = "empty: the one you are in", buttons = { { "Show", "prep" } } },
         { "Offer your dungeon quests to the group", buttons = { { "Share", "prep share" } } },

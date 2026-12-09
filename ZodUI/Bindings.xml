@@ -24,4 +24,5 @@
         ZodUI_Guide("back")
     </Binding>
     <Binding name="CLICK ZodUIPetFeed:LeftButton" category="ZodUI"/>
+    <Binding name="CLICK ZodUIBuffBack:LeftButton" category="ZodUI"/>
 </Bindings>
