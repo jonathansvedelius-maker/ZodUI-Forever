@@ -7,15 +7,23 @@ local ADDON, ns = ...
 local M = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 ns.METALS = { { "ashen", "Ashen Throne" }, { "moonwell", "Moonwell" }, { "gravebound", "Gravebound" }, { "sunforged", "Sunforged" },
-    { "scarlet", "Scarlet Hex" } }
+    { "scarlet", "Scarlet Hex" }, { "halo", "Halo (thin lines)" } }
 ns.GEMS = { { "class", "Class colour" }, { "ruby", "Ruby" }, { "sapphire", "Sapphire" }, { "emerald", "Emerald" }, { "amethyst", "Amethyst" },
     { "amber", "Amber" }, { "diamond", "Diamond" } }
 local GEM = { ruby = { 1, 0.12, 0.20 }, sapphire = { 0.20, 0.50, 1 }, emerald = { 0.16, 0.95, 0.42 }, amethyst = { 0.72, 0.36, 1 },
     amber = { 1, 0.64, 0.12 }, diamond = { 0.90, 0.97, 1 } }
 
+-- Halo's lines (tools/halo.py). It has corners only: no wings, crests, caps or ornaments, so those parts are left out
+-- and the action bars get a thin frame.
+ns.ART.halo = {
+    corner = { file = "SuiteHaloCorner", w = 128, h = 128, W = 128, H = 128, gem = { 7, 7, 24, 24 }, inset = 0.12 },
+    small = { file = "SuiteHaloSmall", w = 64, h = 64, W = 64, H = 64, gem = { 4, 4, 12, 12 }, inset = 0.12 },
+}
+
 local function Art(kind)
     return (ns.ART[ns.db.suite.metal] or ns.ART.ashen)[kind]
 end
+ns.SuiteArt = Art
 
 local function GemColor()
     local c = GEM[ns.db.suite.gem]
@@ -48,12 +56,16 @@ end
 -- How high a picture is when it is w wide.
 local function Tall(kind, w)
     local a = Art(kind)
-    return w * a.h / a.w
+    return a and w * a.h / a.w or 0
 end
 
 -- w: how wide. right, down: mirrored, left to right or upside down.
 function ns.PaintPiece(p, w, right, down)
     local a = Art(p.kind)
+    if not a then -- this metal has no such picture
+        p:Hide()
+        return
+    end
     local k = w / a.w
     local h, g = a.h * k, a.gem
     local u, v = a.w / a.W, a.h / a.H
@@ -316,8 +328,9 @@ function PARTS.bars(live)
     local level, line = best.f:GetFrameLevel(), 3 -- under the buttons
     p:SetFrameLevel(level)
     local w, h = (best.r - best.l) / best.s, (best.t - best.b) / best.s
-    local draw = ns.db.suite.slimBars and Slim or Wings
-    if ns.db.suite.slimBars then -- over the buttons of every bar in the block
+    local slim = ns.db.suite.slimBars or not Art("wing")
+    local draw = slim and Slim or Wings
+    if slim then -- over the buttons of every bar in the block
         for _, r in ipairs(rects) do
             if r.l >= best.l - 4 and r.r <= best.r + 4 and r.b >= best.b - 4 and r.t <= best.t + 4 then level = math.max(level, r.f:GetFrameLevel()) end
         end
@@ -383,6 +396,7 @@ function PARTS.minimap(live)
         return
     end
     -- A round one: a crest on top, a pendant below
+    if not Art("crest") then return end
     local p = Get("round", map, NewRound)
     live[p] = true
     local w = (r.r - r.l) / r.s
@@ -462,7 +476,7 @@ function PARTS.raid(live)
     ns.PaintPiece(p.crest, w)
     p.crest:ClearAllPoints()
     p.crest:SetPoint("BOTTOM", p, "TOP", 0, 5 - Tall("crest", w) * 0.10)
-    p.crest:SetShown(not Edges(all).T)
+    p.crest:SetShown(Art("crest") ~= nil and not Edges(all).T)
 end
 
 -- The game sizes the tooltips, in a fight too: ours is only anchored to them.
@@ -491,6 +505,7 @@ end
 
 -- On the cast bars that have a frame (Decor.lua).
 function PARTS.castbars(live)
+    if not Art("cap") then return end
     for _, o in pairs(ns.casts) do
         local bar = o.bar
         local h = bar and o:IsShown() and (o.unit == "player" or o.unit == "target" or o.unit == "boss") and ns.Known(bar:GetHeight())
@@ -530,7 +545,7 @@ ns.SUITE_PROFILE = "ZodUI Suite"
 local function Wanted()
     local s, EUI = ns.db.suite, ns.EUI
     if not (ns.db.enabled and s.on) then return false end
-    return not s.only or not (EUI and EUI.GetActiveProfileName) or EUI.GetActiveProfileName() == ns.SUITE_PROFILE
+    return not s.only or not (EUI and EUI.GetActiveProfileName) or EUI.GetActiveProfileName() == (ns.db and ns.db.made.suite or ns.SUITE_PROFILE)
 end
 
 -- Out of combat only: call ns.Apply. After ns.ApplyDecor, whose cast bars it adds to.

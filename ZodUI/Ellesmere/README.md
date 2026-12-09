@@ -10,6 +10,9 @@ The Ashen Light theme for EllesmereUI on WoW Forever. `/zodeui` opens the settin
 - A style for each frame, if you like: your class on yourself, red on enemies. Frames on the cast bars too, and all of it follows when you resize your frames
 - Effects that tell you something: low health (the party's too), low mana, a target nearly dead, aggro, combat, resting, elites, death and a new level. Combat and aggro light up only in a group, unless you turn off Calm while solo. `/zodeui effects` shows them all
 - The suite: painted metal round the rest of the screen, in five themes (Ashen Throne, Moonwell, Gravebound, Sunforged, Scarlet Hex) with gems in your class colour. Wings beside the action bars (or a thin frame: Slim action bars), frames on the minimap, the chat, the damage meters, the raid and the tooltips, caps on the cast bars
+- A second look, Halo: thin lines that glow in your class colour instead of painted metal, on the frames and the portraits' rings, and the suite in thin lines too. Choose it under Ornaments, Look, or Presets, Halo; Ashen Light is a click back
+- Seamless swapping: `/zodeui look` switches between the looks (`/zodeui halo`, `/zodeui ashen`), and each comes back as you left it. Every EllesmereUI profile keeps its own look and styles, and they follow when EllesmereUI switches profile, by hand or for a spec
+- A profile of its own for each look (Presets, EllesmereUI profiles): the first click makes it from the profile in use, and EllesmereUI asks you to confirm the import; after that the click switches to it. The Halo profile is soft all over: a dark outline with EllesmereUI's own round corners on the unit frames, their auras, the nameplates and the raid and party frames. No profile is ever written over: a taken name gets a number ("Halo 2"). "Update the profile's look" makes one we made again from itself, with the look's latest borders and corners; the rest of it stays as you left it
 - A button that makes a ZodUI Suite copy of your EllesmereUI profile, with room for the metal: bars, chat, minimap and meters come in from the screen's edge, and texts off the borders. The profile you have is not changed
 - A button that makes an Ashen Light copy of your EllesmereUI profile
 
@@ -17,4 +20,4 @@ What it may touch in EllesmereUI, and why: [docs/FEASIBILITY.md](docs/FEASIBILIT
 It lives in ZodUI's repo as `Ellesmere/` and is installed as the folder `ZodUI_Ellesmere`.
 
 Tests: `node tools/run.js` (also checks the installed EllesmereUI; run it after an EUI update).
-Textures: `python tools/textures.py`; the painted styles: `python tools/painted.py` and `python tools/rings.py`; the bars: `python tools/bars.py`; the effects' light: `python tools/effects.py`; the suite: `python tools/suite.py` (needs scipy too).
+Textures: `python tools/textures.py`; the painted styles: `python tools/painted.py` and `python tools/rings.py`; the bars: `python tools/bars.py`; the effects' light: `python tools/effects.py`; the suite: `python tools/suite.py` (needs scipy too); Halo's lines and ring: `python tools/halo.py`.

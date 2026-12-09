@@ -102,11 +102,19 @@ function ns.NewOrnament(parent)
     return o
 end
 
--- The tint, as r, g, b: the player's, and the class colour on a style made for it.
+-- The tint, as r, g, b: the player's, and the class colour on a style made for it. A style may have a colour of its own (color),
+-- or a class's (classOf).
 local function Tint(style)
     local c = ns.db.tint
-    local _, class = UnitClass("player")
-    local k = style and style.class and ns.db.classColor and class and RAID_CLASS_COLORS[class]
+    local k
+    if style and style.color then
+        k = { r = style.color[1], g = style.color[2], b = style.color[3] }
+    elseif style and style.classOf then
+        k = RAID_CLASS_COLORS and RAID_CLASS_COLORS[style.classOf]
+    elseif style and style.class and ns.db.classColor then
+        local _, class = UnitClass("player")
+        k = class and RAID_CLASS_COLORS[class]
+    end
     if not k then return c.r, c.g, c.b end
     return c.r * k.r, c.g * k.g, c.b * k.b
 end

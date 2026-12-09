@@ -48,7 +48,8 @@ else {
     let n = 0;
     const need = (text, re, what) => { n++; if (!re.test(text)) fail("EllesmereUI no longer has " + what); };
     for (const fn of ["RegisterPlugin", "OpenPlugin", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide",
-        "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive"])
+        "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive",
+        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
         need(core + opts, new RegExp("EllesmereUI[.:]" + fn + "\\b"), fn);
     for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton"])
         need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);
@@ -73,6 +74,12 @@ else {
     const rf = path.join(addons, "EllesmereUIRaidFrames");
     if (fs.existsSync(rf)) for (const f of ["ERFPartyHeader", "ERFPartySelfButton"]) need(all(rf), new RegExp(`"${f}"`), "party frame " + f);
     for (const k of src["Profile.lua"].match(/\bs\.\w+/g)) need(uf + core, new RegExp("\\b" + k.slice(2) + "\\b"), "profile key " + k.slice(2));
+    // The soft look's keys, where EUI reads them
+    const np = path.join(addons, "EllesmereUINameplates");
+    if (fs.existsSync(np)) for (const k of ["cornerRadius", "cornerRadiusAuras", "wrapBorderCastbar", "healthBarTexture"]) need(all(np), new RegExp(`\\bp\\.${k}\\b`), "nameplate key " + k);
+    if (fs.existsSync(rf)) for (const k of ["cornerRadius", "borderTexture", "healthBarTexture", "borderColor", "borderAlpha", "borderSize", "borderClassColored"]) need(all(rf), new RegExp(`\\b${k}\\b`), "raid frame key " + k);
+    for (const k of ["cornerRadius", "auraBorderCornerRadius", "auraBorderTexture"]) need(uf, new RegExp(`\\b${k}\\b`), "unit frame key " + k);
+    need(core, /STYLE_OK = \{ solid = true, glow = true, shadow = true \}/, "rounding on its solid, glow and shadow borders");
     console.log(n + " things checked in the installed EllesmereUI, plugin API " + ((core.match(/PLUGIN_API_VERSION\s*=\s*(\d+)/) || [])[1] || "?"));
 }
 console.log(bad ? bad + " FAILED" : "All good");

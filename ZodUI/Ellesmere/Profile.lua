@@ -5,10 +5,11 @@ local _, ns = ...
 -- The profile they had is not changed.
 
 local FOLDER = "EllesmereUIUnitFrames"
+local ROUND = { solid = true, glow = true, shadow = true } -- the borders EUI rounds
 
 -- Changes the copy's unit tables, those it has. Returns how many.
 function ns.ThemeUnitFrames(data, look)
-    local n = 0
+    local n, soft = 0, look.soft
     for _, u in ipairs(ns.UNITS) do
         local s = data[u[1]]
         if type(s) == "table" then
@@ -17,29 +18,76 @@ function ns.ThemeUnitFrames(data, look)
             s.borderTexture = look.border
             s.borderSize = look.borderSize
             s.borderSizePx = false -- an exact size belongs to the border it was chosen for
-            s.borderColor = { r = 1, g = 1, b = 1 }
-            s.borderAlpha = 1
+            local c = look.borderColor or { r = 1, g = 1, b = 1 }
+            s.borderColor = { r = c.r, g = c.g, b = c.b }
+            s.borderAlpha = look.borderAlpha or 1
             s.borderTextureOffset, s.borderTextureOffsetY = look.borderOffset, look.borderOffset
             s.borderTextureShiftX, s.borderTextureShiftY = 0, 0
-            s.borderClassColored, s.borderGradientEnabled = false, false
+            s.borderClassColored, s.borderGradientEnabled = look.classColored or false, false
+            if soft then
+                s.cornerRadius = soft.frames
+                s.auraBorderCornerRadius = soft.auras
+                if not ROUND[s.auraBorderTexture or "solid"] then s.auraBorderTexture = "solid" end
+            end
         end
     end
     return n
 end
 
--- The import string, or nil and why not.
-function ns.BuildProfile()
+-- Sets a raid frame setting, and the party's own copy of it where the party has one.
+local function Both(t, key, v)
+    t[key] = v
+    if t["party_" .. key] ~= nil then t["party_" .. key] = v end
+end
+
+-- The soft look on what we cannot draw on ourselves: EUI's nameplates and raid frames, by their own settings.
+local SOFTEN = {
+    EllesmereUINameplates = function(t, look)
+        t.cornerRadius = look.soft.plates
+        t.cornerRadiusAuras = true -- the auras' corners as the plate's
+        t.wrapBorderCastbar = false -- EUI rounds no border wrapped round the cast bar
+        t.healthBarTexture = look.bar
+    end,
+    EllesmereUIRaidFrames = function(t, look)
+        Both(t, "healthBarTexture", look.bar)
+        if not ROUND[t.borderTexture or "solid"] then Both(t, "borderTexture", "solid") end
+        Both(t, "cornerRadius", look.soft.raid)
+        if look.borderColor then -- the same dark outline, the party's own included
+            local c = look.borderColor
+            Both(t, "borderColor", { r = c.r, g = c.g, b = c.b })
+            Both(t, "borderAlpha", look.borderAlpha or 1)
+            Both(t, "borderSize", look.borderSize)
+            Both(t, "borderClassColored", false)
+            t.party_borderColor = t.party_borderColor and { r = c.r, g = c.g, b = c.b } -- a table each: EUI may change one in place
+        end
+    end,
+}
+ns.SOFTEN = SOFTEN
+
+-- The import string for a look's profile, made from the profile in use, or nil and why not.
+function ns.BuildProfile(key)
     local EUI = ns.EUI
     if not (EUI and EUI.GetActiveProfileName and EUI.ExportProfile and EUI.DecodeImportString and EUI.EncodePayload) then
         return nil, "this EllesmereUI can't hand out its profile"
     end
-    -- Unit Frames only: no layout, cooldown spells, global settings, overrides or window skins.
-    local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), { [FOLDER] = true }, false, false, nil, false, false, false)
+    local look = (ns.themes[key] or ns.Theme()).profile
+    -- Only what the look changes: no layout, cooldown spells, global settings, overrides or window skins. The rest comes from the
+    -- profile in use, as EUI imports it.
+    local want = { [FOLDER] = true }
+    if look.soft then
+        for folder in pairs(SOFTEN) do want[folder] = true end
+    end
+    local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), want, false, false, nil, false, false, false)
     local payload = exported and EUI.DecodeImportString(exported)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
     local data = type(addons) == "table" and addons[FOLDER]
     if type(data) ~= "table" then return nil, "the Unit Frames module is off" end
-    if ns.ThemeUnitFrames(data, ns.Theme().profile) == 0 then return nil, "the profile has no unit frames" end
+    if ns.ThemeUnitFrames(data, look) == 0 then return nil, "the profile has no unit frames" end
+    if look.soft then
+        for folder, fn in pairs(SOFTEN) do
+            if type(addons[folder]) == "table" then fn(addons[folder], look) end
+        end
+    end
     local str = EUI.EncodePayload(payload)
     if not str then return nil, "EllesmereUI could not encode the profile" end
     return str
@@ -52,11 +100,63 @@ StaticPopupDialogs["ZODUI_ELLESMERE_RELOAD"] = {
     OnAccept = function() ReloadUI() end,
     timeout = 0, whileDead = true, hideOnEscape = true,
 }
+StaticPopupDialogs["ZODUI_ELLESMERE_SWITCHED"] = {
+    text = "This profile has its own font, window skins or style. Reload the interface to show them?",
+    button1 = "Reload now",
+    button2 = "Later",
+    OnAccept = function() ReloadUI() end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
 
-local function Import(build, name)
+-- EUI's profiles, by name.
+local function Profiles()
+    local EUI = ns.EUI
+    if not (EUI and EUI.GetProfileList) then return {} end
+    local _, list = EUI.GetProfileList()
+    return type(list) == "table" and list or {}
+end
+
+-- `base`, or `base 2`, `base 3` and so on: a name no profile has. EUI's import writes over one of the same name.
+function ns.FreeName(base)
+    local list = Profiles()
+    if list[base] == nil then return base end
+    for i = 2, 99 do
+        if list[base .. " " .. i] == nil then return base .. " " .. i end
+    end
+end
+
+-- The profile we made for `key` (a look's key, or "suite"), if it is still there.
+function ns.OurProfile(key)
+    local name = ns.db and ns.db.made[key]
+    return name and Profiles()[name] ~= nil and name or nil
+end
+
+-- Switches EUI to the profile `name`, as EUI's own profile list does; ours follows.
+function ns.SwitchTo(name)
+    local EUI = ns.EUI
+    if InCombatLockdown() then return ns.Print("not in combat.") end
+    if not (EUI and EUI.SwitchProfile and EUI.GetActiveProfileName) then return ns.Print("this EllesmereUI can't switch profiles for an addon.") end
+    if EUI.GetActiveProfileName() == name then return ns.Print("you are in the " .. name .. " profile.") end
+    local data, reload = Profiles()[name], false
+    for _, f in ipairs({ "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle" }) do
+        if EUI[f] then
+            local ok, changes = pcall(EUI[f], data)
+            reload = reload or (ok and changes and true) or false
+        end
+    end
+    local ok = pcall(EUI.SwitchProfile, name)
+    if not ok or EUI.GetActiveProfileName() ~= name then return ns.Print("EllesmereUI did not switch to " .. name .. ".") end
+    if EUI.RefreshAllAddons then pcall(EUI.RefreshAllAddons, true) end
+    ns.Apply()
+    ns.Print("the " .. name .. " profile is on. Your other profiles are as they were.")
+    if reload then StaticPopup_Show("ZODUI_ELLESMERE_SWITCHED") end
+end
+
+local function Import(build, name, key)
     local EUI = ns.EUI
     if InCombatLockdown() then return ns.Print("not in combat.") end
     if not (EUI and EUI.ImportProfileInteractive) then return ns.Print("this EllesmereUI takes no profiles from addons.") end
+    if not name then return ns.Print("no profile made: too many profiles of that name.") end
     local ok, str, why = pcall(build)
     if not ok then str, why = nil, "EllesmereUI's profiles have changed" end
     if not str then return ns.Print("no profile made: " .. why .. ".") end
@@ -65,13 +165,37 @@ local function Import(build, name)
         profileName = name,
         source = "ZodUI Ellesmere Extension",
         callback = function(done)
-            if done then StaticPopup_Show("ZODUI_ELLESMERE_RELOAD") else ns.Print("no profile imported.") end
+            if not done then return ns.Print("no profile imported.") end
+            -- The player may have named it otherwise in EUI's import page: then it is the one EUI is in
+            local made = Profiles()[name] ~= nil and name or EUI.GetActiveProfileName and EUI.GetActiveProfileName()
+            if key and ns.db and made then ns.db.made[key] = made end
+            StaticPopup_Show("ZODUI_ELLESMERE_RELOAD")
         end,
     })
     if started == false then ns.Print("EllesmereUI did not start the import: " .. tostring(reason) .. ".") end
 end
 
-function ns.ImportProfile() Import(ns.BuildProfile, ns.Theme().name) end
+-- A look's own profile: made the first time, from the profile in use, under a name no profile has; after that, switched to.
+function ns.UseLookProfile(key)
+    key = ns.themes[key] and key or ns.db.theme
+    local name = ns.OurProfile(key)
+    if name then return ns.SwitchTo(name) end
+    Import(function() return ns.BuildProfile(key) end, ns.FreeName(ns.themes[key].name), key)
+end
+function ns.ImportProfile() ns.UseLookProfile(ns.db.theme) end
+
+-- A look's profile made again from itself, with the look's latest bars, borders and corners; the rest of it as you left it. Only our
+-- own profile, under its own name: EUI's import writes it over, as it does for the addon that asks for that name. EUI fills what the
+-- import leaves out from the profile in use, so it is switched to first.
+function ns.UpdateLookProfile(key)
+    local name, EUI = ns.OurProfile(key), ns.EUI
+    if not name then return ns.UseLookProfile(key) end
+    if EUI.GetActiveProfileName() ~= name then
+        ns.SwitchTo(name)
+        if EUI.GetActiveProfileName() ~= name then return end
+    end
+    Import(function() return ns.BuildProfile(key) end, name, key)
+end
 
 ---------------------------------------------------------------------------
 -- The suite's profile: the same way, the player's own layout with room for the metal
@@ -170,7 +294,8 @@ function ns.BuildSuiteProfile()
         return nil, "this EllesmereUI can't hand out its profile"
     end
     -- The frames are measured where they stand: in the suite's own profile there is nothing to do, and over itself it can't be imported.
-    if EUI.GetActiveProfileName() == ns.SUITE_PROFILE then return nil, "you are in the " .. ns.SUITE_PROFILE .. " profile; switch to your own first" end
+    local mine = ns.db.made.suite or ns.SUITE_PROFILE
+    if EUI.GetActiveProfileName() == mine then return nil, "you are in the " .. mine .. " profile; switch to your own first" end
     local screen = ns.Rect(UIParent)
     if not screen then return nil, "the screen has no size" end
     local want = {}
@@ -187,4 +312,9 @@ function ns.BuildSuiteProfile()
     return str
 end
 
-function ns.ImportSuiteProfile() Import(ns.BuildSuiteProfile, ns.SUITE_PROFILE) end
+-- The same: made once, then switched to.
+function ns.ImportSuiteProfile()
+    local name = ns.OurProfile("suite")
+    if name then return ns.SwitchTo(name) end
+    Import(ns.BuildSuiteProfile, ns.FreeName(ns.SUITE_PROFILE), "suite")
+end

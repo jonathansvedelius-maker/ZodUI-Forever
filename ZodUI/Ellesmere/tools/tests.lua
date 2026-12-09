@@ -100,7 +100,7 @@ local function EUIMock()
     function e:SetContentHeader(fn) e.header = fn fn(Widget(), 800) end
     function e:RefreshPage() e.refreshed = e.refreshed + 1 end
     function e:RegisterOnHide(fn) e.onHide = fn end
-    function e.GetActiveProfileName() return "Mine" end
+    function e.GetActiveProfileName() return e.profileName or "Mine" end
     function e.ExportProfile(name, folders, ...)
         e.exportArgs = { name, folders, ... }
         return "str"
@@ -228,7 +228,9 @@ ns.media["statusbar:Ashen Glass"] = nil
 ok(ns.MediaStatus() == "refused Ashen Glass", "a texture turned away is named")
 ns.media["statusbar:Ashen Glass"] = glass
 for _, theme in pairs(ns.themes) do
-    ok(ns.media["statusbar:" .. theme.profile.bar:match("sm:(.*)")] and ns.media["border:" .. theme.profile.border:match("sm:(.*)")], "profile textures exist")
+    local border = theme.profile.border:match("sm:(.*)")
+    ok(ns.media["statusbar:" .. theme.profile.bar:match("sm:(.*)")] and (border and ns.media["border:" .. border] or ({ solid = true, glow = true, shadow = true })[theme.profile.border]),
+        "profile textures exist, or EUI's own border")
     for _, key in ipairs(theme.styleOrder) do
         local style = theme.styles[key]
         ok(MEDIA[style.file:match("([^\\]+)$")], "style file " .. key)
@@ -478,6 +480,8 @@ ok(med.across == ns.db.portraitSize, "not in a fight")
 combat = false
 Fire("PLAYER_REGEN_ENABLED")
 ok(med.across == 2 * ns.db.portraitSize and med.points[1][4] == 2 * ns.db.portraitX, "a portrait twice as large")
+ok(#timers == 1, "after a fight: a look whether EUI switched its profile")
+timers = {}
 uo.scripts.OnSizeChanged(uo, 210 + 2 * uo.outset, 70 + 2 * uo.outset)
 ok(#timers == 0, "the same size is no change")
 issecretvalue = function() return true end
@@ -675,6 +679,13 @@ for _, page in ipairs(module.pages) do
                 row[3](key)
                 ok(row[2]() == key, "dropdown " .. key)
             end
+            if text == "Look" then -- Halo lacks the painted styles the other lists try: back to Ashen Light
+                ns.UseTheme("ashen")
+                ns.Apply()
+            elseif text == "Metal" then -- Halo's metal has no wings or crests: back to the metal the list used to end on
+                ns.db.suite.metal = "scarlet"
+                ns.Apply()
+            end
         elseif row.kind == "ColorPicker" then
             row[2](0.1, 0.2, 0.3)
             local r, g, b = row[1]()
@@ -683,6 +694,10 @@ for _, page in ipairs(module.pages) do
         end
     end
 end
+-- The Look and Metal lists end on Halo: back to where the rest begins (the Metal list used to end on Scarlet Hex)
+ns.UseTheme("ashen")
+ns.db.suite.metal = "scarlet"
+ns.Apply()
 eui.prebuild, eui.header = true, nil
 module.buildPage("Ornaments", Widget(), -6)
 ok(eui.header == nil, "no preview set for the search")
@@ -716,7 +731,7 @@ for i = 1, #ns.PRESETS do
     ok(ns.Style(), "preset " .. i)
 end
 ns.db.portraits.player = false
-ns.UsePreset(3)
+for i, p in ipairs(ns.PRESETS) do if p[1] == "Grand" then ns.UsePreset(i) end end
 ok(ns.db.portraits.player == true, "a preset is not changed by its use")
 
 module.onReset()
@@ -743,6 +758,85 @@ Quiet(ns.ImportProfile)
 eui.DecodeImportString = function() return { data = {} } end
 Quiet(ns.ImportProfile)
 ok(eui.import == nil, "no import in combat, or when EUI's profiles change")
+
+-- A profile for each look: made once under a free name, then switched to; none written over
+do
+    local e = EUIMock()
+    e.profiles = { Mine = {}, ["Ashen Light"] = { theirs = true } }
+    function e.GetProfileList() return {}, e.profiles end
+    function e.SwitchProfile(n) if e.profiles[n] then e.profileName = n end end
+    function e.RefreshAllAddons(budgeted) e.refreshedAll = budgeted end
+    function e.ProfileChangesFont(d) return d and d.font end
+    function e.DecodeImportString()
+        return { data = { addons = {
+            EllesmereUIUnitFrames = { player = { borderTexture = "pixels", auraBorderTexture = "pixels" }, target = { auraBorderTexture = "glow" } },
+            EllesmereUINameplates = { cornerRadius = 0, wrapBorderCastbar = true },
+            EllesmereUIRaidFrames = { borderTexture = "pixels", cornerRadius = 0, party_cornerRadius = 2, party_borderColor = { r = 1, g = 0, b = 0 } } } } }
+    end
+    ns = Load(e)
+    ns.UseLookProfile("ashen")
+    ok(e.import.profileName == "Ashen Light 2", "a name no profile has: EUI would write over theirs")
+    ok(e.exportArgs[2].EllesmereUINameplates == nil and e.encoded.data.addons.EllesmereUIUnitFrames.player.cornerRadius == nil,
+        "Ashen Light: its bars and borders only")
+    e.profiles["Ashen Light 2"] = {}
+    e.import.callback(true)
+    ok(ns.db.made.ashen == "Ashen Light 2" and e.profiles["Ashen Light"].theirs, "made, and theirs is as it was")
+    e.import = nil
+    Quiet(function() ns.UseLookProfile("ashen") end)
+    ok(e.import == nil and e.profileName == "Ashen Light 2" and e.refreshedAll == true, "the second click switches to it")
+    ok(printed[#printed]:find("Ashen Light 2", 1, true), "and says so")
+
+    ns.UseLookProfile("halo")
+    local x = e.exportArgs[2]
+    ok(x.EllesmereUIUnitFrames and x.EllesmereUINameplates and x.EllesmereUIRaidFrames, "Halo: the nameplates and raid frames too")
+    local d = e.encoded.data.addons
+    local pl, tg = d.EllesmereUIUnitFrames.player, d.EllesmereUIUnitFrames.target
+    ok(pl.healthBarTexture == "sm:Halo Smooth" and pl.borderTexture == "solid" and pl.borderClassColored == false and pl.cornerRadius == 8,
+        "soft unit frames: a solid border, round corners")
+    ok(pl.borderColor.r < 0.1 and pl.borderAlpha == 0.9 and pl.borderSize == 2 and pl.borderColor ~= tg.borderColor, "a dark outline, a table each")
+    ok(pl.auraBorderCornerRadius == 4 and pl.auraBorderTexture == "solid" and tg.auraBorderTexture == "glow", "round auras, on a border EUI rounds")
+    local np, rf = d.EllesmereUINameplates, d.EllesmereUIRaidFrames
+    ok(np.cornerRadius == 4 and np.cornerRadiusAuras == true and np.wrapBorderCastbar == false and np.healthBarTexture == "sm:Halo Smooth", "soft nameplates and their auras")
+    ok(rf.cornerRadius == 8 and rf.party_cornerRadius == 8 and rf.borderTexture == "solid" and rf.party_borderTexture == nil, "soft raid frames, the party's own too")
+    ok(rf.borderColor.r < 0.1 and rf.party_borderColor.r < 0.1 and rf.party_borderColor ~= rf.borderColor and rf.borderSize == 2, "with the dark outline")
+    ok(e.import.profileName == "Halo", "under its own name")
+    -- the player names it otherwise in EUI's import page: EUI goes into that one
+    e.profiles["Soft"], e.profileName = { font = true }, "Soft"
+    e.import.callback(true)
+    ok(ns.db.made.halo == "Soft", "the name it got")
+    ns.Apply()
+    ok(ns.db.theme == "halo" and ns.db.profile == "Soft", "in it, the first time: its look")
+    e.profileName = "Ashen Light 2"
+    ns.Apply()
+    ok(ns.db.theme == "ashen", "and back in Ashen Light's: that look")
+    combat = true
+    Quiet(function() ns.UseLookProfile("halo") end)
+    ok(e.profileName == "Ashen Light 2", "no switch in a fight")
+    combat, popup = false, nil
+    Quiet(function() ns.UseLookProfile("halo") end)
+    ok(e.profileName == "Soft" and popup == "ZODUI_ELLESMERE_SWITCHED", "a profile with its own font: a reload is offered")
+    -- Updated from itself, under its own name; from another profile, it is switched to first
+    e.import, e.profileName = nil, "Ashen Light 2"
+    Quiet(function() ns.UpdateLookProfile("halo") end)
+    ok(e.profileName == "Soft" and e.exportArgs[1] == "Soft" and e.import.profileName == "Soft", "an update: its own profile, from itself")
+    e.import.callback(true)
+    ok(ns.db.made.halo == "Soft" and popup == "ZODUI_ELLESMERE_RELOAD", "still ours, a reload offered")
+    e.SwitchProfile = function() end
+    e.profileName, e.import = "Ashen Light 2", nil
+    Quiet(function() ns.UpdateLookProfile("halo") end)
+    ok(e.import == nil, "no update over another profile when EUI does not switch")
+    e.SwitchProfile = function(n) if e.profiles[n] then e.profileName = n end end
+    e.profiles.Soft = nil
+    e.import = nil
+    ns.UseLookProfile("halo")
+    ok(e.import and e.import.profileName == "Halo", "one deleted in EUI is made again")
+    e.profiles["ZodUI Suite"] = {}
+    ok(ns.FreeName("ZodUI Suite") == "ZodUI Suite 2", "the suite's too")
+    ns.db.made.suite = "ZodUI Suite"
+    ok(ns.OurProfile("suite") == "ZodUI Suite", "and one already made is found")
+    ns.Reset()
+    ok(ns.db.made.halo == "Soft", "a reset forgets no profile")
+end
 
 -- EUI without its newer functions, or not there at all; broken saved settings
 for _, e in ipairs({ {}, false }) do
@@ -779,6 +873,94 @@ combat = false
 Fire("PLAYER_REGEN_ENABLED")
 ok(Count(ns.ornaments, true) == 17 and Count(ns.medallions, true) == 2, "and all of it after")
 
+-- Halo: the clean look
+do
+    hasTarget, foe, fightAtLogin = true, true, nil
+    ns = Load(EUIMock())
+    for i, p in ipairs(ns.PRESETS) do if p[2].theme == "halo" then ns.UsePreset(i) end end
+    ok(ns.db.theme == "halo" and ns.Theme().name == "Halo" and ns.db.style == "glow" and ns.db.suite.metal == "halo", "the Halo preset brings its look and its metal")
+    ok(ns.db.size == 12 and ns.db.outset == 4, "and thin lines")
+    local pm, tm = ns.medallions.player, ns.medallions.target
+    ok(pm.shown and tm.shown and ns.medallions.center == nil, "a portrait each, as in Ashen Light")
+    ok(pm.ring.texture:find("HaloRing$") and pm.ring.color[2] == 0.5 and math.abs(pm.ring.size[1] - pm.across * 1.5) < 0.01, "in a thin ring in your class colour")
+    ok(tm.ring.color[1] == 1 and tm.ring.color[2] == 0.16, "an enemy's in red")
+    local po = ns.ornaments.EllesmereUIUnitFrames_Player
+    ok(po.shown and po.corners[1].texture:find("HaloEdge$") and po.corners[1].color[2] == 0.5, "the frames: a line in your class colour")
+    foe = false
+    Fire("PLAYER_TARGET_CHANGED")
+    ok(tm.ring.color[1] == 1 and tm.ring.color[2] == 0.78, "a friendly one: gold")
+    ns.UseTheme("ashen")
+    ns.Apply()
+    ok(ns.db.style == "corners" and ns.db.suite.metal == "ashen" and ns.db.styles.target == "same" and ns.db.size == 28,
+        "back to Ashen Light: as it was left")
+    ok(ns.ornaments.EllesmereUIUnitFrames_Player.corners[1].texture:find("Corner$") and not pm.ring.texture:find("Halo"), "and its frames and rings")
+    hasTarget, foe = true, true
+end
+-- A save from the day there was one portrait in the middle
+do
+    ns = Load(EUIMock(), { version = 4, portraitCenter = true, portraitMove = { player = { x = 3, y = 0 }, center = { x = 1, y = 1 } } })
+    ok(ns.db.portraitCenter == nil and ns.db.portraitMove.center == nil and ns.db.portraitMove.player.x == 3, "it is gone; the rest stays")
+end
+
+-- Swapping: each look keeps its settings, and each EllesmereUI profile its own
+do
+    local e = EUIMock()
+    ns = Load(e)
+    ok(ns.db.profile == "Mine", "the settings belong to the profile in use")
+    ns.db.size, ns.db.style = 20, "ember" -- Ashen Light's only
+    ns.UseTheme("halo")
+    ns.Apply()
+    ok(ns.db.size == 12 and ns.db.style == "glow" and ns.db.suite.metal == "halo", "Halo the first time: its own")
+    ns.db.size, ns.db.styles.target = 14, "crimson"
+    ns.UseTheme("ashen")
+    ns.Apply()
+    ok(ns.db.size == 20 and ns.db.style == "ember" and ns.db.suite.metal == "ashen" and ns.db.styles.target == "same",
+        "Ashen Light comes back as it was left")
+    ok(ns.ornaments.EllesmereUIUnitFrames_Player.corners[1].texture:find("EdgeEmber$"), "and shows so")
+    ns.UseTheme("halo")
+    ns.Apply()
+    ok(ns.db.size == 14 and ns.db.styles.target == "crimson" and ns.medallions.target.ring.texture:find("HaloRing$"), "and Halo as it was left")
+
+    e.profileName = "Raid"
+    ns.Apply()
+    ok(ns.db.profile == "Raid" and ns.db.theme == "halo" and ns.db.size == 14, "a new EllesmereUI profile starts with the look in use")
+    ns.UseTheme("ashen")
+    ns.db.alpha = 60
+    ns.Apply()
+    e.profileName = "Mine"
+    ns.Apply()
+    ok(ns.db.profile == "Mine" and ns.db.theme == "halo" and ns.db.alpha == 100 and ns.medallions.player.ring.texture:find("HaloRing$"), "back in the first: its look")
+    ok(ns.db.byProfile.Raid.theme == "ashen" and ns.db.byProfile.Raid.byProfile == nil, "the other's is kept, once")
+    -- EUI switches by itself: for a spec, after a fight
+    e.profileName = "Raid"
+    timers = {}
+    Fire("PLAYER_SPECIALIZATION_CHANGED")
+    for _, fn in ipairs(timers) do fn() end
+    ok(ns.db.profile == "Raid" and ns.db.theme == "ashen" and ns.db.alpha == 60 and not ns.medallions.player.ring.texture:find("Halo"), "a spec's profile: its look follows")
+    e.profileName, combat, timers = "Mine", true, {}
+    local before = made
+    ns.FollowProfile()
+    ok(ns.db.profile == "Raid" and made == before, "not in a fight")
+    combat = false
+    Fire("PLAYER_REGEN_ENABLED")
+    for _, fn in ipairs(timers) do fn() end
+    ok(ns.db.profile == "Mine" and ns.db.theme == "halo", "but when it ends")
+    ns.db.size = 30
+    ns.Reset()
+    ok(ns.db.size == 28 and ns.db.theme == "ashen" and ns.db.profile == "Mine" and ns.db.byProfile.Raid.theme == "ashen", "a reset is this profile's only")
+    -- Quick swaps
+    Slash("look")
+    ok(ns.db.theme == "halo" and printed[#printed]:find("Halo", 1, true), "/zodeui look: the other look")
+    Slash("look")
+    ok(ns.db.theme == "ashen", "and back")
+    Slash("halo")
+    ok(ns.db.theme == "halo", "/zodeui halo")
+    Slash("look nonsense")
+    ok(ns.db.theme == "halo" and printed[#printed]:find("ashen, halo", 1, true), "an unknown look is named")
+    Slash("ashen")
+    ok(ns.db.theme == "ashen" and next(ns.suiteErrors) == nil, "/zodeui ashen")
+end
+
 -- The suite: a screen 2000 x 1000, its frames where `at` says, in screen pixels from the bottom left
 local at, level = {}, {}
 local function Place(name, l, b, r, t, hidden, scale)
@@ -797,7 +979,7 @@ ns = Load(EUIMock())
 for name in pairs(MEDIA) do MEDIA[name] = true end
 for metal, kinds in pairs(ns.ART) do
     for kind, a in pairs(kinds) do ok(MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
-    for kind in pairs(ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end
+    for kind in pairs(metal == "halo" and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo is lines only
 end
 for _, m in ipairs(ns.METALS) do ok(ns.ART[m[1]], "metal " .. m[1]) end
 for _, s in ipairs(ns.SUITE) do ok(ns.db.suite[s[1]] == true, "part " .. s[1] .. " has its setting") end
@@ -850,6 +1032,17 @@ do
     ns.db.suite.slimBars = false
     ns.Apply()
     ok(wing.level == 10 and block.crests[1].level == 10 and not f.shown and wing.shown and block.wings[2].shown and block.rail.shown, "and the wings come back")
+end
+-- Halo's lines: a thin frame round the bars, and no wings, ornaments or caps
+do
+    local f = block.frame
+    ns.db.suite.metal = "halo"
+    ns.Apply()
+    ok(block.shown and f.shown and not wing.shown and not block.crests[1].shown, "Halo: a thin frame round the bars, no wings or ornaments")
+    ok(f.corners[1].art.texture:find("SuiteHaloCorner$") and f.corners[1].gem.color[2] == 0.5 and next(ns.suiteErrors) == nil, "its corners, with a dot of light in the class colour")
+    ns.db.suite.metal = "ashen"
+    ns.Apply()
+    ok(wing.shown and not f.shown, "the wings come back with a metal that has them")
 end
 -- The suite's profile: the player's own layout with room for the metal
 do

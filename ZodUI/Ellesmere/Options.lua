@@ -15,7 +15,12 @@ local function Scarlet()
     return p
 end
 
+-- Halo: the clean look (Themes.lua).
+local HALO = { theme = "halo", enabled = true, style = "glow", size = 12, outset = 4, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
+    portraits = { player = true, target = true }, styles = { target = "who", focus = "who", boss = "crimson" }, suite = { gem = "class" } }
+
 local PRESETS = {
+    { header = "LOOKS", "Halo: thin glowing lines", HALO },
     { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
         portraits = { player = true, target = true } } },
     { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
@@ -54,8 +59,10 @@ end
 ns.PRESETS = PRESETS
 
 function ns.UsePreset(i)
+    ns.UseTheme(PRESETS[i][2].theme or "ashen") -- the painted presets are Ashen Light's
     for k, v in pairs(PRESETS[i][2]) do
-        if type(v) == "table" then -- what the preset doesn't name stays
+        if k == "theme" then -- done
+        elseif type(v) == "table" then -- what the preset doesn't name stays
             for k2, v2 in pairs(v) do ns.db[k][k2] = v2 end
         else
             ns.db[k] = v
@@ -175,6 +182,7 @@ local function Rows(parent, y)
         local get, set = Value(key, from)
         Add("Dropdown", text, values, get, set, order)
     end
+    function rows.Choice(text, values, order, get, set) Add("Dropdown", text, values, get, set, order) end
     function rows.Color(text)
         Add("ColorPicker", text, function() return ns.db.tint.r, ns.db.tint.g, ns.db.tint.b end, function(r, g, b)
             ns.db.tint = { r = r, g = g, b = b }
@@ -239,7 +247,22 @@ function PAGES.Styles(p)
     end
 end
 
+local function Looks()
+    local values, order = {}, {}
+    for _, key in ipairs({ "ashen", "halo" }) do
+        values[key], order[#order + 1] = ns.themes[key].name, key
+    end
+    return values, order
+end
+
 function PAGES.Ornaments(p)
+    p.Header("LOOK")
+    local values, order = Looks()
+    p.Choice("Look", values, order, function() return ns.db.theme end, function(v)
+        ns.UseTheme(v)
+        ns.Apply()
+        Rebuild()
+    end)
     p.Header("GENERAL")
     p.Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay.")
     p.Slider("Opacity (%)", "alpha", 10, 100, 5)
@@ -286,7 +309,8 @@ function PAGES.Suite(p)
     values, order = Choices(ns.GEMS)
     p.Dropdown("Gems", "gem", values, order, Suite)
     p.Header("A PROFILE THAT FITS")
-    p.Button("Make a " .. ns.SUITE_PROFILE .. " profile", function() ns.ImportSuiteProfile() end)
+    local suite = ns.OurProfile("suite")
+    p.Button(suite and "Switch to the " .. suite .. " profile" or "Make a " .. ns.SUITE_PROFILE .. " profile", function() ns.ImportSuiteProfile() end)
     p.Toggle("Only in that profile", Suite, "only", "The suite is hidden in your other EllesmereUI profiles.")
     p.Header("WHERE")
     for _, s in ipairs(ns.SUITE) do p.Toggle(s[2], Suite, s[1], s[3]) end
@@ -315,8 +339,15 @@ function PAGES.Presets(p)
             Rebuild()
         end)
     end
-    p.Header("ELLESMEREUI PROFILE")
-    p.Button("Make an " .. ns.Theme().name .. " profile", ns.ImportProfile)
+    -- A profile of its own for each look. The first click makes it from the profile in use (EUI asks you to confirm it), under a
+    -- name no profile has; after that the click switches to it. No profile is written over.
+    p.Header("ELLESMEREUI PROFILES")
+    for _, key in ipairs({ "ashen", "halo" }) do
+        local name, have = ns.themes[key].name, ns.OurProfile(key)
+        p.Button(have and "Switch to the " .. have .. " profile" or "Make " .. (name:match("^[AEIOU]") and "an " or "a ") .. name .. " profile",
+            function() ns.UseLookProfile(key) end)
+        if have then p.Button("Update the " .. have .. " profile's look", function() ns.UpdateLookProfile(key) end) end
+    end
 end
 
 function ns.RegisterOptions()

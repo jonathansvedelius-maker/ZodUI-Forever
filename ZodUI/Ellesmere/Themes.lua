@@ -29,6 +29,7 @@ local function Who(unit)
     end
     return known(UnitCanAttack("player", unit)) and "crimson" or "royal"
 end
+ns.Who = Who
 
 -- The frame style of `unit` (a key of db.units; nil: the main one), or nil. slim: its thin one, if it has one,
 -- whatever the settings say.
@@ -78,6 +79,8 @@ ns.HEROES = {
 
 ns.AddTheme("ashen", {
     name = "Ashen Light",
+    defaultStyle = "corners",
+    sizes = { size = 28, outset = 6, portraitSize = 50 }, -- what switching to it sets
     media = { ring = M .. "Ring", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
     colors = { back = { 0.063, 0.075, 0.094 }, text = { 0.937, 0.886, 0.769 } },
     styles = {
@@ -139,6 +142,91 @@ for _, name in ipairs({ "Satin", "Gemstone", "Elixir", "Marble", "Dragonscale", 
     "Runic", "Flat", "Fade", "Gloss", "Mist", "Mirror", "Waves",
     "Pearl", "Sail", "Tube", "Brushed", "Horizon", "Twist", "Chrome", "Dunes" }) do
     ns.themes.ashen.bars["Ashen " .. name] = M .. "Bar" .. name
+end
+
+-- Halo: the clean look. Thin lines that glow in a colour and a thin glowing ring instead of painted metal (tools/halo.py).
+-- metal: the suite's.
+local function Glow(name, extra)
+    local s = { name = name, kind = "edge", file = M .. "HaloEdge", band = 0.3,
+        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+end
+
+ns.AddTheme("halo", {
+    name = "Halo",
+    defaultStyle = "glow",
+    metal = "halo",
+    sizes = { size = 12, outset = 4, portraitSize = 50 },
+    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
+    colors = { back = { 0.035, 0.04, 0.05 }, text = { 0.92, 0.93, 0.95 } },
+    styles = {
+        glow = Glow("Class glow", { class = true }),
+        line = Glow("White line"),
+        crimson = Glow("Red", { color = { 1, 0.16, 0.12 } }),
+        royal = Glow("Gold", { color = { 1, 0.78, 0.3 } }),
+        emerald = Glow("Green", { color = { 0.2, 0.95, 0.4 } }),
+        sapphire = Glow("Blue", { color = { 0.25, 0.55, 1 } }),
+        prism = Glow("Class glow", { class = true }), -- "By who it is", for a class it has no style for
+    },
+    styleOrder = { "glow", "line", "crimson", "royal", "emerald", "sapphire" },
+    ringHole = 0.86,
+    ringWidth = 1.03,
+    ringScale = 1.5,
+    bars = { ["Halo Flat"] = M .. "BarFlat", ["Halo Smooth"] = M .. "BarSmooth" },
+    borders = { ["Halo Glow"] = M .. "HaloEdge" },
+    previewBar = M .. "BarFlat",
+    -- A dark outline with round corners round a light bar: what makes it soft, on any ground. EllesmereUI's own solid border:
+    -- EUI rounds only its own solid, glow and shadow borders.
+    -- soft: the corners' radius on the unit frames, their auras, the nameplates (and theirs) and the raid and party frames.
+    profile = { bar = "sm:Halo Smooth", border = "solid", borderSize = 2, borderColor = { r = 0.04, g = 0.04, b = 0.05 }, borderAlpha = 0.9,
+        soft = { frames = 8, auras = 4, plates = 4, raid = 8 } },
+})
+-- A glow in each class's colour, for "By who it is" and "My class"
+for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
+    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
+    local theme = ns.themes.halo
+    theme.styles[c[1]] = Glow(c[2], { classOf = c[1]:upper() })
+    theme.styleOrder[#theme.styleOrder + 1] = c[1]
+end
+
+-- What belongs to a look, and goes with it when it is left and comes back when it is chosen again. The tint, opacity, effects
+-- and which frames have ornaments are yours, whatever the look.
+local LOOK = { "style", "styles", "slim", "size", "smallSize", "outset", "portraits", "portraitSize", "portraitX", "portraitY",
+    "portraitFit", "portraitMove", "classColor" }
+local SUITE_LOOK = { "metal", "gem", "slimBars" }
+
+local function Copy(v)
+    return type(v) == "table" and ns.Copy(v) or v
+end
+
+-- Switches the look. The one left is kept as it is; one chosen before comes back as you left it. The first time, styles it
+-- lacks fall back to its own, and its metal and sizes come with it.
+function ns.UseTheme(key)
+    local theme, db = ns.themes[key], ns.db
+    if not (theme and db) or key == db.theme then return end
+    local keep = { suite = {} }
+    for _, k in ipairs(LOOK) do keep[k] = Copy(db[k]) end
+    for _, k in ipairs(SUITE_LOOK) do keep.suite[k] = db.suite[k] end
+    db.looks[db.theme] = keep
+    db.theme = key
+    local saved = db.looks[key]
+    if type(saved) == "table" then
+        for _, k in ipairs(LOOK) do
+            if saved[k] ~= nil then db[k] = Copy(saved[k]) end
+        end
+        for _, k in ipairs(SUITE_LOOK) do
+            if type(saved.suite) == "table" and saved.suite[k] ~= nil then db.suite[k] = saved.suite[k] end
+        end
+        return
+    end
+    local function Fits(s) return s == "none" or s == "myclass" or s == "same" or s == "who" or theme.styles[s] ~= nil end
+    if not Fits(db.style) then db.style = theme.defaultStyle end
+    for unit, s in pairs(db.styles) do
+        if not Fits(s) then db.styles[unit] = "same" end
+    end
+    db.suite.metal = theme.metal or (db.suite.metal == "halo" and "ashen") or db.suite.metal
+    for k, v in pairs(theme.sizes or {}) do db[k] = v end
 end
 
 -- With the extension: the library turns away a file the game does not know by the name it is given.

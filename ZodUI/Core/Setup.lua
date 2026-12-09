@@ -63,6 +63,11 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.1", {
+        "For EllesmereUI: a second look, Halo (ZodUI_Ellesmere 0.11.0). Thin lines that glow in your class colour instead of painted metal, on the frames, the portraits' rings and the rest of the screen. With By who it is, an enemy glows red and a friend gold. /zodeui, Presets, Halo; or Look under Ornaments. Ashen Light stays as it is.",
+        "For EllesmereUI: swapping is seamless. /zodeui look switches between Ashen Light and Halo (or /zodeui halo, /zodeui ashen), and each look comes back as you left it. Every EllesmereUI profile keeps its own look and styles: switch profile, by hand or with your spec, and they follow.",
+        "For EllesmereUI: a profile of its own for each look, under Presets, EllesmereUI profiles. The first click makes it from the profile you use, the next ones switch to it. Halo's is soft all over: a dark outline with round corners on the unit frames, buffs, debuffs, nameplates and raid and party frames. No profile is written over: a name that is taken gets a number. Update the profile's look brings a profile you made up to date, and keeps the rest of it.",
+    } },
     { "0.86.0", {
         "Buff back: when another player gives you a class buff, a button offers to give them yours, one click or a key (Key Bindings, ZodUI). Paladins, priests, mages and druids. Strangers are only named with friendly nameplates on. /zod buffback test shows it, /zod unlock moves it. Restart the game to get it.",
     } },

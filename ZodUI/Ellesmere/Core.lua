@@ -37,7 +37,15 @@ ns.DEFAULTS = {
     portraitY = 0,
     -- and each one's own move: right and up
     portraitMove = { player = { x = 0, y = 0 }, target = { x = 0, y = 0 }, focus = { x = 0, y = 0 } },
+    -- Kept, not settings: each look's settings as you left them (Themes.lua), and every EllesmereUI profile's as you left them
+    -- (ns.CheckProfile). profile: the EUI profile the settings above belong to.
+    looks = {},
+    byProfile = {},
+    profile = false,
+    made = {}, -- the EllesmereUI profiles we made: a look's key (or "suite") -> the profile's name
 }
+-- What a profile's copy leaves out: the copies themselves, and the profiles we made, which are everyone's.
+local KEPT = { byProfile = true, profile = true, version = true, made = true }
 
 -- A value the game keeps to itself counts as not known.
 function ns.Known(v)
@@ -79,13 +87,56 @@ function ns.LoadDB()
     if type(saved) == "table" and saved.version ~= ns.DEFAULTS.version then
         saved.slim, saved.version, saved.crest, saved.crestWidth, saved.crestPos = nil, nil, nil, nil, nil
     end
+    -- 0.11.0 had, for a day, one portrait in the middle: it is gone
+    if type(saved) == "table" then
+        saved.portraitCenter = nil
+        if type(saved.portraitMove) == "table" then saved.portraitMove.center = nil end
+    end
     ZodUIEllesmereDB = Fill(type(ZodUIEllesmereDB) == "table" and ZodUIEllesmereDB or {}, ns.DEFAULTS)
     ns.db = ZodUIEllesmereDB
 end
 
+-- A copy of the settings, without what is kept for other profiles.
+function ns.Snapshot(db)
+    local t = {}
+    for k, v in pairs(db) do
+        if not KEPT[k] then t[k] = Copy(v) end
+    end
+    return t
+end
+
+-- Every EllesmereUI profile has its own: when EUI has switched to another, the settings left behind are kept for that one, and
+-- the new one's are taken up (or, the first time, the ones in use go on). EUI tells no one of a switch: this is asked whenever we draw.
+-- Returns true when it changed.
+function ns.CheckProfile()
+    local EUI, db = ns.EUI, ns.db
+    local name = db and EUI and EUI.GetActiveProfileName and EUI.GetActiveProfileName()
+    if type(name) ~= "string" or name == db.profile then return false end
+    local old = db.profile
+    if old then db.byProfile[old] = ns.Snapshot(db) end
+    local saved = db.byProfile[name]
+    if old and type(saved) == "table" then
+        for k in pairs(db) do
+            if not KEPT[k] then db[k] = nil end
+        end
+        for k, v in pairs(saved) do db[k] = Copy(v) end
+        Fill(db, ns.DEFAULTS)
+    end
+    db.profile = name
+    if old and type(saved) ~= "table" then -- the first time in a profile we made for a look: that look
+        for key, made in pairs(db.made) do
+            if made == name and ns.themes[key] then ns.UseTheme(key) end
+        end
+    end
+    return old ~= nil and old ~= false
+end
+
+-- This profile's settings back to the defaults; the other profiles' stay.
 function ns.Reset()
+    local byProfile, profile, made = ns.db.byProfile, ns.db.profile, ns.db.made
     wipe(ns.db)
     Fill(ns.db, ns.DEFAULTS)
+    ns.db.byProfile, ns.db.profile, ns.db.made = byProfile, profile, made
     ns.Apply()
 end
 
@@ -108,6 +159,7 @@ end
 function ns.Apply()
     if not ns.db then return end
     ns.OutOfCombat("apply", function()
+        ns.CheckProfile()
         ns.ApplyDecor()
         ns.ApplySuite()
     end)
@@ -146,8 +198,20 @@ f:SetScript("OnEvent", function(_, event, name)
         local todo = waiting
         waiting = {}
         for _, fn in pairs(todo) do fn() end
+        C_Timer.After(1, ns.FollowProfile) -- EUI switches a spec's profile when a fight ends
     end
 end)
+
+-- EUI may have switched its profile (a spec's own, or in its options): ours follows.
+function ns.FollowProfile()
+    if not ns.db then return end
+    local EUI = ns.EUI
+    local name = EUI and EUI.GetActiveProfileName and EUI.GetActiveProfileName()
+    if type(name) == "string" and name ~= ns.db.profile then ns.Apply() end
+end
+local spec = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_SPECIALIZATION_CHANGED", "ACTIVE_TALENT_GROUP_CHANGED" }) do pcall(spec.RegisterEvent, spec, e) end
+spec:SetScript("OnEvent", function() C_Timer.After(1, ns.FollowProfile) end)
 
 function ns.Status()
     ns.Print("EllesmereUI plugin API " .. tostring(ns.EUI and ns.EUI.PLUGIN_API_VERSION or "none")
@@ -164,6 +228,14 @@ SlashCmdList.ZODUIELLESMERE = function(msg)
     msg = (msg or ""):lower():match("^%s*(.-)%s*$")
     if msg == "status" then return ns.Status() end
     if msg == "effects" then return ns.ShowEffects() end
+    local look = msg:match("^look%s*(%a*)$") or (ns.themes[msg] and msg) or (msg == "ashen light" and "ashen")
+    if look then
+        if look == "" then look = ns.db.theme == "halo" and "ashen" or "halo" end -- the other one
+        if not ns.themes[look] then return ns.Print("looks: ashen, halo.") end
+        ns.UseTheme(look)
+        ns.Apply()
+        return ns.Print("the look is " .. ns.themes[look].name .. ". /zodeui look switches back.")
+    end
     if msg == "on" or msg == "off" then
         ns.db.enabled = msg == "on"
         ns.Apply()
