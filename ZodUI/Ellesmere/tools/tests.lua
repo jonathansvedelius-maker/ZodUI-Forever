@@ -1016,6 +1016,26 @@ do -- Halo's lines are dark, as the profile's outline; the painted metals take y
     ns.db.suite.metal = "ashen"
     ns.PaintPiece(p, 60)
     ok(p.art.color[1] == 1, "Ashen Light's: your tint")
+    -- ZodUI's own panels, through its API, in the same dark; nothing of theirs with another metal, the suite off or no ZodUI
+    local got, calls = "none", 0
+    ZodUI = { api = { PanelLines = function(c) got, calls = c, calls + 1 end } }
+    ns.db.suite.metal = "halo"
+    ns.Apply()
+    ok(type(got) == "table" and got[1] == 0.04 and got[3] == 0.05, "ZodUI's panels: Halo's dark lines")
+    ns.db.suite.metal = "ashen"
+    ns.Apply()
+    ok(got == nil, "with Ashen Light's metal: ZodUI's own")
+    ns.db.suite.metal, ns.db.suite.on = "halo", false
+    ns.Apply()
+    ok(got == nil, "nor with the suite off")
+    ns.db.suite.on = true
+    ZodUI = { api = {} }
+    ns.Apply()
+    ZodUI = nil
+    ns.Apply()
+    ok(calls == 3, "and an older ZodUI, or none, is left alone")
+    ns.db.suite.metal = "ashen"
+    ns.Apply()
 end
 for _, s in ipairs(ns.SUITE) do ok(ns.db.suite[s[1]] == true, "part " .. s[1] .. " has its setting") end
 local function Shown(part) return Count(ns.suite[part] or {}, true) end

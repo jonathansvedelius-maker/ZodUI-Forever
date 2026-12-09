@@ -263,12 +263,19 @@ local function Build(w)
     return f
 end
 
+-- The colour of the panels' lines (edge, accent line, the glow under the title) when another addon's look asks for one
+-- (api.PanelLines: ZodUI_Ellesmere's Halo, dark), or nil: ZodUI's own, the border and the accent.
+local lines
+
 -- The look: background, border, accent line, text size, and whether it takes the mouse.
 local function Style(w)
     local f, db = w.frame, w.db
     if not f then return end
-    T.Flat(f, T.WINDOW, db.alpha / 100, nil, "panel")
+    T.Flat(f, T.WINDOW, db.alpha / 100, lines, "panel")
     if not db.border then f:SetBackdropBorderColor(0, 0, 0, 0) end
+    local c = lines or T.GOLD
+    f.accent:SetVertexColor(c[1], c[2], c[3], 0.9)
+    f.glow:SetVertexColor(c[1], c[2], c[3], 0.16)
     f.accent:SetShown(db.accent)
     Font(f.title, db.text)
     Font(f.count, db.text)
@@ -605,6 +612,19 @@ function ns.Refresh(...)
         pending = false
         ns.RenderWidgets(true)
     end)
+end
+
+-- color: { r, g, b } for the panels' lines, or nil for ZodUI's own. Restyles only on a change: it is asked whenever the
+-- other addon draws.
+function ns.SetPanelLines(color)
+    local new = type(color) == "table" and tonumber(color[1]) and tonumber(color[2]) and tonumber(color[3])
+        and { color[1], color[2], color[3] } or nil
+    if new == nil and lines == nil then return end
+    if new and lines and new[1] == lines[1] and new[2] == lines[2] and new[3] == lines[3] then return end
+    lines = new
+    for _, w in ipairs(list) do
+        if w.frame then Style(w) end
+    end
 end
 
 -- A new text size (Settings > General) reaches the widgets too.

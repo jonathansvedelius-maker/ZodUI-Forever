@@ -33,6 +33,12 @@ local waiting = {}
 -- GOLD (the accent), DIM, MUTED, GREEN, RED.
 api.Theme = ns.T
 
+-- The colour of the widget panels' lines (edge, accent line, title glow), for a look of another addon's, as
+-- ZodUI_Ellesmere's Halo: { r, g, b } (0 to 1), or nil for ZodUI's own again. May be called often.
+function api.PanelLines(color)
+    ns.SetPanelLines(color)
+end
+
 -- fn(api) runs once ZodUI has loaded its data and switched its modules on:
 -- at login, or at once when that has happened already.
 function api.Ready(fn)

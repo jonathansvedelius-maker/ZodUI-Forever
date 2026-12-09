@@ -574,6 +574,12 @@ function ns.ApplySuite()
             if not live[p] then p:Hide() end
         end
     end
+    -- ZodUI's own panels (its widgets) in the metal's line colour, if it has one: Halo's soft dark. ZodUI's API, if it is there.
+    local Z = type(ZodUI) == "table" and type(ZodUI.api) == "table" and ZodUI.api
+    if Z and Z.PanelLines then
+        local art = ns.ART[db.suite.metal]
+        Z.PanelLines(wanted and art and art.color or nil)
+    end
     -- The raid's size changes with who is in it.
     ns.suiteRoster:UnregisterAllEvents()
     if wanted and db.suite.raid then ns.suiteRoster:RegisterEvent("GROUP_ROSTER_UPDATE") end

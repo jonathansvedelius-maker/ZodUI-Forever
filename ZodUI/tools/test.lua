@@ -7034,6 +7034,16 @@ do
     check(not has("Buy arrows", nf) and has("Bank the cloth", nf), "it can show one list only")
     ns.WidgetOption("notes", "lists", "both")
 
+    -- Another addon's look (ZodUI_Ellesmere's Halo) colours the panels' lines; nil gives ZodUI's own back.
+    check(nf.accent.vertex[1] == T.GOLD[1] and nf.glow.vertex[1] == T.GOLD[1], "the panel's lines are in the accent")
+    ZodUI.api.PanelLines({ 0.04, 0.04, 0.05 })
+    check(nf.accent.vertex[1] == 0.04 and nf.accent.vertex[3] == 0.05 and nf.glow.vertex[1] == 0.04, "told to, its lines are dark")
+    ZodUI.api.PanelLines({ "x" })
+    check(nf.accent.vertex[1] == T.GOLD[1], "a colour that is not one gives the accent back")
+    ZodUI.api.PanelLines({ 0.04, 0.04, 0.05 })
+    ZodUI.api.PanelLines(nil)
+    check(nf.accent.vertex[1] == T.GOLD[1] and nf.glow.vertex[1] == T.GOLD[1], "and nil gives them back too")
+
     -- Its look: every setting shows at once.
     ns.WidgetOption("notes", "width", 300)
     check(nf.w == 300 and nf.rows[1].w == 292, "the width: " .. tostring(nf.w))

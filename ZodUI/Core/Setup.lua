@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.3", {
+        "For EllesmereUI's Halo: ZodUI's panels on the screen (dungeons, quests, gold and the rest) have their edge, top line and glow in the same soft dark as the frames (ZodUI_Ellesmere 0.11.2). With any other look they are as before.",
+    } },
     { "0.86.2", {
         "For EllesmereUI: Halo's frames show the Halo profile's dark round outline. The glowing line drawn over it, which hid it, is off (ZodUI_Ellesmere 0.11.1); choose a glow under Ornaments if you want it back. The portraits' rings and the lines round the minimap, chat and panels are in the same soft dark.",
     } },
