@@ -10,7 +10,18 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.83.1"
+ns.version = "0.84.0"
+
+-- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
+function ns.Waypoint(map, x, y)
+    if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates)
+        or (C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(map)) then
+        return false
+    end
+    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(map, x, y))
+    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
+    return true
+end
 ns.modules = {} -- by key
 ns.order = {} -- in load order, which is the order Settings lists them
 ns.errors = {}
@@ -714,7 +725,7 @@ ns.COMMANDS = {
     { "/zod recap", "This week and last week in numbers, and what waits; /zod recap guild says last week there" },
     { "/zod handouts", "Hand-me-downs in your bags, and whom each is for" },
     { "/zod top", "This week's levels, quests, dungeons and purple finds of your guild's ZodUI players" },
-    { "/zod dungeons", "The dungeons worth running at your level for their quests; /zod dungeons sfk: one dungeon's quests and where each starts" },
+    { "/zod dungeons", "The dungeons worth running at your level for their quests; /zod dungeons sfk: one dungeon's quests and where each starts; /zod dungeons panel: on the screen or off" },
     { "/zod quests", "Where to hand in and do the quests in your log, in walking order; /zod quests panel shows or hides it on the screen" },
     { "/zod prep", "Your quests for the dungeon you are in, and who in your group has which; /zod prep share offers yours" },
     { "/zod travel", "Your hearthstone and the portals offered in chat now; /zod travel uc for one city" },

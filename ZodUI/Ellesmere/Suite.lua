@@ -420,13 +420,17 @@ end
 
 -- EUI's damage meters; windows that stand edge to edge share a frame.
 function PARTS.meters(live)
-    local rects = {}
+    local rects, level = {}, 0
     for i = 1, 5 do
         local f = Usable("EllesmereUIDMFrame" .. i)
         local r = f and f:IsVisible() and Rect(f)
-        if r then rects[#rects + 1] = r end
+        if r then
+            rects[#rects + 1] = r
+            level = math.max(level, f:GetFrameLevel())
+        end
     end
-    for _, b in ipairs(ns.Blocks(rects, 14)) do Panel(live, "meters", b, ns.db.suite.size * 0.8, 1, b.f:GetFrameLevel() + 4) end -- under the titles (+ 5)
+    -- over the titles, the rows and the pages, which EUI puts some 25 above the window, in every window of a block
+    for _, b in ipairs(ns.Blocks(rects, 14)) do Panel(live, "meters", b, ns.db.suite.size * 0.8, 1, level + 40) end
 end
 
 local function NewRaid(owner)

@@ -953,7 +953,7 @@ local map = Place("Minimap", 1790, 740, 1990, 990)
 GetMinimapShape = function() return "SQUARE" end
 local chat = Place("ChatFrame1", 44, 27, 616, 310)
 local dm = Place("EllesmereUIDMFrame1", 1700, 100, 2000, 250)
-Place("EllesmereUIDMFrame2", 1700, 8, 2000, 92)
+level[Place("EllesmereUIDMFrame2", 1700, 8, 2000, 92)] = 15
 local tip = Place("GameTooltip", 0, 0, 0, 0)
 ns.Apply()
 local mp, cp, dp = ns.suite.minimap[map], ns.suite.chat[UIParent], ns.suite.meters[dm]
@@ -963,6 +963,7 @@ ok(not cp.rails[3].shown and not cp.rails[2].shown and cp.rails[1].shown and cp.
 ok(cp.corners[1].alpha == 0 and cp.corners[2].alpha == 1 and cp.corners[3].alpha == 0 and cp.corners[4].alpha == 0, "nor a corner")
 ok(cp.rails[1].points[1][3] == "TOPLEFT" and cp.rails[1].points[2][3] == "BOTTOMLEFT", "the line runs to the edge, and from the corner")
 ok(Shown("meters") == 1 and dp.shown and not dp.rails[4].shown and dp.corners[1].kind == "corner", "two meters, one frame")
+ok(dp.level == 55 and dp.corners[1].level == 55, "over both meters")
 ok(ns.suite.tooltips[tip].corners[1].kind == "small" and ns.suite.tooltips[tip].corners[1].size[1] == 30 and not ns.suite.tooltips[tip].scripts.OnSizeChanged, "a tooltip has the small corners, and no script")
 GetMinimapShape = function() return "ROUND" end
 ns.Apply()

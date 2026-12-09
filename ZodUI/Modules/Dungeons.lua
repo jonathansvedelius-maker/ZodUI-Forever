@@ -1,9 +1,10 @@
 local ADDON, ns = ...
+local T = ns.T
 
 -- Dungeon quests: which dungeons are worth running at your level for the quests you have not done, and
 -- where to pick those quests up before you go. /zod dungeons ranks the dungeons in your range (the ones
 -- with blue rewards left first); /zod dungeons sfk lists one dungeon's quests and where each starts.
--- Standing in a zone where one starts, it says so, once a session for each quest.
+-- The widget shows the same on the screen. Standing in a zone where one starts, it says so, once a session for each quest.
 --
 -- The quests are ForeverDungeonJournal's, read where it keeps them (nothing of it ships here):
 --   FDJ.DB[name] = { level = "22-30", quests = { { id, name, faction, level, requires, pickup, classOnly,
@@ -287,10 +288,81 @@ M:On("ZONE_CHANGED_NEW_AREA", Soon)
 M:On("PLAYER_CONTROL_GAINED", Soon) -- landing from a flight path
 
 ---------------------------------------------------------------------------
+-- The widget: the dungeons, best first; a click on one opens or closes its quests
+---------------------------------------------------------------------------
+
+local open = {} -- dungeon name -> whether its quests show, once clicked; until then only the first one's do
+
+-- A waypoint to where a quest is picked up, or where that is in chat.
+function M:Pin(e)
+    local step = e.step
+    local s = step and step.spot
+    if s and s.x and s.y and ns.Waypoint(s.map, s.x, s.y) then
+        ns.Print("waypoint to " .. step.name .. (s.label and (": " .. s.label) or "") .. ".")
+        return true
+    end
+    ns.Print(QuestLine(e))
+    return false
+end
+
+local function QuestRow(e)
+    local q, step = e.quest, e.step
+    local right
+    if not step then
+        right = T.Paint("in log", T.GREEN)
+    elseif not e.ready then
+        right = "|cff999999from " .. q.requires .. "|r"
+    elseif step.inside then
+        right = "|cff999999inside|r"
+    else
+        right = T.Paint("pick up", T.GOLD)
+    end
+    return { left = "    " .. (#q.blues > 0 and T.Paint(q.name, T.BLUE) or q.name), right = right,
+        tip = QuestLine(e), click = step and function() M:Pin(e) end or nil }
+end
+
+function M:Rows(most)
+    local rank, rows = self:Rank(), {}
+    for i, r in ipairs(rank) do
+        local d = r.dungeon
+        local shown = open[d.name]
+        if shown == nil then shown = i == 1 end
+        rows[#rows + 1] = {
+            left = d.name .. "  |cff999999" .. d.min .. "-" .. d.max .. (r.soon and ", soon" or "") .. "|r",
+            right = Plural(#r.left, "quest") .. (#r.blues > 0 and ("  " .. T.Paint(#r.blues .. " blue", T.BLUE)) or ""),
+            tip = RankLine(r) .. "\n|cff999999Click " .. (shown and "hides" or "shows") .. " its quests.|r",
+            click = function() open[d.name] = not shown end,
+        }
+        if shown then
+            for _, e in ipairs(r.left) do rows[#rows + 1] = QuestRow(e) end
+        end
+    end
+    if #rows > most then
+        local more = #rows - most + 1
+        for i = #rows, most, -1 do rows[i] = nil end
+        rows[#rows + 1] = { left = Plural(more, "more line"), dim = true, tip = "Right-click to give it more lines." }
+    end
+    return rows, #rank > 0 and ("level " .. ns.Level()) or nil
+end
+
+ns.AddWidget({
+    key = "dungeons", title = "Dungeons worth running", module = "dungeons", every = 5,
+    empty = "No dungeon quests at your level.",
+    defaults = { on = true, width = 270, rows = 10, combat = "fade" },
+    Rows = function(_, _, most) return M:Rows(most) end,
+})
+
+---------------------------------------------------------------------------
 -- /zod dungeons and Home
 ---------------------------------------------------------------------------
 
 function M:Slash(arg)
+    if (arg or ""):lower():match("^%s*(.-)%s*$") == "panel" then
+        local on = not ns.WidgetOn("dungeons")
+        ns.SetWidget("dungeons", on)
+        ns.Print("the dungeons are " .. (on and "on the screen." or "off the screen. /zod dungeons panel brings them back."))
+        if not on or All() then return end
+    end
     if not All() then
         ns.Print("Dungeon quests needs the ForeverDungeonJournal addon: the quests are read from it.")
         return

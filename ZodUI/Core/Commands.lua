@@ -49,6 +49,7 @@ ns.ACTIONS = {
     } },
     { title = "Dungeon quests", module = "dungeons", rows = {
         { "Dungeons worth running now, or one dungeon's quests", field = "a dungeon, or empty", buttons = { { "Show", "dungeons" } } },
+        { "The dungeons on the screen", buttons = { { "Panel on/off", "dungeons panel" } } },
     } },
     { title = "Dungeon prep", module = "prep", rows = {
         { "Your quests for a dungeon", field = "empty: the one you are in", buttons = { { "Show", "prep" } } },

@@ -485,13 +485,10 @@ end
 -- A waypoint to a stop.
 function M:Pin(stop)
     local s = stop.spot
-    if not (C_Map and C_Map.SetUserWaypoint and UiMapPoint and UiMapPoint.CreateFromCoordinates)
-        or (C_Map.CanSetUserWaypointOnMap and not C_Map.CanSetUserWaypointOnMap(s.map)) then
+    if not ns.Waypoint(s.map, s.x / 100, s.y / 100) then
         ns.Print("no waypoint can be set there. It is in " .. Where(s) .. ".")
         return false
     end
-    C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(s.map, s.x / 100, s.y / 100))
-    if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then C_SuperTrack.SetSuperTrackedUserWaypoint(true) end
     ns.Print("waypoint to " .. PlaceName(s) .. ": " .. Where(s) .. ".")
     return true
 end

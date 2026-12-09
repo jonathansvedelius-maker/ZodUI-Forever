@@ -63,6 +63,10 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.84.0", {
+        "Dungeon quests has a panel on the screen: the dungeons worth running at your level, with the quests you have left there. Click a dungeon for its quests, and a quest for a waypoint to where it starts. Reads ForeverDungeonJournal; /zod dungeons panel hides it.",
+        "For EllesmereUI: the suite's frame lies over the damage meters, not under them (ZodUI_Ellesmere 0.10.2).",
+    } },
     { "0.83.1", {
         "For EllesmereUI: the caps on the cast bars fit their frame, without gaps (ZodUI_Ellesmere 0.10.1).",
     } },

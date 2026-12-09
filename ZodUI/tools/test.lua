@@ -5228,6 +5228,55 @@ do
         "Home's card names the best dungeon")
     W.questLog = {}
 
+    -- The widget.
+    do
+        local way = { C_Map.SetUserWaypoint, C_Map.CanSetUserWaypointOnMap, UiMapPoint }
+        local w, pinned = ns.widgets.dungeons, nil
+        C_Map.SetUserWaypoint = function(p) pinned = p end
+        C_Map.CanSetUserWaypointOnMap = function() return true end
+        UiMapPoint = { CreateFromCoordinates = function(map, x, y) return { map, x, y } end }
+        local function At(rows, text) for i, r in ipairs(rows) do if r.left:find(text, 1, true) then return i, r end end end
+        check(not w.card and w.defaults.on, "Dungeon quests has a widget of its own, on from the start")
+        W.questLog = { { title = "Arugal Must Die", questID = 1098 } }
+        W.doneQuests[1098] = nil
+        local rows, summary = D:Rows(20)
+        check(rows[1].left:find("Shadowfang Keep", 1, true) and rows[1].right:find("3 quests", 1, true) and rows[1].right:find("2 blue", 1, true)
+            and summary == "level 24", "the best dungeon first, its quests and blue rewards counted")
+        local at, arugal = At(rows, "Arugal Must Die")
+        check(at and at < At(rows, "Wailing Caverns") and not At(rows, "Deviate Eradication"), "only the first one's quests show")
+        local _, mine = At(rows, "Deathstalkers")
+        local _, later = At(rows, "The Book of Ur")
+        check(arugal.right:find("pick up", 1, true) and mine.right:find("in log", 1, true) and not mine.click and later.right:find("from 26", 1, true),
+            "to pick up, in your log, or for later")
+        check(At(rows, "Razorfen Kraul") and select(2, At(rows, "Razorfen Kraul")).left:find("soon", 1, true), "one about to open says so")
+        arugal.click()
+        check(pinned and pinned[1] == 1421 and pinned[2] == 0.44 and pinned[3] == 0.41 and printed("waypoint to Arugal Must Die"), "a click on a quest sets a waypoint")
+        pinned = nil
+        reset()
+        later.click()
+        check(not pinned and printed("Keeper Bel'dugur, Undercity"), "one without a spot says where in chat")
+        C_Map.CanSetUserWaypointOnMap = function() return false end
+        reset()
+        arugal.click()
+        check(not pinned and printed("Dalar Dawnweaver"), "and so does one where the game takes no waypoint")
+        select(2, At(rows, "Wailing Caverns")).click()
+        rows[1].click()
+        rows = D:Rows(20)
+        check(not At(rows, "Arugal Must Die") and At(rows, "Deviate Eradication"), "a click on a dungeon opens it, another closes it")
+        rows[1].click()
+        select(2, At(rows, "Wailing Caverns")).click()
+        rows = D:Rows(3)
+        check(#rows == 3 and rows[3].left:find("more line", 1, true), "no more lines than it may have")
+        if ns.WidgetOn("dungeons") then ns.SetWidget("dungeons", false) end
+        reset()
+        slash("dungeons panel")
+        check(ZodUIWidget_dungeons and ZodUIWidget_dungeons:IsShown() and has("Shadowfang Keep", ZodUIWidget_dungeons) and printed("on the screen."), "/zod dungeons panel shows it")
+        slash("dungeons panel")
+        check(not ZodUIWidget_dungeons:IsShown() and printed("off the screen"), "and hides it")
+        C_Map.SetUserWaypoint, C_Map.CanSetUserWaypointOnMap, UiMapPoint = way[1], way[2], way[3]
+        W.questLog, W.doneQuests[1098] = {}, true
+    end
+
     -- A group asking for more says how many quests you have there.
     do
         local G = ns.modules.groups
