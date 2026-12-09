@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.5", {
+        "For EllesmereUI's Halo: the Halo profile puts Halo Smooth on every bar, not the unit frames' alone: the resource, cast, GCD and swing bars, the XP and reputation bars, the data bars, the meters and the nameplates' cast bar (ZodUI_Ellesmere 0.11.4). It is done when the profile is made, or with Update the profile's look.",
+    } },
     { "0.86.4", {
         "For EllesmereUI's Halo: the corners round the minimap, chat, action bars and panels are bare, no coloured gems in them: one even soft dark all round (ZodUI_Ellesmere 0.11.3). The other looks keep their gems.",
     } },

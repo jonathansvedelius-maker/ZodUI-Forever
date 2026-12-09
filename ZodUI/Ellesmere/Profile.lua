@@ -64,6 +64,27 @@ local SOFTEN = {
 }
 ns.SOFTEN = SOFTEN
 
+-- The look's bar texture on every bar the profile has, not the unit frames' alone: a look is the same everywhere. The live settings
+-- only; EUI's stored styles (_styleSlots) stay as they are. A module or bar the profile does not have is left out, not made.
+local function Set(t, key, v) if type(t) == "table" then t[key] = v end end
+local EVERY_BAR = {
+    EllesmereUIActionBars = function(t, bar)
+        local bars = t.bars
+        if type(bars) == "table" then Set(bars.XPBar, "barTexture", bar) Set(bars.RepBar, "barTexture", bar) end
+    end,
+    EllesmereUIDataBars = function(t, bar)
+        for _, b in pairs(type(t.bars) == "table" and t.bars or {}) do Set(b, "barTexture", bar) end
+    end,
+    EllesmereUIDamageMeters = function(t, bar) Set(t.dm, "barTexture", bar) end,
+    EllesmereUINameplates = function(t, bar) t.healthBarTexture, t.castBarTexture = bar, bar end,
+    EllesmereUIRaidFrames = function(t, bar) Both(t, "healthBarTexture", bar) end,
+    EllesmereUIResourceBars = function(t, bar)
+        for _, k in ipairs({ "general", "health", "primary" }) do Set(t[k], "barTexture", bar) end
+        for _, k in ipairs({ "castBar", "gcdBar", "swingTimer" }) do Set(t[k], "texture", bar) end
+    end,
+}
+ns.EVERY_BAR = EVERY_BAR
+
 -- The import string for a look's profile, made from the profile in use, or nil and why not.
 function ns.BuildProfile(key)
     local EUI = ns.EUI
@@ -77,6 +98,9 @@ function ns.BuildProfile(key)
     if look.soft then
         for folder in pairs(SOFTEN) do want[folder] = true end
     end
+    if look.everyBar then
+        for folder in pairs(EVERY_BAR) do want[folder] = true end
+    end
     local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), want, false, false, nil, false, false, false)
     local payload = exported and EUI.DecodeImportString(exported)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
@@ -86,6 +110,11 @@ function ns.BuildProfile(key)
     if look.soft then
         for folder, fn in pairs(SOFTEN) do
             if type(addons[folder]) == "table" then fn(addons[folder], look) end
+        end
+    end
+    if look.everyBar then
+        for folder, fn in pairs(EVERY_BAR) do
+            if type(addons[folder]) == "table" then fn(addons[folder], look.bar) end
         end
     end
     local str = EUI.EncodePayload(payload)

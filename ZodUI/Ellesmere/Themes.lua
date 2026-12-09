@@ -183,7 +183,8 @@ ns.AddTheme("halo", {
     -- A dark outline with round corners round a light bar: what makes it soft, on any ground. EllesmereUI's own solid border:
     -- EUI rounds only its own solid, glow and shadow borders.
     -- soft: the corners' radius on the unit frames, their auras, the nameplates (and theirs) and the raid and party frames.
-    profile = { bar = "sm:Halo Smooth", border = "solid", borderSize = 2, borderColor = { r = 0.04, g = 0.04, b = 0.05 }, borderAlpha = 0.9,
+    -- everyBar: its bar on every bar, the resource, cast, data, XP and meter bars too, not the unit frames' alone.
+    profile = { bar = "sm:Halo Smooth", everyBar = true, border = "solid", borderSize = 2, borderColor = { r = 0.04, g = 0.04, b = 0.05 }, borderAlpha = 0.9,
         soft = { frames = 8, auras = 4, plates = 4, raid = 8 } },
 })
 -- A glow in each class's colour, for "By who it is" and "My class"

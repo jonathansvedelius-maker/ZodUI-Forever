@@ -771,13 +771,21 @@ do
         return { data = { addons = {
             EllesmereUIUnitFrames = { player = { borderTexture = "pixels", auraBorderTexture = "pixels" }, target = { auraBorderTexture = "glow" } },
             EllesmereUINameplates = { cornerRadius = 0, wrapBorderCastbar = true },
-            EllesmereUIRaidFrames = { borderTexture = "pixels", cornerRadius = 0, party_cornerRadius = 2, party_borderColor = { r = 1, g = 0, b = 0 } } } } }
+            EllesmereUIRaidFrames = { borderTexture = "pixels", cornerRadius = 0, party_cornerRadius = 2, party_borderColor = { r = 1, g = 0, b = 0 },
+                party_healthBarTexture = "sm:Solid", _styleSlots = { eui = { healthBarTexture = "sm:Solid" } } },
+            EllesmereUIActionBars = { bars = { XPBar = { barTexture = "atrocity" }, RepBar = {}, MainBar = { keep = 1 } } },
+            EllesmereUIDataBars = { bars = { { barTexture = "atrocity" }, { barTexture = "sm:Solid" } } },
+            EllesmereUIDamageMeters = { dm = { barTexture = "atrocity", _styleSlots = { eui = { barTexture = "atrocity" } } } },
+            EllesmereUIResourceBars = { general = { barTexture = "sm:Solid" }, health = {}, primary = { barTexture = "none" }, castBar = { texture = "blizzard" },
+                gcdBar = {}, swingTimer = { texture = "none" }, _styleSlots = { eui = { ["general.barTexture"] = "none" } } } } } }
     end
     ns = Load(e)
     ns.UseLookProfile("ashen")
     ok(e.import.profileName == "Ashen Light 2", "a name no profile has: EUI would write over theirs")
     ok(e.exportArgs[2].EllesmereUINameplates == nil and e.encoded.data.addons.EllesmereUIUnitFrames.player.cornerRadius == nil,
         "Ashen Light: its bars and borders only")
+    ok(e.exportArgs[2].EllesmereUIResourceBars == nil and e.encoded.data.addons.EllesmereUIResourceBars.castBar.texture == "blizzard",
+        "Ashen Light: the other modules' bars as they were")
     e.profiles["Ashen Light 2"] = {}
     e.import.callback(true)
     ok(ns.db.made.ashen == "Ashen Light 2" and e.profiles["Ashen Light"].theirs, "made, and theirs is as it was")
@@ -799,6 +807,17 @@ do
     ok(np.cornerRadius == 4 and np.cornerRadiusAuras == true and np.wrapBorderCastbar == false and np.healthBarTexture == "sm:Halo Smooth", "soft nameplates and their auras")
     ok(rf.cornerRadius == 8 and rf.party_cornerRadius == 8 and rf.borderTexture == "solid" and rf.party_borderTexture == nil, "soft raid frames, the party's own too")
     ok(rf.borderColor.r < 0.1 and rf.party_borderColor.r < 0.1 and rf.party_borderColor ~= rf.borderColor and rf.borderSize == 2, "with the dark outline")
+    -- the look's bar on every bar, the same everywhere; EUI's stored styles and what the profile has not are left as they are
+    local H, ab, db, dm, rb = "sm:Halo Smooth", d.EllesmereUIActionBars, d.EllesmereUIDataBars, d.EllesmereUIDamageMeters, d.EllesmereUIResourceBars
+    ok(x.EllesmereUIActionBars and x.EllesmereUIDataBars and x.EllesmereUIDamageMeters and x.EllesmereUIResourceBars, "Halo: every module with bars")
+    ok(ab.bars.XPBar.barTexture == H and ab.bars.RepBar.barTexture == H and ab.bars.MainBar.barTexture == nil, "the XP and reputation bars, not the action bars")
+    ok(db.bars[1].barTexture == H and db.bars[2].barTexture == H and dm.dm.barTexture == H, "the data bars and the meters")
+    ok(np.castBarTexture == H and rf.party_healthBarTexture == H, "the nameplates' cast bar, the party's health")
+    ok(rb.general.barTexture == H and rb.health.barTexture == H and rb.primary.barTexture == H, "the resource bars")
+    ok(rb.castBar.texture == H and rb.gcdBar.texture == H and rb.swingTimer.texture == H, "the cast, GCD and swing bars")
+    ok(rb._styleSlots.eui["general.barTexture"] == "none" and dm.dm._styleSlots.eui.barTexture == "atrocity" and rf._styleSlots.eui.healthBarTexture == "sm:Solid",
+        "EUI's stored styles untouched")
+    ok(rb.secondary == nil, "no bar made that the profile has not")
     ok(e.import.profileName == "Halo", "under its own name")
     -- the player names it otherwise in EUI's import page: EUI goes into that one
     e.profiles["Soft"], e.profileName = { font = true }, "Soft"
