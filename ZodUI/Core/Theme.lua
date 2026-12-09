@@ -67,9 +67,9 @@ function T.Flat(frame, color, alpha, border, kind)
 end
 
 -- The colour of a page in the list on the left, and of the open one.
-local NAV_OPEN = { 1, 0.95, 0.82 }
+T.NAV_OPEN = { 1, 0.95, 0.82 } -- Halo's is white (Core\Skin.lua)
 function T.NavColor(on)
-    return on and NAV_OPEN or T.TEXT
+    return on and T.NAV_OPEN or T.TEXT
 end
 
 -- A window's close button.

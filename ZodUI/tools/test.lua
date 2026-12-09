@@ -6678,6 +6678,63 @@ do
     check(printed("The new accent colour shows after /reload") and shown == "ZODUI_RELOAD"
         and StaticPopupDialogs.ZODUI_RELOAD.button1 == "Reload now", "a new accent colour asks to reload")
     StaticPopupDialogs, StaticPopup_Show = nil, nil
+
+    -- The looks: Ashen Light on, and Halo, put on in a ZodUI of its own (a look is put on in place, for good).
+    check(T.skin == "ashen" and T.SkinFor("auto") == "ashen" and T.SkinFor("auto", "halo") == "halo" and T.SkinFor("ashen", "halo") == "ashen"
+        and T.SkinFor("halo") == "halo" and T.SkinFor("nonsense", "nonsense") == "ashen", "the look: chosen, or EllesmereUI's when it follows")
+    do
+        local h = {}
+        for _, file in ipairs(ADDON_FILES) do
+            if file[1] == "Core/Theme.lua" or file[1] == "Core/Skin.lua" then assert(load(file[2], "@" .. file[1]))("ZodUI", h) end
+        end
+        local H = h.T
+        local gold, off = { H.GOLD[1], H.GOLD[2], H.GOLD[3] }, H.STATES.off[1][1]
+        H.ApplySkin("halo")
+        check(H.skin == "halo" and H.BORDER[1] == 0.04 and H.BORDER[3] == 0.05 and H.WINDOW[1] < 0.07 and H.TEXT[3] > H.TEXT[1],
+            "Halo: a dark outline, dark cool surfaces and cool white text")
+        check(H.GOLD[1] == gold[1] and H.GOLD[3] == gold[3], "the accent stays yours")
+        check(H.Backdrop("panel").edgeFile == H.HALO .. "EdgePanel" and H.Backdrop("button").bgFile == H.HALO .. "Fill"
+            and H.Backdrop("bar").bgFile == H.WHITE and H.Backdrop("plain").edgeSize == 1, "round dark edges on panels, buttons and boxes; flat bars")
+        check(H.FILL:find("Halo", 1, true) and H.TICK:find("Halo", 1, true) and H.NAV_OPEN[3] == 1 and H.LINES == H.BORDER,
+            "its own fill and tick, a white open page, dark widget lines")
+        check(H.STATES.normal[2][1] == 0.04 and H.STATES.hover[1][1] > H.STATES.normal[1][1] and H.STATES.off[1][1] == off
+            and H.CLOSE_STATES.off == H.STATES.off, "buttons: a dark edge, lighter on hover; off as before")
+        H.ApplySkin("halo")
+        check(H.BORDER[1] == 0.04, "put on twice, still the same")
+        local win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        win:SetFrameLevel(5)
+        H.Window(win, H.WINDOW, 0.97)
+        check(win.halo and not win.trim and win.halo.backdrop == H.HALO_WINDOW and win.halo:GetFrameLevel() == 4,
+            "a window: a round dark outline on a frame of its own, under the window's parts")
+        check(win.halo.points and win.halo.points[1] and win.halo.points[1][4] == -4, "4 px out, so the title bar's corners lie inside it")
+        local bar = CreateFrame("Frame", nil, win)
+        local line = H.Rule(bar)
+        check(line.vertex and line.vertex[1] == 0.04 and line.vertex[4] == 1, "the rule under a title: a dark line (and no gem)")
+        local title = UIParent:CreateFontString()
+        check(H.StyleText(title, "GameFontNormalLarge", 14) == 14, "titles keep the game's face: no Morpheus")
+    end
+    -- ZodUI_Ellesmere's look, followed: kept for the next login, and a reload offered when it changes what ZodUI wears now.
+    local had, hadSkin = ns.db.general.followLook, ns.db.general.skin -- Settings' own test above clicked through every look
+    ns.db.general.skin = "auto"
+    check(ZodUI.api.FollowLook and T.SKINS[1][1] == "auto", "ZodUI can follow EllesmereUI's look, the first choice")
+    StaticPopupDialogs, StaticPopup_Show = {}, function(which) shown = which end
+    shown = nil
+    ZodUI.api.FollowLook("halo")
+    check(ns.db.general.followLook == "halo" and shown == "ZODUI_RELOAD" and StaticPopupDialogs.ZODUI_RELOAD.text:find("Halo", 1, true),
+        "EllesmereUI's Halo: kept, and a reload offered for ZodUI's")
+    shown = nil
+    ZodUI.api.FollowLook("halo")
+    check(shown == nil, "said again: nothing more")
+    ZodUI.api.FollowLook("ashen")
+    check(ns.db.general.followLook == "ashen" and shown == nil, "back to Ashen Light, which ZodUI wears now: no reload")
+    ZodUI.api.FollowLook("<script>")
+    ZodUI.api.FollowLook(nil)
+    check(ns.db.general.followLook == "ashen", "anything else is left alone")
+    ns.db.general.skin = "ashen"
+    ZodUI.api.FollowLook("halo")
+    check(ns.db.general.followLook == "halo" and shown == nil, "with Ashen Light chosen, EllesmereUI's look is kept but asks nothing")
+    ns.db.general.skin, ns.db.general.followLook = hadSkin, had
+    StaticPopupDialogs, StaticPopup_Show = nil, nil
     local tbl = T.Table(UIParent, { { "A", 100 } }, 200, 200)
     tbl:SetRows({ { "x" }, { "y" }, { "z" } })
     check(tbl.rows[2] and tbl.rows[2].stripe and not tbl.rows[1].stripe, "a table shades every other row")

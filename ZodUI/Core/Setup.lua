@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.87.0", {
+        "ZodUI's own window, cards and buttons wear EllesmereUI's look: Halo gives them a dark outline with round corners on flat dark grey, with no gold frame, star or gem; Ashen Light keeps the gold frames. Settings > General > Look follows ZodUI_Ellesmere's look (0.11.6) by itself, or you pick one. A change shows after /reload, which ZodUI offers.",
+    } },
     { "0.86.6", {
         "For EllesmereUI's Ashen Light: its profile puts Ashen Glass on every bar too, as Halo does with Halo Smooth: the resource, cast, GCD and swing bars, the XP and reputation bars, the data bars, the meters and the nameplates' (ZodUI_Ellesmere 0.11.5). It is done when the profile is made, or with Update the profile's look.",
     } },

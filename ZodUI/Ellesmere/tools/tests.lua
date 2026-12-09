@@ -1063,6 +1063,17 @@ do -- Halo's lines are dark, as the profile's outline; the painted metals take y
     ok(calls == 3, "and an older ZodUI, or none, is left alone")
     ns.db.suite.metal = "ashen"
     ns.Apply()
+    -- ZodUI's own look follows ours: told each time we draw, the look's key only
+    local said = {}
+    ZodUI = { api = { FollowLook = function(k) said[#said + 1] = k end } }
+    local theme = ns.db.theme
+    ns.db.theme = "halo"
+    ns.Apply()
+    ns.db.theme = "ashen"
+    ns.Apply()
+    ok(said[1] == "halo" and said[2] == "ashen" and #said == 2, "ZodUI is told our look: " .. table.concat(said, ", "))
+    ns.db.theme = theme
+    ZodUI = nil
 end
 for _, s in ipairs(ns.SUITE) do ok(ns.db.suite[s[1]] == true, "part " .. s[1] .. " has its setting") end
 local function Shown(part) return Count(ns.suite[part] or {}, true) end

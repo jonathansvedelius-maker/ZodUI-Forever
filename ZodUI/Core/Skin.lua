@@ -36,6 +36,68 @@ function T.Backdrop(kind)
 end
 
 ---------------------------------------------------------------------------
+-- Looks: Ashen Light and Halo
+---------------------------------------------------------------------------
+
+-- ZodUI wears one of two looks, to go with ZodUI_Ellesmere's looks for EllesmereUI: Ashen Light, gold frames on dark slate,
+-- and Halo, a dark outline with round corners on flat dark surfaces, no gold and no gems. Settings > General > Look picks
+-- one, or follows ZodUI_Ellesmere's (api.FollowLook). Like the accent, it is put on in place at login, before any frame is
+-- built: a new look shows after /reload.
+local HALO = "Interface\\AddOns\\ZodUI\\Media\\Halo\\" -- drawn by tools/halo.py
+T.HALO = HALO
+T.SKINS = { { "auto", "Follow EllesmereUI's look" }, { "ashen", "Ashen Light" }, { "halo", "Halo" } }
+T.skin = "ashen"
+
+local function HaloEdged(bg)
+    return { bgFile = bg, edgeFile = HALO .. "EdgePanel", edgeSize = 8, insets = { left = 2, right = 2, top = 2, bottom = 2 } }
+end
+local HALO_KINDS = { panel = HaloEdged(T.WHITE), button = HaloEdged(HALO .. "Fill"), box = HaloEdged(T.WHITE), bar = { bgFile = T.WHITE } }
+T.HALO_WINDOW = { bgFile = T.WHITE, edgeFile = HALO .. "EdgeWindow", edgeSize = 16, insets = { left = 2, right = 2, top = 2, bottom = 2 } }
+
+-- What Halo changes, colour by colour; Ashen Light is what this file and Theme.lua start with.
+local HALO_PALETTE = {
+    WINDOW = { 0.055, 0.060, 0.070 }, PANEL = { 0.075, 0.080, 0.094 }, SURFACE = { 0.115, 0.123, 0.140 },
+    HOVER = { 0.20, 0.22, 0.26 }, BORDER = { 0.04, 0.04, 0.05 }, -- the Halo profile's outline
+    TEXT = { 0.92, 0.93, 0.95 }, DIM = { 0.66, 0.68, 0.72 }, MUTED = { 0.55, 0.57, 0.61 },
+}
+local HALO_STATES = {
+    normal = { { 0.13, 0.14, 0.16 }, { 0.04, 0.04, 0.05 }, { 0.92, 0.93, 0.95 } },
+    hover = { { 0.23, 0.25, 0.29 }, { 0.36, 0.38, 0.43 }, { 1, 1, 1 } },
+    pressed = { { 0.09, 0.10, 0.11 }, { 0.04, 0.04, 0.05 }, { 0.85, 0.86, 0.89 } },
+}
+local HALO_CLOSE = {
+    normal = { { 0.30, 0.08, 0.08 }, { 0.04, 0.04, 0.05 } },
+    hover = { { 0.55, 0.12, 0.10 }, { 0.36, 0.38, 0.43 } },
+    pressed = { { 0.22, 0.05, 0.05 }, { 0.04, 0.04, 0.05 } },
+}
+
+local function Put(into, from)
+    for i = 1, #from do
+        if type(from[i]) == "table" then Put(into[i], from[i]) else into[i] = from[i] end
+    end
+end
+
+-- The look `key` would wear: a chosen one, or with "auto" the one ZodUI_Ellesmere last said (Ashen Light without it).
+function T.SkinFor(key, followed)
+    if key == "ashen" or key == "halo" then return key end
+    return followed == "halo" and "halo" or "ashen"
+end
+
+-- Puts on a look, in place. Only at login, before any frame is built; Ashen Light is already on.
+function T.ApplySkin(key)
+    if key ~= "halo" or T.skin == "halo" then return end
+    T.skin = "halo"
+    for name, c in pairs(HALO_PALETTE) do Put(T[name], c) end
+    for state, c in pairs(HALO_STATES) do Put(T.STATES[state], c) end
+    for state, c in pairs(HALO_CLOSE) do Put(T.CLOSE_STATES[state], c) end
+    for kind, b in pairs(HALO_KINDS) do KINDS[kind] = b end
+    T.FILL, T.TICK = HALO .. "Fill", HALO .. "Check"
+    T.NAV_OPEN = { 1, 1, 1 }
+    T.LINES = T.BORDER -- the widgets' accent line and glow, dark as the outline
+    T.inkDim = "|c" .. T.Hex(T.DIM)
+end
+
+---------------------------------------------------------------------------
 -- Colours of the parts
 ---------------------------------------------------------------------------
 
@@ -88,7 +150,7 @@ function T.StyleText(fs, font, size, flags)
     else
         fs:SetTextColor(T.GOLD[1], T.GOLD[2], T.GOLD[3])
     end
-    if font == "GameFontNormalLarge" then
+    if font == "GameFontNormalLarge" and T.skin ~= "halo" then -- Halo keeps the game's reading face
         local ok = fs:SetFont(TITLE_FONT, size + 2, flags)
         if ok ~= false then return size + 2 end
     end
@@ -117,7 +179,27 @@ local function FitTrim(trim)
     trim.star:SetShown(w >= 420) -- a small window is better without it
 end
 
+-- Halo's window: its background and dark round outline on a frame of its own, under the window's parts and 4 px out, so the
+-- title bar's square corners lie inside the round ones.
+local HALO_OUT = 4
+local function HaloWindow(frame, color, alpha)
+    frame:SetBackdrop(nil)
+    local back = frame.halo
+    if not back then
+        back = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+        frame.halo = back
+        back:SetPoint("TOPLEFT", -HALO_OUT, HALO_OUT)
+        back:SetPoint("BOTTOMRIGHT", HALO_OUT, -HALO_OUT)
+        back:SetFrameLevel(math.max(0, (frame:GetFrameLevel() or 1) - 1))
+        back:EnableMouse(false)
+        back:SetBackdrop(T.HALO_WINDOW)
+    end
+    back:SetBackdropColor(color[1], color[2], color[3], alpha or 1)
+    back:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
+end
+
 function T.Ornate(frame, color, alpha)
+    if T.skin == "halo" then return HaloWindow(frame, color, alpha) end
     frame:SetBackdrop({ bgFile = MEDIA .. "Panel" })
     frame:SetBackdropColor(color[1], color[2], color[3], alpha or 1)
     if frame.trim then return end
@@ -145,14 +227,18 @@ function T.Glow(parent, color, alpha, layer)
     return g
 end
 
--- A gold line with a diamond in its middle, along the foot of `parent`.
+-- A gold line with a diamond in its middle, along the foot of `parent` (Halo: a plain dark line).
 function T.Rule(parent)
     local line = parent:CreateTexture(nil, "OVERLAY")
     line:SetTexture(T.WHITE)
-    line:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.55)
     line:SetHeight(1)
     line:SetPoint("BOTTOMLEFT", 0, 0)
     line:SetPoint("BOTTOMRIGHT", 0, 0)
+    if T.skin == "halo" then -- a dark line, no gem
+        line:SetVertexColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
+        return line
+    end
+    line:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 0.55)
     local gem = parent:CreateTexture(nil, "OVERLAY", nil, 1)
     gem:SetTexture(MEDIA .. "Rule")
     gem:SetTexCoord(0.4375, 0.5625, 0, 1) -- only the middle: the line above is drawn whole at any width

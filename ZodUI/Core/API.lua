@@ -39,6 +39,12 @@ function api.PanelLines(color)
     ns.SetPanelLines(color)
 end
 
+-- The look of another addon's that ZodUI's own may follow (Settings > General > Look): "ashen" or "halo". ZodUI_Ellesmere says
+-- its look this way. May be called often; a change shows after /reload, which ZodUI offers.
+function api.FollowLook(key)
+    ns.FollowLook(key)
+end
+
 -- fn(api) runs once ZodUI has loaded its data and switched its modules on:
 -- at login, or at once when that has happened already.
 function api.Ready(fn)

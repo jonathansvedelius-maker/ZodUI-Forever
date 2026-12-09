@@ -273,7 +273,7 @@ local function Style(w)
     if not f then return end
     T.Flat(f, T.WINDOW, db.alpha / 100, lines, "panel")
     if not db.border then f:SetBackdropBorderColor(0, 0, 0, 0) end
-    local c = lines or T.GOLD
+    local c = lines or T.LINES or T.GOLD -- T.LINES: the look's own (Halo's dark)
     f.accent:SetVertexColor(c[1], c[2], c[3], 0.9)
     f.glow:SetVertexColor(c[1], c[2], c[3], 0.16)
     f.accent:SetShown(db.accent)

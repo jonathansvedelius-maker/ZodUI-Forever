@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.86.6"
+ns.version = "0.87.0"
 
 -- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
 function ns.Waypoint(map, x, y)
@@ -463,7 +463,7 @@ end
 
 local GENERAL = { font = 1, minimap = true, minimapAngle = 215, welcome = true, accent = "gold", scale = 100, combatClose = true,
     toasts = true, greet = true, hideOff = true, remember = true, alpha = 100, toastHold = 5, toastSound = false, nextUp = true, speak = false,
-    motion = true }
+    motion = true, skin = "auto" }
 
 local function LoadData()
     ZodUIDB = ZodUIDB or {}
@@ -639,7 +639,11 @@ local function Login()
     char.guid = UnitGUID and Plain(UnitGUID("player")) or char.guid
     char.race = ns.Plain(UnitRace("player"))
     ns.db.general.look, ns.db.general.ashenSeen = nil, nil -- before 0.78.0 there were looks to choose from
-    if ns.T and ns.T.ApplyAccent then ns.T.ApplyAccent(ns.db.general.accent, classFile) end -- before any frame is built
+    if ns.T and ns.T.ApplySkin then -- the look, then the accent: both before any frame is built
+        ns.T.ApplySkin(ns.T.SkinFor(ns.db.general.skin, ns.db.general.followLook))
+        ns.skinOn = true
+    end
+    if ns.T and ns.T.ApplyAccent then ns.T.ApplyAccent(ns.db.general.accent, classFile) end
     char.level = ns.Level()
     local away = char.seen and (time() - char.seen) -- how long this character was logged out
     char.seen = time()
@@ -682,12 +686,28 @@ local function Login()
     end
 end
 
+-- Another addon's look, for Settings > General > Look's "Follow EllesmereUI's look": ZodUI_Ellesmere says "ashen" or "halo"
+-- (api.FollowLook) each time it draws. Kept, so the next login wears it at once; when it changes what ZodUI wears now, a
+-- /reload is offered, as for the accent.
+local saidLook
+function ns.FollowLook(key)
+    if key ~= "ashen" and key ~= "halo" then return end
+    local g = ns.db and ns.db.general
+    if not g then saidLook = key return end
+    if g.followLook == key then return end
+    g.followLook = key
+    if ns.skinOn and ns.T.SkinFor(g.skin, key) ~= ns.T.skin then
+        ns.T.AskReload("ZodUI's " .. (key == "halo" and "Halo" or "Ashen Light") .. " look, to go with EllesmereUI's,")
+    end
+end
+
 ns.On("ADDON_LOADED", function(_, _, name)
     if name == ADDON then LoadData() end
 end)
 
 ns.On("PLAYER_LOGIN", function()
     if not ns.db then LoadData() end
+    if saidLook then ns.FollowLook(saidLook) saidLook = nil end -- said before ZodUI had its data
     Login()
 end)
 

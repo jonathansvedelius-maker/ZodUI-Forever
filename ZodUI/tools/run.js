@@ -43,21 +43,24 @@ if (icons.length < 20 || noIcon.length) {
     process.exit(1);
 }
 
-// Ashen Light's textures: a path in the code with no file, or a file the game can't draw.
-const ashen = new Set();
-for (const m of fs.readFileSync(path.join(addonDir, "Core", "Skin.lua"), "utf8").matchAll(/MEDIA \.\. "(\w+)"/g)) ashen.add(m[1]);
-for (const name of ashen) {
-    const file = path.join(addonDir, "Media", "Ashen", name + ".tga");
+// The looks' textures (Ashen Light's, Halo's): a path in the code with no file, or a file the game can't draw.
+const skin = fs.readFileSync(path.join(addonDir, "Core", "Skin.lua"), "utf8");
+const ashen = new Set(), halo = new Set();
+for (const m of skin.matchAll(/MEDIA \.\. "(\w+)"/g)) ashen.add(m[1]);
+for (const m of skin.matchAll(/HALO \.\. "(\w+)"/g)) halo.add(m[1]);
+const looks = [...[...ashen].map((n) => ["Ashen", n]), ...[...halo].map((n) => ["Halo", n])];
+for (const [look, name] of looks) {
+    const file = path.join(addonDir, "Media", look, name + ".tga");
     const d = fs.existsSync(file) ? fs.readFileSync(file) : null;
     const pow2 = (n) => n > 0 && (n & (n - 1)) === 0;
     const w = d && d.readUInt16LE(12), h = d && d.readUInt16LE(14);
     if (!d || d[2] !== 2 || d[16] !== 32 || !pow2(w) || !pow2(h) || d.length < 18 + w * h * 4 || (name.startsWith("Edge") && w !== h * 8)) {
-        console.log("Media/Ashen/" + name + ".tga: missing, or not an uncompressed 32-bit TGA with power-of-two sides");
+        console.log("Media/" + look + "/" + name + ".tga: missing, or not an uncompressed 32-bit TGA with power-of-two sides");
         process.exit(1);
     }
 }
-if (ashen.size < 8) {
-    console.log("Media/Ashen: the texture names in Core/Skin.lua were not found");
+if (ashen.size < 8 || halo.size < 4) {
+    console.log("Media/Ashen or Media/Halo: the texture names in Core/Skin.lua were not found");
     process.exit(1);
 }
 

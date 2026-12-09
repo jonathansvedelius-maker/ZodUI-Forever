@@ -817,7 +817,12 @@ local general = {
             for i, accent in ipairs(T.ACCENTS) do choices[i] = { accent[1], accent[2] } end
             return choices
         end)() },
-        { type = "note", text = "A new accent colour shows after /reload.", lines = 1 },
+        { type = "cycle", key = "skin", label = "Look", reload = "The new look", choices = (function()
+            local choices = {}
+            for i, skin in ipairs(T.SKINS) do choices[i] = { skin[1], skin[2] } end
+            return choices
+        end)(), tip = "Ashen Light: gold frames. Halo: a dark outline with round corners. Follow EllesmereUI's look takes the one ZodUI_Ellesmere has on." },
+        { type = "note", text = "A new accent colour or look shows after /reload.", lines = 1 },
         { type = "step", key = "scale", label = "Window size (or drag its corner)", min = 70, max = 150, step = 5, format = function(v) return v .. "%" end },
         { type = "step", key = "alpha", label = "Window opacity", min = 50, max = 100, step = 5, format = function(v) return v .. "%" end },
         { type = "check", key = "remember", label = "Open the window on the page I had open last" },

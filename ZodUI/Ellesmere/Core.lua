@@ -182,6 +182,9 @@ end
 -- Shows the settings everywhere. Safe at any time and any number of times.
 function ns.Apply()
     if not ns.db then return end
+    -- ZodUI's own windows and panels in the same look, when it is set to follow ours (an older ZodUI has no FollowLook)
+    local Z = type(ZodUI) == "table" and type(ZodUI.api) == "table" and ZodUI.api
+    if Z and type(Z.FollowLook) == "function" then Z.FollowLook(ns.db.theme) end
     ns.OutOfCombat("apply", function()
         ns.CheckProfile()
         ns.ApplyDecor()
