@@ -40,7 +40,7 @@ $email = "$id+$login@users.noreply.github.com"
 # The public repo, made the first time.
 if (-not (Test-Path (Join-Path $work '.git'))) {
     if (-not (Succeeds { gh repo view "$login/$Repo" })) {
-        gh repo create "$login/$Repo" --public --description "ZodUI: a companion suite for WoW Forever" | Out-Null
+        gh repo create "$login/$Repo" --public --description "ZodUI: a companion suite for WoW Forever in one window (/zod), with Ashen Light and Halo looks for EllesmereUI" | Out-Null
     }
     New-Item -ItemType Directory -Force -Path $work | Out-Null
     git -C $work init -q -b main

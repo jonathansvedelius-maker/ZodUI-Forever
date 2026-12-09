@@ -1,6 +1,6 @@
 # ZodUI
 
-A companion suite for WoW Forever. One window, opened with `/zod`, and fifty-three small modules behind it. Each module has its own switch and settings under **Settings**.
+A companion suite for WoW Forever. One window, opened with `/zod`, and fifty-eight small modules behind it. Each module has its own switch and settings under **Settings**.
 
 ZodUI leaves action bars, unit frames, bags and nameplates to the addons that already do them. It covers what you check and do between fights while leveling.
 
@@ -21,6 +21,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Session & XP | XP per hour, time to the next level, quests and deaths this session, and a log of how long every level took | on |
 | History | A diary with one line per day played: time, XP, quests, levels, gold and deaths, and a chart of the last two weeks | on |
 | Loot log | What you looted this session and what a merchant pays for it | on |
+| Loot rolls | The game's Need / Greed boxes as one stack of cards: every open roll, a timer, your buttons, and everyone's pick and roll in their class colours; the winner stays a moment and the Rolls page keeps them all. `/zod rolls test` | on (off next to HolyRollForever) |
 | Gathering log | Every vein, herb and skin you gather: what it gave, where and when, what today's is worth (Auctionator's price when it has one, else a merchant's) and how much an hour; a click sets a waypoint. `/zod gather` | on |
 | Dungeon runs | Times every dungeon and raid visit and keeps its XP, gold and deaths; back in within five minutes continues the run; remembers who you ran with (tooltips, invites, whispers, `/zod runs note`) | on |
 | Gold | Gold per character, a day-by-day ledger, and where the gold came from: loot, quests, merchants, mail and more | on |
