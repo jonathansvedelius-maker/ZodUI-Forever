@@ -1004,7 +1004,7 @@ hasTarget, fightAtLogin = true, nil
 ns = Load(EUIMock())
 for name in pairs(MEDIA) do MEDIA[name] = true end
 for metal, kinds in pairs(ns.ART) do
-    for kind, a in pairs(kinds) do ok(kind == "color" or MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
+    for kind, a in pairs(kinds) do ok(type(a) ~= "table" or kind == "color" or MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
     for kind in pairs(metal == "halo" and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo is lines only
 end
 for _, m in ipairs(ns.METALS) do ok(ns.ART[m[1]], "metal " .. m[1]) end
@@ -1013,9 +1013,11 @@ do -- Halo's lines are dark, as the profile's outline; the painted metals take y
     ns.db.suite.metal, ns.db.tint = "halo", { r = 1, g = 1, b = 1 }
     ns.PaintPiece(p, 60)
     ok(p.art.color[1] == 0.04 and p.art.color[3] == 0.05, "Halo's suite lines: dark")
+    ok(not p.gem.shown, "Halo's corners: no gem, one even dark")
     ns.db.suite.metal = "ashen"
     ns.PaintPiece(p, 60)
     ok(p.art.color[1] == 1, "Ashen Light's: your tint")
+    ok(p.gem.shown, "Ashen Light's corners: their gem back")
     -- ZodUI's own panels, through its API, in the same dark; nothing of theirs with another metal, the suite off or no ZodUI
     local got, calls = "none", 0
     ZodUI = { api = { PanelLines = function(c) got, calls = c, calls + 1 end } }

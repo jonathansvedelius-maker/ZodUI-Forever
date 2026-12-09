@@ -15,9 +15,11 @@ local GEM = { ruby = { 1, 0.12, 0.20 }, sapphire = { 0.20, 0.50, 1 }, emerald = 
 
 -- Halo's lines (tools/halo.py). It has corners only: no wings, crests, caps or ornaments, so those parts are left out
 -- and the action bars get a thin frame. color: the lines' own, before your tint: the dark of the Halo profile's outline, so
--- the minimap, chat and panels have the same soft edge as the frames (white glowing lines stood out).
+-- the minimap, chat and panels have the same soft edge as the frames (white glowing lines stood out). noGems: its corners are
+-- bare, one even dark all round (the coloured dots in them broke it).
 ns.ART.halo = {
     color = { 0.04, 0.04, 0.05 },
+    noGems = true,
     corner = { file = "SuiteHaloCorner", w = 128, h = 128, W = 128, H = 128, gem = { 7, 7, 24, 24 }, inset = 0.12 },
     small = { file = "SuiteHaloSmall", w = 64, h = 64, W = 64, H = 64, gem = { 4, 4, 12, 12 }, inset = 0.12 },
 }
@@ -88,6 +90,7 @@ function ns.PaintPiece(p, w, right, down)
     p.gem:SetSize(g[3] * k, g[4] * k)
     p.gem:ClearAllPoints()
     p.gem:SetPoint((down and "BOTTOM" or "TOP") .. (right and "RIGHT" or "LEFT"), (right and -1 or 1) * g[1] * k, (down and 1 or -1) * g[2] * k)
+    if (ns.ART[ns.db.suite.metal] or ns.ART.ashen).noGems then p.gem:Hide() else p.gem:Show() end
     p:SetAlpha(ns.db.alpha / 100)
     p:Show()
 end

@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.4", {
+        "For EllesmereUI's Halo: the corners round the minimap, chat, action bars and panels are bare, no coloured gems in them: one even soft dark all round (ZodUI_Ellesmere 0.11.3). The other looks keep their gems.",
+    } },
     { "0.86.3", {
         "For EllesmereUI's Halo: ZodUI's panels on the screen (dungeons, quests, gold and the rest) have their edge, top line and glow in the same soft dark as the frames (ZodUI_Ellesmere 0.11.2). With any other look they are as before.",
     } },
