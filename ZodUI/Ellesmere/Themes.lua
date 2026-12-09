@@ -124,7 +124,7 @@ ns.AddTheme("ashen", {
         ["Ashen Liquid"] = M .. "BarLiquid", ["Ashen Silk"] = M .. "BarSilk", ["Ashen Crystal"] = M .. "BarCrystal" }, -- more below
     borders = { ["Ashen Light Slim"] = M .. "EdgeSlim", ["Ashen Light Ornate"] = M .. "EdgeOrnate" },
     previewBar = M .. "BarGlass",
-    profile = { bar = "sm:Ashen Glass", border = "sm:Ashen Light Slim", borderSize = 1, borderOffset = 3 },
+    profile = { bar = "sm:Ashen Glass", everyBar = true, border = "sm:Ashen Light Slim", borderSize = 1, borderOffset = 3 },
 })
 
 for i, h in ipairs(ns.HEROES) do
@@ -183,7 +183,6 @@ ns.AddTheme("halo", {
     -- A dark outline with round corners round a light bar: what makes it soft, on any ground. EllesmereUI's own solid border:
     -- EUI rounds only its own solid, glow and shadow borders.
     -- soft: the corners' radius on the unit frames, their auras, the nameplates (and theirs) and the raid and party frames.
-    -- everyBar: its bar on every bar, the resource, cast, data, XP and meter bars too, not the unit frames' alone.
     profile = { bar = "sm:Halo Smooth", everyBar = true, border = "solid", borderSize = 2, borderColor = { r = 0.04, g = 0.04, b = 0.05 }, borderAlpha = 0.9,
         soft = { frames = 8, auras = 4, plates = 4, raid = 8 } },
 })

@@ -782,10 +782,16 @@ do
     ns = Load(e)
     ns.UseLookProfile("ashen")
     ok(e.import.profileName == "Ashen Light 2", "a name no profile has: EUI would write over theirs")
-    ok(e.exportArgs[2].EllesmereUINameplates == nil and e.encoded.data.addons.EllesmereUIUnitFrames.player.cornerRadius == nil,
-        "Ashen Light: its bars and borders only")
-    ok(e.exportArgs[2].EllesmereUIResourceBars == nil and e.encoded.data.addons.EllesmereUIResourceBars.castBar.texture == "blizzard",
-        "Ashen Light: the other modules' bars as they were")
+    ok(e.encoded.data.addons.EllesmereUIUnitFrames.player.cornerRadius == nil and e.encoded.data.addons.EllesmereUINameplates.cornerRadius == 0,
+        "Ashen Light: its bars and borders, nothing soft")
+    do -- its bar on every bar too, the same everywhere; the nameplates' and raid frames' shape is left as it was
+        local a, A = e.encoded.data.addons, "sm:Ashen Glass"
+        ok(e.exportArgs[2].EllesmereUIResourceBars and a.EllesmereUIResourceBars.castBar.texture == A and a.EllesmereUIResourceBars.general.barTexture == A
+            and a.EllesmereUIDataBars.bars[1].barTexture == A and a.EllesmereUIDamageMeters.dm.barTexture == A and a.EllesmereUIActionBars.bars.XPBar.barTexture == A,
+            "Ashen Light: Ashen Glass on every bar")
+        ok(a.EllesmereUINameplates.healthBarTexture == A and a.EllesmereUINameplates.wrapBorderCastbar == true and a.EllesmereUIRaidFrames.borderTexture == "pixels"
+            and a.EllesmereUIRaidFrames.party_healthBarTexture == A, "the plates' and raid's bars, not their borders or corners")
+    end
     e.profiles["Ashen Light 2"] = {}
     e.import.callback(true)
     ok(ns.db.made.ashen == "Ashen Light 2" and e.profiles["Ashen Light"].theirs, "made, and theirs is as it was")

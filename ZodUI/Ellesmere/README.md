@@ -2,7 +2,9 @@
 
 ![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](docs/showcase.png)
 
-The Ashen Light theme for EllesmereUI on WoW Forever. `/zodeui` opens the settings in EllesmereUI's panel;
+![Halo: soft, clean unit frames for EllesmereUI, with a dark round outline, the party, the raid and the glows to choose](docs/halo-showcase.png)
+
+The Ashen Light and Halo looks for EllesmereUI on WoW Forever. `/zodeui` opens the settings in EllesmereUI's panel;
 `/zodeui on`, `off` and `status` work without it.
 
 - Bar and border textures, in EllesmereUI's own texture lists
@@ -12,7 +14,7 @@ The Ashen Light theme for EllesmereUI on WoW Forever. `/zodeui` opens the settin
 - The suite: painted metal round the rest of the screen, in five themes (Ashen Throne, Moonwell, Gravebound, Sunforged, Scarlet Hex) with gems in your class colour. Wings beside the action bars (or a thin frame: Slim action bars), frames on the minimap, the chat, the damage meters, the raid and the tooltips, caps on the cast bars
 - A second look, Halo: soft and clean. The frames get EllesmereUI's own dark outline with round corners (from the Halo profile, below) and no metal; the portraits sit in a thin ring and the suite is in thin lines with bare corners (no gems), both in the same soft dark, and so are ZodUI's own panels when ZodUI is there. A line that glows in your class colour (or by who it is) is there to choose under Ornaments. Choose it under Ornaments, Look, or Presets, Halo; Ashen Light is a click back
 - Seamless swapping: `/zodeui look` switches between the looks (`/zodeui halo`, `/zodeui ashen`), and each comes back as you left it. Every EllesmereUI profile keeps its own look and styles, and they follow when EllesmereUI switches profile, by hand or for a spec
-- A profile of its own for each look (Presets, EllesmereUI profiles): the first click makes it from the profile in use, and EllesmereUI asks you to confirm the import; after that the click switches to it. The Halo profile is soft all over: a dark outline with EllesmereUI's own round corners on the unit frames, their auras, the nameplates and the raid and party frames, and Halo Smooth on every bar (resource, cast, GCD, swing, XP, reputation, data and meter bars too). No profile is ever written over: a taken name gets a number ("Halo 2"). "Update the profile's look" makes one we made again from itself, with the look's latest borders and corners; the rest of it stays as you left it
+- A profile of its own for each look (Presets, EllesmereUI profiles): the first click makes it from the profile in use, and EllesmereUI asks you to confirm the import; after that the click switches to it. The Halo profile is soft all over: a dark outline with EllesmereUI's own round corners on the unit frames, their auras, the nameplates and the raid and party frames, and Halo Smooth on every bar. Each look's profile puts its own bar on every bar, Ashen Glass for Ashen Light (resource, cast, GCD, swing, XP, reputation, data and meter bars too). No profile is ever written over: a taken name gets a number ("Halo 2"). "Update the profile's look" makes one we made again from itself, with the look's latest borders and corners; the rest of it stays as you left it
 - A button that makes a ZodUI Suite copy of your EllesmereUI profile, with room for the metal: bars, chat, minimap and meters come in from the screen's edge, and texts off the borders. The profile you have is not changed
 - A button that makes an Ashen Light copy of your EllesmereUI profile
 

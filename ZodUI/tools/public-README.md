@@ -4,11 +4,13 @@
 
 **ZodUI** is a companion suite for WoW Forever in one window (`/zod`): session and XP stats, loot log and rolls, gold, your characters, a dungeon guide, the dungeons worth running for their quests, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
 
-### Ashen Light for EllesmereUI
+### Ashen Light and Halo for EllesmereUI
 
-An optional extra, **ZodUI_Ellesmere**: painted frames, portrait rings, effects and bar textures for EllesmereUI's unit frames (`/zodeui`). See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+An optional extra, **ZodUI_Ellesmere**: two looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines. See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 
 ![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](ZodUI/Ellesmere/docs/showcase.png)
+
+![Halo: soft, clean unit frames for EllesmereUI, with a dark round outline, the party, the raid and the glows to choose](ZodUI/Ellesmere/docs/halo-showcase.png)
 
 ## Installera (svenska)
 

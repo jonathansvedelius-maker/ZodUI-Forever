@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.6", {
+        "For EllesmereUI's Ashen Light: its profile puts Ashen Glass on every bar too, as Halo does with Halo Smooth: the resource, cast, GCD and swing bars, the XP and reputation bars, the data bars, the meters and the nameplates' (ZodUI_Ellesmere 0.11.5). It is done when the profile is made, or with Update the profile's look.",
+    } },
     { "0.86.5", {
         "For EllesmereUI's Halo: the Halo profile puts Halo Smooth on every bar, not the unit frames' alone: the resource, cast, GCD and swing bars, the XP and reputation bars, the data bars, the meters and the nameplates' cast bar (ZodUI_Ellesmere 0.11.4). It is done when the profile is made, or with Update the profile's look.",
     } },

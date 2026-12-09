@@ -64,7 +64,8 @@ local SOFTEN = {
 }
 ns.SOFTEN = SOFTEN
 
--- The look's bar texture on every bar the profile has, not the unit frames' alone: a look is the same everywhere. The live settings
+-- everyBar (each look has it): the look's bar texture on every bar the profile has, not the unit frames' alone: a look is the same
+-- everywhere, the resource, cast, GCD, swing, data, XP, reputation and meter bars too. The live settings
 -- only; EUI's stored styles (_styleSlots) stay as they are. A module or bar the profile does not have is left out, not made.
 local function Set(t, key, v) if type(t) == "table" then t[key] = v end end
 local EVERY_BAR = {
