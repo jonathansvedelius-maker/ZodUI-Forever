@@ -728,7 +728,7 @@ for _, h in ipairs(ns.HEROES) do
 end
 for i = 1, #ns.PRESETS do
     ns.UsePreset(i)
-    ok(ns.Style(), "preset " .. i)
+    ok(ns.Style() or ns.db.style == "none" and ns.db.theme == "halo", "preset " .. i)
 end
 ns.db.portraits.player = false
 for i, p in ipairs(ns.PRESETS) do if p[1] == "Grand" then ns.UsePreset(i) end end
@@ -878,14 +878,18 @@ do
     hasTarget, foe, fightAtLogin = true, true, nil
     ns = Load(EUIMock())
     for i, p in ipairs(ns.PRESETS) do if p[2].theme == "halo" then ns.UsePreset(i) end end
-    ok(ns.db.theme == "halo" and ns.Theme().name == "Halo" and ns.db.style == "glow" and ns.db.suite.metal == "halo", "the Halo preset brings its look and its metal")
+    ok(ns.db.theme == "halo" and ns.Theme().name == "Halo" and ns.db.style == "none" and ns.db.suite.metal == "halo", "the Halo preset brings its look and its metal")
     ok(ns.db.size == 12 and ns.db.outset == 4, "and thin lines")
     local pm, tm = ns.medallions.player, ns.medallions.target
     ok(pm.shown and tm.shown and ns.medallions.center == nil, "a portrait each, as in Ashen Light")
-    ok(pm.ring.texture:find("HaloRing$") and pm.ring.color[2] == 0.5 and math.abs(pm.ring.size[1] - pm.across * 1.5) < 0.01, "in a thin ring in your class colour")
-    ok(tm.ring.color[1] == 1 and tm.ring.color[2] == 0.16, "an enemy's in red")
+    ok(pm.ring.texture:find("HaloRing$") and math.abs(pm.ring.size[1] - pm.across * 1.5) < 0.01, "in a thin ring")
+    ok(pm.ring.color[1] < 0.1 and pm.ring.color[3] < 0.1, "a dark one, as the frames' outline")
     local po = ns.ornaments.EllesmereUIUnitFrames_Player
-    ok(po.shown and po.corners[1].texture:find("HaloEdge$") and po.corners[1].color[2] == 0.5, "the frames: a line in your class colour")
+    ok(not po.shown, "the frames: no line of ours over EllesmereUI's dark round outline")
+    ns.db.style, ns.db.styles.target = "glow", "who"
+    ns.Apply()
+    ok(po.shown and po.corners[1].texture:find("HaloEdge$") and po.corners[1].color[2] == 0.5, "a glow chosen: a line in your class colour")
+    ok(pm.ring.color[2] == 0.5 and tm.ring.color[1] == 1 and tm.ring.color[2] == 0.16, "and the rings: yours, an enemy's in red")
     foe = false
     Fire("PLAYER_TARGET_CHANGED")
     ok(tm.ring.color[1] == 1 and tm.ring.color[2] == 0.78, "a friendly one: gold")
@@ -902,6 +906,28 @@ do
     ok(ns.db.portraitCenter == nil and ns.db.portraitMove.center == nil and ns.db.portraitMove.player.x == 3, "it is gone; the rest stays")
 end
 
+-- A save from 0.11.0: Halo's glow goes once, in the look in use, the one kept and the other profiles'; not again
+do
+    ns = Load(EUIMock(), { version = 4, theme = "halo", style = "myclass", profile = "Mine", looks = { ashen = { style = "ember", styles = { target = "who" } } },
+        styles = { target = "who", focus = "who", party = "same", boss = "crimson" },
+        byProfile = { Other = { theme = "ashen", style = "corners", looks = { halo = { style = "glow", styles = { target = "who" } } } },
+            Third = { theme = "halo", style = "sapphire" } } })
+    local o = ns.db.byProfile
+    ok(ns.db.style == "none" and o.Other.looks.halo.style == "none", "the class glow goes, now and in another profile's Halo")
+    ok(ns.db.styles.target == "same" and ns.db.styles.focus == "same" and o.Other.looks.halo.styles.target == "same", "and By who it is on the target and focus")
+    ok(not ns.ornaments.EllesmereUIUnitFrames_Target.shown, "so the target has no line either")
+    ok(ns.db.styles.boss == "crimson" and ns.db.looks.ashen.styles.target == "who", "a colour, and Ashen Light's, stay")
+    ok(ns.db.looks.ashen.style == "ember" and o.Other.style == "corners" and o.Third.style == "sapphire", "Ashen Light and a colour chosen stay")
+    ns.db.style = "glow"
+    local saved = ZodUIEllesmereDB
+    ns = Load(EUIMock(), saved)
+    ok(ns.db.style == "glow" and ns.db.haloOutline == 2, "a glow chosen after it stays")
+    ns = Load(EUIMock(), { version = 4, theme = "halo", style = "none", haloOutline = true, styles = { target = "who" } })
+    ok(ns.db.styles.target == "same" and ns.db.haloOutline == 2, "a save from 0.11.1 has the target's taken too")
+    ns = Load(EUIMock())
+    ok(ns.db.haloOutline == 2, "a new save has nothing to change")
+end
+
 -- Swapping: each look keeps its settings, and each EllesmereUI profile its own
 do
     local e = EUIMock()
@@ -910,7 +936,7 @@ do
     ns.db.size, ns.db.style = 20, "ember" -- Ashen Light's only
     ns.UseTheme("halo")
     ns.Apply()
-    ok(ns.db.size == 12 and ns.db.style == "glow" and ns.db.suite.metal == "halo", "Halo the first time: its own")
+    ok(ns.db.size == 12 and ns.db.style == "none" and ns.db.suite.metal == "halo", "Halo the first time: its own")
     ns.db.size, ns.db.styles.target = 14, "crimson"
     ns.UseTheme("ashen")
     ns.Apply()
@@ -978,10 +1004,19 @@ hasTarget, fightAtLogin = true, nil
 ns = Load(EUIMock())
 for name in pairs(MEDIA) do MEDIA[name] = true end
 for metal, kinds in pairs(ns.ART) do
-    for kind, a in pairs(kinds) do ok(MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
+    for kind, a in pairs(kinds) do ok(kind == "color" or MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
     for kind in pairs(metal == "halo" and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo is lines only
 end
 for _, m in ipairs(ns.METALS) do ok(ns.ART[m[1]], "metal " .. m[1]) end
+do -- Halo's lines are dark, as the profile's outline; the painted metals take your tint as it is
+    local p = ns.NewPiece(UIParent, "corner")
+    ns.db.suite.metal, ns.db.tint = "halo", { r = 1, g = 1, b = 1 }
+    ns.PaintPiece(p, 60)
+    ok(p.art.color[1] == 0.04 and p.art.color[3] == 0.05, "Halo's suite lines: dark")
+    ns.db.suite.metal = "ashen"
+    ns.PaintPiece(p, 60)
+    ok(p.art.color[1] == 1, "Ashen Light's: your tint")
+end
 for _, s in ipairs(ns.SUITE) do ok(ns.db.suite[s[1]] == true, "part " .. s[1] .. " has its setting") end
 local function Shown(part) return Count(ns.suite[part] or {}, true) end
 ok(Shown("bars") == 0 and Shown("chat") == 0 and Shown("raid") == 0 and next(ns.suiteErrors) == nil, "nothing to draw on, nothing drawn, no error")

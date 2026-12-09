@@ -14,8 +14,10 @@ local GEM = { ruby = { 1, 0.12, 0.20 }, sapphire = { 0.20, 0.50, 1 }, emerald = 
     amber = { 1, 0.64, 0.12 }, diamond = { 0.90, 0.97, 1 } }
 
 -- Halo's lines (tools/halo.py). It has corners only: no wings, crests, caps or ornaments, so those parts are left out
--- and the action bars get a thin frame.
+-- and the action bars get a thin frame. color: the lines' own, before your tint: the dark of the Halo profile's outline, so
+-- the minimap, chat and panels have the same soft edge as the frames (white glowing lines stood out).
 ns.ART.halo = {
+    color = { 0.04, 0.04, 0.05 },
     corner = { file = "SuiteHaloCorner", w = 128, h = 128, W = 128, H = 128, gem = { 7, 7, 24, 24 }, inset = 0.12 },
     small = { file = "SuiteHaloSmall", w = 64, h = 64, W = 64, H = 64, gem = { 4, 4, 12, 12 }, inset = 0.12 },
 }
@@ -24,6 +26,13 @@ local function Art(kind)
     return (ns.ART[ns.db.suite.metal] or ns.ART.ashen)[kind]
 end
 ns.SuiteArt = Art
+
+-- The lines' colour: your tint, on the metal's own colour if it has one.
+local function LineColor()
+    local t, c = ns.db.tint, (ns.ART[ns.db.suite.metal] or ns.ART.ashen).color
+    if not c then return t.r, t.g, t.b end
+    return t.r * c[1], t.g * c[2], t.b * c[3]
+end
 
 local function GemColor()
     local c = GEM[ns.db.suite.gem]
@@ -72,7 +81,7 @@ function ns.PaintPiece(p, w, right, down)
     p:SetSize(w, h)
     p.art:SetTexture(M .. a.file)
     p.art:SetTexCoord(right and u or 0, right and 0 or u, down and v or 0, down and 0 or v)
-    p.art:SetVertexColor(ns.db.tint.r, ns.db.tint.g, ns.db.tint.b)
+    p.art:SetVertexColor(LineColor())
     p.gem:SetTexture(M .. a.file .. "Gem")
     p.gem:SetTexCoord(right and 1 or 0, right and 0 or 1, down and 1 or 0, down and 0 or 1)
     p.gem:SetVertexColor(GemColor())
@@ -102,7 +111,7 @@ local function Rail(t, side, size)
     else
         t:SetTexCoord(1, 0, a, a + 0.01)
     end
-    t:SetVertexColor(ns.db.tint.r, ns.db.tint.g, ns.db.tint.b)
+    t:SetVertexColor(LineColor())
     t:SetAlpha(ns.db.alpha / 100)
 end
 

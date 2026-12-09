@@ -45,7 +45,7 @@ ns.DEFAULTS = {
     made = {}, -- the EllesmereUI profiles we made: a look's key (or "suite") -> the profile's name
 }
 -- What a profile's copy leaves out: the copies themselves, and the profiles we made, which are everyone's.
-local KEPT = { byProfile = true, profile = true, version = true, made = true }
+local KEPT = { byProfile = true, profile = true, version = true, made = true, haloOutline = true }
 
 -- A value the game keeps to itself counts as not known.
 function ns.Known(v)
@@ -73,6 +73,10 @@ local function Fill(db, defaults)
     return db
 end
 
+-- The styles that were 0.11.0's Halo by default: a glow in a class's colour.
+local HALO_GLOW = { glow = true, myclass = true, prism = true, who = true }
+local HALO_FIX = 2 -- which of the changes below a save has had
+
 -- 0.1.0 kept its defaults in the save: those the player left alone follow the new ones.
 local OLD = { portraitSize = 58, portraitX = 4 }
 
@@ -92,8 +96,28 @@ function ns.LoadDB()
         saved.portraitCenter = nil
         if type(saved.portraitMove) == "table" then saved.portraitMove.center = nil end
     end
+    -- 0.11.0's Halo drew a square glowing line on the frames, over EllesmereUI's dark round outline: once, it goes, in the look in
+    -- use, the one kept for later and those of the other profiles, and on the frames with a style of their own (the preset gave
+    -- the target and focus "By who it is"; 0.11.1, haloOutline true, missed those). A glow chosen after this stays.
+    if type(saved) == "table" and saved.haloOutline ~= HALO_FIX then
+        local function Off(look)
+            if HALO_GLOW[look.style] then look.style = "none" end
+            for unit, key in pairs(type(look.styles) == "table" and look.styles or {}) do
+                if HALO_GLOW[key] then look.styles[unit] = "same" end
+            end
+        end
+        local function NoGlow(t)
+            if type(t) ~= "table" then return end
+            if t.theme == "halo" then Off(t) end
+            local look = type(t.looks) == "table" and t.looks.halo
+            if type(look) == "table" then Off(look) end
+        end
+        NoGlow(saved)
+        for _, t in pairs(type(saved.byProfile) == "table" and saved.byProfile or {}) do NoGlow(t) end
+    end
     ZodUIEllesmereDB = Fill(type(ZodUIEllesmereDB) == "table" and ZodUIEllesmereDB or {}, ns.DEFAULTS)
     ns.db = ZodUIEllesmereDB
+    ns.db.haloOutline = HALO_FIX -- a new save has nothing to change
 end
 
 -- A copy of the settings, without what is kept for other profiles.
@@ -136,7 +160,7 @@ function ns.Reset()
     local byProfile, profile, made = ns.db.byProfile, ns.db.profile, ns.db.made
     wipe(ns.db)
     Fill(ns.db, ns.DEFAULTS)
-    ns.db.byProfile, ns.db.profile, ns.db.made = byProfile, profile, made
+    ns.db.byProfile, ns.db.profile, ns.db.made, ns.db.haloOutline = byProfile, profile, made, HALO_FIX
     ns.Apply()
 end
 

@@ -155,11 +155,15 @@ end
 
 ns.AddTheme("halo", {
     name = "Halo",
-    defaultStyle = "glow",
+    -- No line of ours on the frames: EllesmereUI's dark round outline (profile, below) is the look, and a square line on top hid it.
+    -- The glows are there to choose.
+    defaultStyle = "none",
     metal = "halo",
     sizes = { size = 12, outset = 4, portraitSize = 50 },
     media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
     colors = { back = { 0.035, 0.04, 0.05 }, text = { 0.92, 0.93, 0.95 } },
+    -- The portraits' ring with no style of the frames': dark, as the profile's outline (a white one stood out)
+    color = { 0.04, 0.04, 0.05 },
     styles = {
         glow = Glow("Class glow", { class = true }),
         line = Glow("White line"),

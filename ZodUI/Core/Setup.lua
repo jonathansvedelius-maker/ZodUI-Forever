@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.86.2", {
+        "For EllesmereUI: Halo's frames show the Halo profile's dark round outline. The glowing line drawn over it, which hid it, is off (ZodUI_Ellesmere 0.11.1); choose a glow under Ornaments if you want it back. The portraits' rings and the lines round the minimap, chat and panels are in the same soft dark.",
+    } },
     { "0.86.1", {
         "For EllesmereUI: a second look, Halo (ZodUI_Ellesmere 0.11.0). Thin lines that glow in your class colour instead of painted metal, on the frames, the portraits' rings and the rest of the screen. With By who it is, an enemy glows red and a friend gold. /zodeui, Presets, Halo; or Look under Ornaments. Ashen Light stays as it is.",
         "For EllesmereUI: swapping is seamless. /zodeui look switches between Ashen Light and Halo (or /zodeui halo, /zodeui ashen), and each look comes back as you left it. Every EllesmereUI profile keeps its own look and styles: switch profile, by hand or with your spec, and they follow.",

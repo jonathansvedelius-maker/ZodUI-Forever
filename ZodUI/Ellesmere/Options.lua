@@ -16,11 +16,11 @@ local function Scarlet()
 end
 
 -- Halo: the clean look (Themes.lua).
-local HALO = { theme = "halo", enabled = true, style = "glow", size = 12, outset = 4, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
-    portraits = { player = true, target = true }, styles = { target = "who", focus = "who", boss = "crimson" }, suite = { gem = "class" } }
+local HALO = { theme = "halo", enabled = true, style = "none", size = 12, outset = 4, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
+    portraits = { player = true, target = true }, styles = { target = "same", focus = "same", boss = "same" }, suite = { gem = "class" } }
 
 local PRESETS = {
-    { header = "LOOKS", "Halo: thin glowing lines", HALO },
+    { header = "LOOKS", "Halo: soft dark outlines", HALO },
     { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
         portraits = { player = true, target = true } } },
     { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
