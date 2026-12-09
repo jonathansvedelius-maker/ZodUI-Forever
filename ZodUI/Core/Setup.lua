@@ -63,6 +63,11 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.85.0", {
+        "Seal reminder, for paladins: No seal! on the screen in a fight or with an enemy targeted. /zod seal test shows it, /zod unlock moves it. Restart the game to get it.",
+        "Gathering log: every vein, herb and skin you gather, with what it gave, where and when, what today's is worth and how much that is an hour. Click one for a waypoint. /zod gather.",
+        "For EllesmereUI: the minimap's frame fits it when the minimap sits close to the screen's edge (ZodUI_Ellesmere 0.10.3).",
+    } },
     { "0.84.0", {
         "Dungeon quests has a panel on the screen: the dungeons worth running at your level, with the quests you have left there. Click a dungeon for its quests, and a quest for a waypoint to where it starts. Reads ForeverDungeonJournal; /zod dungeons panel hides it.",
         "For EllesmereUI: the suite's frame lies over the damage meters, not under them (ZodUI_Ellesmere 0.10.2).",

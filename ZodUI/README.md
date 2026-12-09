@@ -21,6 +21,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Session & XP | XP per hour, time to the next level, quests and deaths this session, and a log of how long every level took | on |
 | History | A diary with one line per day played: time, XP, quests, levels, gold and deaths, and a chart of the last two weeks | on |
 | Loot log | What you looted this session and what a merchant pays for it | on |
+| Gathering log | Every vein, herb and skin you gather: what it gave, where and when, what today's is worth (Auctionator's price when it has one, else a merchant's) and how much an hour; a click sets a waypoint. `/zod gather` | on |
 | Dungeon runs | Times every dungeon and raid visit and keeps its XP, gold and deaths; back in within five minutes continues the run; remembers who you ran with (tooltips, invites, whispers, `/zod runs note`) | on |
 | Gold | Gold per character, a day-by-day ledger, and where the gold came from: loot, quests, merchants, mail and more | on |
 | Characters | Level, zone, rested XP and when it is full, gold, professions, profession cooldowns, hearthstone and lockouts of every character | on |
@@ -55,6 +56,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Group listings | The Group Finder only shows your own layer: `/zod lfg sfk tank heal` lists your group, or you, on every layer for 15 minutes over a hidden chat channel, and other ZodUI players see it on the Chat board and in Group match. `/zod lfg`, `/zod lfg stop` | on |
 | Dungeon guide | The game hides where you stand inside a dungeon, so this shows the dungeon's own map with the route drawn on: entrance, then each boss in turn. It turns to your floor, moves on when a boss dies, and marks about where you are from the room and your last kill. Draw mode fixes the line; Share/Take pass it on as one line of text. Every classic dungeon and Forever's own, 35 guides; wings of one instance (Scarlet Monastery, Dire Maul, Stratholme, Blackrock Spire) are told apart by map, room, boss kill or a button. Maps the client lacks come from ForeverDungeonJournal when it is on. `/zod guide`, `/zod guide sfk`, `/zod guide rfk`, `/zod guide gy` (lib, arm, cath), `/zod guide draw`, `/zod guide export` | on |
 | Healer mode | Joining a group as its healer puts on your healing equipment set (the game's own sets), and leaving the group puts back what you wore; swaps asked for in combat wait for it to end. `/zod healer set <name>`, `/zod heal` | on |
+| Seal reminder | For paladins: "No seal!" on the screen while you have none up, in a fight or with an enemy targeted. `/zod seal test` | on |
 | Quest items | Vendor never sells an item a quest in your log asks for; the tooltip names the quest | on |
 | Break reminder | A nudge after a while of play without a pause | off |
 | Skill-ups | Today's skill points on Home; weapon skills far under the most your level allows, and a notice when you pick up such a weapon | on |

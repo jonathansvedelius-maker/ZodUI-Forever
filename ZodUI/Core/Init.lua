@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.84.0"
+ns.version = "0.85.0"
 
 -- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
 function ns.Waypoint(map, x, y)
@@ -731,6 +731,8 @@ ns.COMMANDS = {
     { "/zod travel", "Your hearthstone and the portals offered in chat now; /zod travel uc for one city" },
     { "/zod rules", "Say the loot rules in your group's chat; /zod rules log: who broke them" },
     { "/zod heal", "Put on your healing set in this group; /zod healer set <name> names it, /zod healer solo puts your gear back" },
+    { "/zod gather", "What you mined, picked and skinned: what it gave, where and when" },
+    { "/zod seal test", "The paladin's Seal reminder, shown for a moment" },
     { "/zod guide", "A dungeon's map with the route drawn on, step by step; /zod guide sfk, brd, dmw...; /zod guide draw, /zod guide export" },
     { "/zod lfg", "Group listings from every layer; /zod lfg sfk tank heal lists your group (or you) for 15 minutes, /zod lfg stop takes it down" },
     { "/zod board", "The Chat board; /zod board crusader: who offered it in the last two weeks" },

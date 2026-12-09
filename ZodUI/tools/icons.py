@@ -13,7 +13,7 @@ SHEETS = {
     "sheet1": ["home", "session", "history", "questlog", "cleanup", "kills", "loot", "deaths",
                "rolls", "runs", "zones", "story", "coach", "milestones", "gold", "rep"],
     "sheet2": ["alts", "items", "notes", "remind", "goals", "raids", "loans", "board",
-               "widgets", "commands", "setup", "settings", None, None, None, None],
+               "widgets", "commands", "setup", "settings", None, "gather", None, None],
     "sheet3": [None, "boss", None, None, None, None, "search", None] + [None] * 8,
 }
 

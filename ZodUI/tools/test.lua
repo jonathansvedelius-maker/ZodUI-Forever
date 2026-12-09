@@ -165,7 +165,7 @@ check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
 check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. "Ashen\\Logo", "the minimap button shows the logo")
-check(#ns.order == 55, "55 modules, got " .. #ns.order)
+check(#ns.order == 57, "57 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -1432,7 +1432,7 @@ ns.Show("home")
 pump(0.3)
 local keys = {}
 for i, b in ipairs(ZodUIFrame.nav) do keys[i] = b.page.key end
-check(table.concat(keys, " ") == "home session history questlog cleanup kills loot rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board widgets commands setup settings",
+check(table.concat(keys, " ") == "home session history questlog cleanup kills loot gather rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board widgets commands setup settings",
     "the pages are in order of their groups: " .. table.concat(keys, " "))
 check(#ZodUIFrame.navHeads == 4 and has("THIS CHARACTER") and has("ALL CHARACTERS") and has("PLANNING"), "each group has a heading")
 local function navShown()
@@ -7455,6 +7455,221 @@ do
     check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
     ns.chardb.notes, ns.db.notes, ns.db.reminders = {}, {}, {}
     ns.chardb.levelGoal = nil
+end
+
+---------------------------------------------------------------------------
+say("--- seal reminder")
+do
+    local M = ns.modules.seal
+    local errorsBefore = #ns.errors
+    local known, aura, hidden, usable, noMana = {}, nil, false, true, false
+    local enemy, mounted = false, false
+    local oldBook, oldSecrets, oldAuras, oldAttack, oldMounted = C_SpellBook, C_Secrets, C_UnitAuras, UnitCanAttack, IsMounted
+    C_SpellBook = { IsSpellKnown = function(id) return known[id] or false end }
+    C_Secrets = { ShouldAurasBeSecret = function() return hidden end }
+    C_UnitAuras = { GetAuraDataByIndex = function(_, i) return i == 1 and aura or nil end }
+    C_Spell.IsSpellUsable = function(id) assert(id == 20271, "Judgement is asked about") return usable, noMana end
+    UnitCanAttack = function() return enemy end
+    IsMounted = function() return mounted end
+    local function shown() return M.frame ~= nil and M.frame:IsShown() end
+
+    W.fighting.player = true
+    pump(2)
+    check(not shown(), "a paladin who knows no seal is not reminded")
+    known[20154], known[20271] = true, true
+    pump(0.5)
+    check(not shown(), "a moment is given to put the next seal up")
+    pump(1.5)
+    check(shown(), "in a fight without a seal it shows")
+    aura = { spellId = 20375, name = "Seal of Command" }
+    pump(0.5)
+    check(not shown(), "a seal hides it")
+    aura = { spellId = 99999, name = "Seal of Martyrdom" }
+    pump(2)
+    check(not shown(), "a seal whose id is not known counts by its name")
+    aura = { spellId = 1243, name = "Power Word: Fortitude" }
+    pump(2)
+    check(shown(), "another buff is no seal")
+
+    hidden = true
+    pump(0.5)
+    check(not shown(), "buffs hidden: Judgement usable means a seal is up")
+    usable = false
+    pump(2)
+    check(shown(), "and unusable means none is")
+    noMana = true
+    pump(0.5)
+    check(not shown(), "but not when it is for want of mana")
+    noMana, W.secret = false, {}
+    usable = W.secret
+    pump(2)
+    check(not shown(), "a hidden answer shows nothing")
+    usable, hidden, W.secret = true, false, nil
+
+    W.fighting.player = nil
+    pump(2)
+    check(not shown(), "nothing out of a fight")
+    enemy = true
+    pump(2)
+    check(shown(), "an enemy targeted is enough")
+    mounted = true
+    pump(0.5)
+    check(not shown(), "not while mounted")
+    mounted = false
+    M.db.when = "fight"
+    pump(2)
+    check(not shown(), "Only in a fight leaves a target alone")
+    M.db.when, W.resting = "always", true
+    pump(2)
+    check(not shown(), "Always is quiet in a town")
+    W.resting = false
+    pump(2)
+    check(shown(), "and shows outside one")
+    W.hunter = true
+    pump(0.5)
+    check(not shown(), "other classes are left alone")
+    W.hunter = nil
+    M.db.when, enemy, aura = "target", false, nil
+    pump(1)
+    slash("seal test")
+    check(shown(), "/zod seal test shows it")
+    pump(6)
+    check(not shown(), "and it goes again")
+    slash("seal test")
+    M:Disable()
+    check(not shown(), "switching the module off hides it")
+    M:Enable()
+    C_SpellBook, C_Secrets, C_UnitAuras, UnitCanAttack, IsMounted = oldBook, oldSecrets, oldAuras, oldAttack, oldMounted
+    C_Spell.IsSpellUsable = nil
+    check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
+end
+
+---------------------------------------------------------------------------
+say("--- gathering log")
+do
+    local errorsBefore = #ns.errors
+    ns.chardb.gather, ns.chardb.levelDone, W.zone = nil, nil, "Hillsbrad Foothills" -- earlier tests leave the last two
+    local slots, source = {}, nil
+    local old = { GetNumLootItems, GetLootSlotLink, GetLootSourceInfo, Auctionator, W.instant }
+    GetNumLootItems = function() return #slots end
+    GetLootSlotLink = function(i) return "|cffffffff|Hitem:" .. slots[i] .. "::::|h[x]|h|r" end
+    GetLootSourceInfo = function() return source, 1 end
+    W.instant = { [92772] = { class = 7, subclass = 7 }, [92838] = { class = 7, subclass = 7 }, [92447] = { class = 7, subclass = 9 },
+        [92304] = { class = 7, subclass = 6 }, [92589] = { class = 7, subclass = 5 } }
+    local function got(id, name, n)
+        fire("CHAT_MSG_LOOT", "You receive loot: |cffffffff|Hitem:" .. id .. "::::::::24:::::|h[" .. name .. "]|h|r" .. (n and ("x" .. n) or "") .. ".")
+    end
+    local function cast(spell, target)
+        fire("UNIT_SPELLCAST_SENT", "player", target, "cast-1", spell)
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", spell)
+    end
+    local function open(guid, ...)
+        source, slots = guid, { ... }
+        fire("LOOT_READY")
+    end
+    local function by(name) return ns.chardb.gather and ns.chardb.gather.by[name] end
+
+    check(ns.modules.gather:Card() == nil, "no Home card before anything is gathered")
+    -- A vein struck twice
+    cast(2575, "Iron Deposit")
+    open("GameObject-0-1-1-1-1735-A", 92772, 92838)
+    fire("LOOT_READY") -- the game says it twice
+    got(92772, "Iron Ore", 2)
+    fire("LOOT_CLOSED")
+    got(92838, "Heavy Stone") -- the last line comes after the window
+    pump(1)
+    cast(2575, "Iron Deposit")
+    open("GameObject-0-1-1-1-1735-A", 92772)
+    got(92772, "Iron Ore")
+    fire("LOOT_CLOSED")
+    local e = by("Iron Deposit")
+    check(e and e.n == 1, "a vein struck twice is one vein: " .. tostring(e and e.n))
+    check(e.items[92772] == 3 and e.items[92838] == 1, "and all it gave is added up")
+    check(#ns.chardb.gather.log == 1 and ns.chardb.gather.log[1].zone == "Hillsbrad Foothills", "one line in the log, with where")
+    pump(300, 1)
+    cast(2575, "Iron Deposit")
+    open("GameObject-0-1-1-1-1735-B", 92772)
+    got(92772, "Iron Ore")
+    fire("LOOT_CLOSED")
+    check(e.n == 2 and ns.chardb.gather.day.n == 2 and ns.chardb.gather.day.secs >= 290, "another vein is another, and the time between counts")
+
+    -- What is not a gather
+    pump(5)
+    open("Creature-0-1-1-1-99-A", 92589)
+    got(92589, "Linen Cloth")
+    got(92772, "Iron Ore")
+    fire("LOOT_CLOSED")
+    check(e.items[92772] == 4 and #ns.chardb.gather.log == 2, "a corpse's loot is not counted")
+    cast(2575, "Iron Deposit")
+    open("GameObject-0-1-1-1-1735-C", 92772)
+    fire("LOOT_CLOSED")
+    pump(5)
+    got(92772, "Iron Ore")
+    check(e.n == 2 and e.items[92772] == 4, "a vein nothing was taken from is not, nor loot long after it")
+    fire("UNIT_SPELLCAST_SENT", "player", "Wolf", "cast-2", 8613)
+    pump(15)
+    open("Creature-0-1-1-1-99-B", 92304)
+    got(92304, "Heavy Leather")
+    fire("LOOT_CLOSED")
+    check(by("Wolf") == nil and by("Heavy Leather") == nil, "leather from a corpse you did not skin is not")
+    fire("UNIT_SPELLCAST_SENT", "party1", "Wolf", "cast-2", 8613)
+    fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "cast-2", 8613)
+    open("Creature-0-1-1-1-99-B", 92304)
+    got(92304, "Heavy Leather")
+    fire("LOOT_CLOSED")
+    check(by("Heavy Leather") == nil, "another player's skinning is not yours")
+
+    -- Skinning, and herbs whose cast was not seen
+    pump(5)
+    cast(8613, "Snapjaw")
+    open("Creature-0-1-1-1-99-C", 92304)
+    got(92304, "Heavy Leather", 2)
+    fire("LOOT_CLOSED")
+    check(by("Snapjaw") and by("Snapjaw").kind == "skin" and by("Snapjaw").items[92304] == 2, "a skin is kept by the creature")
+    pump(15)
+    open("GameObject-0-1-1-1-1617-A", 92447)
+    got(92447, "Peacebloom")
+    fire("LOOT_CLOSED")
+    check(by("Peacebloom") and by("Peacebloom").kind == "herb", "an herb whose cast was missed is kept by the item")
+
+    -- Worth
+    Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(who, id)
+        assert(type(who) == "string", "a caller id")
+        return id == 92772 and 1000 or nil
+    end } } }
+    local n, worth, hour = ns.modules.gather:Today()
+    check(n == 4 and worth == 4000 and hour == nil, "today's worth, at the auction price: " .. n .. ", " .. worth)
+    ns.chardb.gather.day.secs = 1800
+    check(select(3, ns.modules.gather:Today()) == 8000, "and what that is an hour")
+    Auctionator.API.v1.GetAuctionPriceByItemID = function() error("broken") end
+    check(select(2, ns.modules.gather:Today()) == 0, "a failing auction addon does no harm")
+    Auctionator = nil
+
+    -- The page
+    local page
+    slash("gather")
+    pump(0.3)
+    check(has("Iron Deposit") and has("4 Iron Ore, 1 Heavy Stone") and has("Today: 4 gathered"), "the page lists them")
+    page = ns.pages.gather
+    reset()
+    page.list.onClick({ name = "Iron Deposit", map = 1424, x = 62.13, y = 20.51, zone = "Hillsbrad Foothills" })
+    check(#W.calls > 0 and printed("waypoint to Iron Deposit in Hillsbrad Foothills."), "a click sets a waypoint")
+    page.list.onClick({ name = "Dark Iron", zone = "Blackrock Depths" })
+    check(printed("no waypoint can be set to Dark Iron"), "or says it cannot")
+    click("Newest first")
+    pump(0.3)
+    check(has("Peacebloom") and has("62, 21") and page.log:IsShown() and not page.list:IsShown(), "Newest first lists each one with where")
+    click("By kind")
+    ns.Show("home")
+    pump(0.3)
+    check(has("Gathering today"), "Home has a card")
+    searchFor("snapjaw")
+    check(has("Snapjaw"), "the search finds one")
+    searchFor("")
+    ns.chardb.gather.day.day = "2000-01-01"
+    check(select(1, ns.modules.gather:Today()) == 0, "a new day starts at nothing")
+    GetNumLootItems, GetLootSlotLink, GetLootSourceInfo, Auctionator, W.instant = old[1], old[2], old[3], old[4], old[5]
+    check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
 end
 
 -- The pages in the list have icons, and a notice can carry one (run.js checks that the files exist).

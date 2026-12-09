@@ -187,6 +187,12 @@ if not ZodUIDB then
             [24] = { at = now - 2 * 86400, played = 38 * 3600 + 900, took = 2 * 3600 + 900 },
             [25] = { at = now - 86400, played = 40 * 3600 + 1500, took = 2 * 3600 + 600 },
         },
+        gather = { names = { [2772] = "Iron Ore", [2838] = "Heavy Stone", [1705] = "Lesser Moonstone", [4304] = "Thick Leather", [8169] = "Thick Hide" },
+            day = { day = os.date("%Y-%m-%d"), n = 14, secs = 2400, last = now, items = { [2775] = 3, [2772] = 41, [4304] = 12 } },
+            by = { ["Iron Deposit"] = { kind = "mine", n = 11, items = { [2772] = 41, [2838] = 16, [1705] = 2 }, last = now - 300, zone = "The Hinterlands", map = 1425, x = 41.2, y = 57.9 },
+                ["Silvermane Wolf"] = { kind = "skin", n = 9, items = { [4304] = 12, [8169] = 1 }, last = now - 86400, zone = "The Hinterlands", map = 1425, x = 60.1, y = 44 } },
+            log = { { at = now - 300, name = "Iron Deposit", kind = "mine", zone = "The Hinterlands", map = 1425, x = 41.2, y = 57.9, items = { [2772] = 4, [2838] = 2 } },
+                { at = now - 86400, name = "Silvermane Wolf", kind = "skin", zone = "The Hinterlands", map = 1425, x = 60.1, y = 44, items = { [4304] = 2 } } } },
         loot = { last = now, items = {
             [2589] = { name = "Linen Cloth", count = 14, quality = 1, price = 13 },
             [4865] = { name = "Ruined Pelt", count = 9, quality = 0, price = 5 },

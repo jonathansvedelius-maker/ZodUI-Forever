@@ -51,6 +51,9 @@ ns.ACTIONS = {
         { "Dungeons worth running now, or one dungeon's quests", field = "a dungeon, or empty", buttons = { { "Show", "dungeons" } } },
         { "The dungeons on the screen", buttons = { { "Panel on/off", "dungeons panel" } } },
     } },
+    { title = "Seal reminder", module = "seal", rows = {
+        { "The reminder on the screen", buttons = { { "Sample", "seal test" } } },
+    } },
     { title = "Dungeon prep", module = "prep", rows = {
         { "Your quests for a dungeon", field = "empty: the one you are in", buttons = { { "Show", "prep" } } },
         { "Offer your dungeon quests to the group", buttons = { { "Share", "prep share" } } },

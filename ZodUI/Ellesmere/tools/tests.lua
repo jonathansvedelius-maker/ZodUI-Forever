@@ -965,6 +965,13 @@ ok(cp.rails[1].points[1][3] == "TOPLEFT" and cp.rails[1].points[2][3] == "BOTTOM
 ok(Shown("meters") == 1 and dp.shown and not dp.rails[4].shown and dp.corners[1].kind == "corner", "two meters, one frame")
 ok(dp.level == 55 and dp.corners[1].level == 55, "over both meters")
 ok(ns.suite.tooltips[tip].corners[1].kind == "small" and ns.suite.tooltips[tip].corners[1].size[1] == 30 and not ns.suite.tooltips[tip].scripts.OnSizeChanged, "a tooltip has the small corners, and no script")
+at[map] = { 1795, 740, 1995, 990 }
+ns.Apply()
+ok(mp.rails[4].shown and mp.corners[2].alpha == 1 and mp.corners[4].alpha == 1, "close to the screen's edge the minimap has all its sides")
+at[map] = { 1798, 740, 1998, 990 }
+ns.Apply()
+ok(not mp.rails[4].shown and mp.corners[2].alpha == 0, "but not at the edge itself")
+at[map] = { 1790, 740, 1990, 990 }
 GetMinimapShape = function() return "ROUND" end
 ns.Apply()
 ok(not mp.shown and ns.suite.round[map].crest.shown, "a round minimap")

@@ -165,7 +165,7 @@ end
 -- The pages with an icon of their own, Media\Icons\<page key>; a plugin's page gets the Modules one.
 local HAS_ICON = {}
 for key in ("home session history questlog cleanup kills loot deaths rolls runs zones story coach milestones gold rep "
-    .. "alts items notes remind goals raids loans board widgets commands setup settings"):gmatch("%S+") do HAS_ICON[key] = true end
+    .. "alts items notes remind goals gather raids loans board widgets commands setup settings"):gmatch("%S+") do HAS_ICON[key] = true end
 
 function T.PageIcon(key)
     return T.ICONS .. (key and HAS_ICON[key] and key or "setup")

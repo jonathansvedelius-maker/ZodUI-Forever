@@ -188,10 +188,12 @@ end
 local function Overlap(a, l, r, b, t) return a.l < r and a.r > l and a.b < t and a.t > b end
 
 -- The sides of `r` that lie at the screen's edge.
-local function Edges(r)
+-- near: how close that is.
+local function Edges(r, near)
+    near = near or 6
     local s = Rect(UIParent)
     if not s then return {} end
-    return { L = r.l - s.l < 6, R = s.r - r.r < 6, B = r.b - s.b < 6, T = s.t - r.t < 6 }
+    return { L = r.l - s.l < near, R = s.r - r.r < near, B = r.b - s.b < near, T = s.t - r.t < near }
 end
 
 -- Lays our frame `p`, a child of r.f, over r.
@@ -350,7 +352,7 @@ function PARTS.bars(live)
     p:Show()
 end
 
-local function Panel(live, part, r, size, out, level, frame)
+local function Panel(live, part, r, size, out, level, frame, near)
     local p = Get(part, r.f, ns.NewPanel)
     if frame then
         p:ClearAllPoints()
@@ -362,7 +364,7 @@ local function Panel(live, part, r, size, out, level, frame)
     live[p] = true
     p:SetFrameLevel(level)
     local low = math.min(r.r - r.l, r.t - r.b) / r.s -- a low frame's corners would meet
-    ns.PaintPanel(p, math.min(size, math.floor(low * 0.55)), out, Edges(r))
+    ns.PaintPanel(p, math.min(size, math.floor(low * 0.55)), out, Edges(r, near))
 end
 
 local function NewRound(owner)
@@ -377,7 +379,7 @@ function PARTS.minimap(live)
     local r = map and Rect(map)
     if not r then return end
     if GetMinimapShape and GetMinimapShape() ~= "ROUND" then
-        Panel(live, "minimap", r, ns.db.suite.size, 1, map:GetFrameLevel(), map) -- as low as EUI's border: under its texts
+        Panel(live, "minimap", r, ns.db.suite.size, 1, map:GetFrameLevel(), map, 3) -- as low as EUI's border: under its texts. Often close to the edge, but with room for a line
         return
     end
     -- A round one: a crest on top, a pendant below
