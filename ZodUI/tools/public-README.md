@@ -6,7 +6,7 @@
 
 ### Ashen Light and Halo for EllesmereUI
 
-An optional extra, **ZodUI_Ellesmere**: two looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines. See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+An optional extra, **ZodUI_Ellesmere**: two looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines. ZodUI's own window follows the same look by default (Settings > General > Look). See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 
 ![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](ZodUI/Ellesmere/docs/showcase.png)
 
@@ -22,7 +22,7 @@ An optional extra, **ZodUI_Ellesmere**: two looks for EllesmereUI's unit frames 
    - **Rekommenderas:** Questie med QuestieDB, som visar ZodUI:s questöverblick var uppdragen lämnas in och görs (`/zod quests`).
    - **Valfritt:** Forever Leveling BiS (ZodUI:s Hand-me-downs och uppgraderingar i Loot shout) och Codex Forever (Alt-klick på föremål).
    - **Valfritt:** `ZodUILoad-….zip` från samma release, om du vill se vilka addons som laddar långsammast (`/zod load`). Packa upp den bredvid ZodUI; mappen heter `!!!ZodUILoad` så att spelet laddar den först.
-   - **Valfritt:** `ZodUI_Ellesmere-….zip` från samma release, om du använder EllesmereUI: två utseenden för dina unit frames, de målade Ashen Light och mjuka Halo, med en egen EllesmereUI-profil för varje (`/zodeui`). Se [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+   - **Valfritt:** `ZodUI_Ellesmere-….zip` från samma release, om du använder EllesmereUI: två utseenden för dina unit frames, de målade Ashen Light och mjuka Halo, med en egen EllesmereUI-profil för varje (`/zodeui`). ZodUI:s eget fönster följer med i samma utseende (Settings > General > Look). Se [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 4. Starta spelet. Klicka på **AddOns** vid karaktärsvalet och kolla att allt är påslaget.
 5. I spelet: `/zod` öppnar ZodUI.
 
@@ -30,7 +30,7 @@ An optional extra, **ZodUI_Ellesmere**: two looks for EllesmereUI's unit frames 
 
 ## Install (English)
 
-Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal (dungeon maps and `/zod dungeons`) and Questie with QuestieDB (where your quests are, `/zod quests`) are recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` gives your unit frames two looks, painted Ashen Light and soft Halo, each with an EllesmereUI profile of its own (`/zodeui`).
+Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal (dungeon maps and `/zod dungeons`) and Questie with QuestieDB (where your quests are, `/zod quests`) are recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` gives your unit frames two looks, painted Ashen Light and soft Halo, each with an EllesmereUI profile of its own (`/zodeui`), and ZodUI's own window follows the look (Settings > General > Look).
 
 ## Undead Route is retired
 
