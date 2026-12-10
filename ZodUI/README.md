@@ -1,6 +1,6 @@
 # ZodUI
 
-A companion suite for WoW Forever. One window, opened with `/zod`, and fifty-eight small modules behind it. Each module has its own switch and settings under **Settings**.
+A companion suite for WoW Forever. One window, opened with `/zod`, and sixty-one small modules behind it. Each module has its own switch and settings under **Settings**.
 
 ZodUI leaves action bars, unit frames, bags and nameplates to the addons that already do them. It covers what you check and do between fights while leveling.
 
@@ -25,7 +25,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Gathering log | Every vein, herb and skin you gather: what it gave, where and when, what today's is worth (Auctionator's price when it has one, else a merchant's) and how much an hour; a click sets a waypoint. `/zod gather` | on |
 | Dungeon runs | Times every dungeon and raid visit and keeps its XP, gold and deaths; back in within five minutes continues the run; remembers who you ran with (tooltips, invites, whispers, `/zod runs note`) | on |
 | Gold | Gold per character, a day-by-day ledger, and where the gold came from: loot, quests, merchants, mail and more | on |
-| Characters | Level, zone, rested XP and when it is full, gold, professions, profession cooldowns, hearthstone and lockouts of every character | on |
+| Characters | Level, zone, rested XP and when it is full, gold, professions, profession cooldowns (with a notice when one becomes ready while you play), hearthstone and lockouts of every character | on |
 | Items | What every character carries and has in the bank, in one searchable list; the bank is read when you open it | on |
 | To do | A list to tick off, one per character and one shared | on |
 | Reminders | "In 20 minutes: check the auction"; shared by all characters, and said at login when it came due while you were away | on |
@@ -36,6 +36,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Chat | Your name in gold, a sound when your name is said, words to watch for | on |
 | Alerts | Bags nearly full, ammunition running low, rested XP gone, trainer and talent reminders on level-up | on |
 | Reputation | Standing and progress with every faction, and what you gained since login | on |
+| Turn-ins | Reputation turn-ins (Argent Dawn, Cenarion Circle, Thorium Brotherhood, Timbermaw Hold, Morrowgrain): how many of each you have in bags, bank and on your other characters, and how many turn-ins that makes. Counts with Items | on |
 | Invites and duels | Declines duels, joins groups of friends and guild members, can take resurrections and summons | off |
 | Away timer | Counts how long you are away, and says it when you are back | on |
 | Mail | A Take all button on the mailbox; letters that ask for payment are left alone. Sending, an empty subject is filled with what you attach | on |
@@ -50,8 +51,10 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Milestones | Small achievements of your own from what ZodUI keeps: levels, quests, dungeons, finds, gold, zones, levels without dying. `/zod milestones` | on |
 | Guild leaderboard | This week's levels, quests, dungeons and purple finds of everyone in your guild who runs ZodUI. `/zod top` | on |
 | Quest overview | Your quest log as a plan on the screen: how many quests are ready and where to hand them in, and where to do the rest, in a short walking order from where you stand. A click sets a waypoint. Places come from QuestieDB, else the game's own map. `/zod quests`, `/zod quests panel` | on |
+| Map search | Search the map for a place, a service (`@bank`, `@trainer mage`, `@inn`, `@flight`, `@vendor`, `@repair`, `@auction`), an NPC, a quest in your log, or coordinates (`42 65`, `Elwynn 42 65`), nearest first; a click sets a waypoint. NPCs and services need QuestieDB. `/zod map <what>` | on |
 | Dungeon quests | The dungeons worth running at your level for the quests you have left there, the ones with blue rewards first, and where each quest starts; it says so when you stand in a zone where one starts. Reads ForeverDungeonJournal's quest lists. Also a panel on the screen; a click on a quest sets a waypoint. `/zod dungeons`, `/zod dungeons sfk`, `/zod dungeons panel` | on |
 | Dungeon prep | Entering a dungeon lists your quests for it, and with others in your group who run ZodUI, which they have too and which of theirs you lack. `/zod prep`, `/zod prep share` | on |
+| Group quests | Out in the world, with others in your group who run ZodUI: the quests you share and how far each of you is, the ones you can share with those who lack them, and the ones they have that you lack. `/zod groupquests`, `/zod groupquests share` | on |
 | Travel | Your hearthstone and when it is ready, and the portals mages offer in chat right now. `/zod travel`, `/zod travel uc` | on |
 | Loot rules | `/zod rules` says your group's loot rules in its chat; a Need on a Bind on Equip item against them is told to you and kept, and grouping with that player again reminds you. `/zod rules log` | on |
 | Group listings | The Group Finder only shows your own layer: `/zod lfg sfk tank heal` lists your group, or you, on every layer for 15 minutes over a hidden chat channel, and other ZodUI players see it on the Chat board and in Group match. `/zod lfg`, `/zod lfg stop` | on |
@@ -68,7 +71,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Guild crafters | Who in your guild knows a recipe, online first: `/zod crafters` and a shift-clicked recipe; ZodUI in the guild answers with their characters who know it, alts too | on |
 | Loot shout | Says your purple and better loot in guild chat with its link, and green or blue upgrades for you (with Forever Leveling BiS); at most one line a minute. `/zod shout test` | on |
 | Raid planner | Calendar events for two weeks with a notice before each; who of your characters is saved or free for each dungeon and raid; who to ask along from the people you ran with; who came to your raids and what was won. `/zod raids` | on |
-| Leveling coach | XP per played hour; when you reach the next level, your level goal and 60; your best zones; when each character is fully rested. `/zod coach` | on |
+| Leveling coach | XP per played hour; when you reach the next level, your level goal and 60; your best zones; when each character is fully rested; the level your quest log takes you to. `/zod coach` | on |
 | Story | Your character's life day by day: levels, first visits, dungeons and who came along, deaths, good finds, new standings. `/zod story`, `/zod story export` | on |
 | Guild network | ZodUI in your guild talks to each other: rares and world bosses someone sees in your zone (`/zod guild rares`, `/zod guild way`), who else has a quest (`/zod guild quest`), who runs ZodUI (`/zod guild`) | on |
 | Game settings | A few of the game's own settings, put back when unticked | off |

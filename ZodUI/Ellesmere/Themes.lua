@@ -184,7 +184,10 @@ ns.AddTheme("halo", {
     -- EUI rounds only its own solid, glow and shadow borders.
     -- soft: the corners' radius on the unit frames, their auras, the nameplates (and theirs) and the raid and party frames.
     profile = { bar = "sm:Halo Smooth", everyBar = true, border = "solid", borderSize = 2, borderColor = { r = 0.04, g = 0.04, b = 0.05 }, borderAlpha = 0.9,
-        soft = { frames = 8, auras = 4, plates = 4, raid = 8 } },
+        soft = { frames = 8, auras = 4, plates = 4, raid = 8 },
+        -- outline: that dark outline round the action buttons, the cooldown icons, the auras and the cast bar too, where they had EUI's
+        -- light grey. cast: the cast bar's fill, EUI's own gold, as the game's (Profile.lua).
+        outline = true, cast = { r = 0.898, g = 0.729, b = 0.267 } },
 })
 -- A glow in each class's colour, for "By who it is" and "My class"
 for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },

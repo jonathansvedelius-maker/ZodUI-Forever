@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.88.0"
+ns.version = "0.89.0"
 
 -- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
 function ns.Waypoint(map, x, y)
@@ -860,6 +860,7 @@ SlashCmdList["ZODUI"] = function(msg)
     local raw = (msg or ""):gsub("^%s+", ""):gsub("%s+$", "")
     msg = raw:lower()
     local a, b = msg:match("^(%S*)%s*(.-)$")
+    if a == "map" then a = "mapsearch" end -- /zod map is Map search (a module "map" of old is gone; its saved settings stay apart)
     if a == "" then
         ns.Toggle()
     elseif a == "help" or a == "?" then

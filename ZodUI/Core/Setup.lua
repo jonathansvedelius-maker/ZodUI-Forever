@@ -63,6 +63,13 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.89.0", {
+        "Turn-ins (a new page under All characters): the reputation turn-ins of Argent Dawn, the Cenarion Circle, the Thorium Brotherhood and Timbermaw Hold, and Morrowgrain, with how many of each you have in your bags and bank and on your other characters, and how many turn-ins that makes. Home says when your bags hold enough for one.",
+        "Characters: a notice when a profession cooldown (a transmute, Mooncloth) becomes ready while you play, on this character or another. Settings > Characters can switch it off.",
+        "Group quests (/zod groupquests): with others in your group who run ZodUI, the quests you share and how far each of you is, the ones you can share with those who lack them (one button offers them all), and the ones they have that you lack.",
+        "Leveling coach: what your quest log is worth. The XP of the quests ready to hand in, and of all of them, and the level each takes you to.",
+        "Map search (/zod map): a place, a service (@bank, @trainer mage, @inn, @flight, @vendor, @repair, @auction), an NPC by name, a quest in your log, or coordinates (\"42 65\", \"Elwynn 42 65\"), nearest first. A click sets a waypoint. NPCs and services come from QuestieDB.",
+    } },
     { "0.88.0", {
         "Loot rolls: a card says when the item is an upgrade for you, with how much (Forever Leveling BiS's word when it is installed, else the stat weights that Hand-me-downs and Loot shout use). ZodUI players in your group tell each other (with the Guild network on), so the card also names whom it helps more: \"Upgrade for you +12%, more for Ann +18%\". Hover the item for everyone it is an upgrade for. Settings > Loot rolls can switch it off.",
     } },

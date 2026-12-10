@@ -2,7 +2,7 @@
 ## Title: |cffffd100Zod|rUI
 ## Notes: A companion suite for WoW Forever: session and XP stats, loot log, loot rolls, gold ledger, characters, reputation, vendor, info bar, tooltips, chat, alerts and a to-do list. Type /zod.
 ## Author: Jonathan
-## Version: 0.88.0
+## Version: 0.89.0
 ## OptionalDeps: ForeverLevelingBiS, NaowhForever, NaowhForever_BiS, ForeverDungeonJournal, CodexForever, QuestieDB
 ## SavedVariables: ZodUIDB
 ## SavedVariablesPerCharacter: ZodUICharDB
@@ -52,6 +52,7 @@ Modules\Board.lua
 Modules\Groups.lua
 Modules\Alerts.lua
 Modules\Reputation.lua
+Modules\Turnins.lua
 Modules\Social.lua
 Modules\Away.lua
 Modules\Mail.lua
@@ -64,11 +65,13 @@ Modules\Raids.lua
 Modules\QuestLog.lua
 Modules\QuestItems.lua
 Modules\Quests.lua
+Modules\MapSearch.lua
 Modules\Recap.lua
 Modules\Handouts.lua
 Modules\Milestones.lua
 Modules\Leaderboard.lua
 Modules\Prep.lua
+Modules\GroupQuests.lua
 Modules\Dungeons.lua
 Modules\Travel.lua
 Modules\LootRules.lua

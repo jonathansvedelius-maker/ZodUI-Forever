@@ -769,14 +769,20 @@ do
     function e.ProfileChangesFont(d) return d and d.font end
     function e.DecodeImportString()
         return { data = { addons = {
-            EllesmereUIUnitFrames = { player = { borderTexture = "pixels", auraBorderTexture = "pixels" }, target = { auraBorderTexture = "glow" } },
+            EllesmereUIUnitFrames = { player = { borderTexture = "pixels", auraBorderTexture = "pixels", auraBorderR = 0.22, auraBorderG = 0.22, auraBorderB = 0.22 },
+                target = { auraBorderTexture = "glow" } },
             EllesmereUINameplates = { cornerRadius = 0, wrapBorderCastbar = true },
             EllesmereUIRaidFrames = { borderTexture = "pixels", cornerRadius = 0, party_cornerRadius = 2, party_borderColor = { r = 1, g = 0, b = 0 },
                 party_healthBarTexture = "sm:Solid", _styleSlots = { eui = { healthBarTexture = "sm:Solid" } } },
-            EllesmereUIActionBars = { bars = { XPBar = { barTexture = "atrocity" }, RepBar = {}, MainBar = { keep = 1 } } },
+            EllesmereUIActionBars = { bars = { XPBar = { barTexture = "atrocity" }, RepBar = {}, MainBar = { keep = 1,
+                borderColor = { r = 0.22, g = 0.22, b = 0.22 }, shapeBorderColor = { r = 0.22, g = 0.22, b = 0.22 } },
+                Bar2 = { borderColor = { r = 1, g = 0, b = 0 } } } },
+            EllesmereUICooldownManager = { cdmBars = { bars = { { borderR = 0.22, borderG = 0.22, borderB = 0.22, borderA = 1 } } },
+                tbbStylePresets = { { style = { borderR = 0.22, borderG = 0.22, borderB = 0.22 } } } },
             EllesmereUIDataBars = { bars = { { barTexture = "atrocity" }, { barTexture = "sm:Solid" } } },
             EllesmereUIDamageMeters = { dm = { barTexture = "atrocity", _styleSlots = { eui = { barTexture = "atrocity" } } } },
-            EllesmereUIResourceBars = { general = { barTexture = "sm:Solid" }, health = {}, primary = { barTexture = "none" }, castBar = { texture = "blizzard" },
+            EllesmereUIResourceBars = { general = { barTexture = "sm:Solid" }, health = {}, primary = { barTexture = "none" }, castBar = { texture = "blizzard",
+                gradientEnabled = true, fillR = 0.41, fillG = 0, fillB = 1, spellTextY = 10, timerY = 10, spellTextSize = 15, borderR = 0.22, borderG = 0.22, borderB = 0.22 },
                 gcdBar = {}, swingTimer = { texture = "none" }, _styleSlots = { eui = { ["general.barTexture"] = "none" } } } } } }
     end
     ns = Load(e)
@@ -789,6 +795,7 @@ do
         ok(e.exportArgs[2].EllesmereUIResourceBars and a.EllesmereUIResourceBars.castBar.texture == A and a.EllesmereUIResourceBars.general.barTexture == A
             and a.EllesmereUIDataBars.bars[1].barTexture == A and a.EllesmereUIDamageMeters.dm.barTexture == A and a.EllesmereUIActionBars.bars.XPBar.barTexture == A,
             "Ashen Light: Ashen Glass on every bar")
+        ok(a.EllesmereUIActionBars.bars.MainBar.borderColor.r == 0.22 and a.EllesmereUIResourceBars.castBar.gradientEnabled == true, "Ashen Light: no outline, its cast bar as it was")
         ok(a.EllesmereUINameplates.healthBarTexture == A and a.EllesmereUINameplates.wrapBorderCastbar == true and a.EllesmereUIRaidFrames.borderTexture == "pixels"
             and a.EllesmereUIRaidFrames.party_healthBarTexture == A, "the plates' and raid's bars, not their borders or corners")
     end
@@ -824,6 +831,14 @@ do
     ok(rb._styleSlots.eui["general.barTexture"] == "none" and dm.dm._styleSlots.eui.barTexture == "atrocity" and rf._styleSlots.eui.healthBarTexture == "sm:Solid",
         "EUI's stored styles untouched")
     ok(rb.secondary == nil, "no bar made that the profile has not")
+    -- the dark outline round the buttons, the cooldown icons, the auras and the cast bar; a border with a colour of its own keeps it
+    local cdm, mb = d.EllesmereUICooldownManager, ab.bars.MainBar
+    ok(x.EllesmereUICooldownManager and mb.borderColor.r < 0.1 and mb.shapeBorderColor.r < 0.1 and ab.bars.Bar2.borderColor.r == 1, "Halo: dark action buttons, a red one kept")
+    ok(cdm.cdmBars.bars[1].borderR < 0.1 and cdm.cdmBars.bars[1].borderA == 1 and cdm.tbbStylePresets[1].style.borderR == 0.22, "dark cooldown icons, presets kept")
+    ok(pl.auraBorderR < 0.1 and pl.auraBorderB < 0.1 and pl.borderColor.r < 0.1, "dark auras")
+    local cb = rb.castBar
+    ok(cb.gradientEnabled == false and cb.fillR > 0.8 and cb.fillG > 0.6 and cb.fillB < 0.4 and cb.classColored == false, "a gold cast bar, as the game's")
+    ok(cb.spellTextY == 0 and cb.timerY == 0 and cb.spellTextSize == 12 and cb.borderR < 0.1 and cb.texture == H, "its text on the bar, the dark outline")
     ok(e.import.profileName == "Halo", "under its own name")
     -- the player names it otherwise in EUI's import page: EUI goes into that one
     e.profiles["Soft"], e.profileName = { font = true }, "Soft"

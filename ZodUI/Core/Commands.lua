@@ -57,6 +57,13 @@ ns.ACTIONS = {
     { title = "Buff back", module = "buffback", rows = {
         { "The button that buffs back", buttons = { { "Sample", "buffback test" } } },
     } },
+    { title = "Group quests", module = "groupquests", rows = {
+        { "Quests you and your group share", buttons = { { "Show", "groupquests" }, { "Ask", "groupquests ask" } } },
+        { "Offer your quests to the ones who lack them", buttons = { { "Share", "groupquests share" } } },
+    } },
+    { title = "Map search", module = "mapsearch", rows = {
+        { "A place, @bank, @trainer mage, an NPC, a quest or 42 65", field = "@inn", need = true, buttons = { { "Find", "mapsearch" } } },
+    } },
     { title = "Dungeon prep", module = "prep", rows = {
         { "Your quests for a dungeon", field = "empty: the one you are in", buttons = { { "Show", "prep" } } },
         { "Offer your dungeon quests to the group", buttons = { { "Share", "prep share" } } },

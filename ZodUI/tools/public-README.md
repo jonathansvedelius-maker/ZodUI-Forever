@@ -2,7 +2,7 @@
 
 ![A hooded adventurer follows a golden trail towards a castle](ZodUI/tools/art/banner.jpg)
 
-**ZodUI** is a companion suite for WoW Forever in one window (`/zod`), fifty-eight small modules each with its own switch: session and XP stats, loot log and rolls, gold, your characters, a dungeon guide, the dungeons worth running for their quests, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
+**ZodUI** is a companion suite for WoW Forever in one window (`/zod`), sixty-one small modules each with its own switch: session and XP stats, loot log and rolls, gold, your characters, reputation turn-ins, a map search, a dungeon guide, the dungeons worth running for their quests, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
 
 ### Ashen Light and Halo for EllesmereUI
 

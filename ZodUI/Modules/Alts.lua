@@ -7,10 +7,11 @@ local T = ns.T
 local M = ns:NewModule("alts", {
     title = "Characters",
     desc = "Keeps an overview of all your characters: level, where you left them, their rested XP as it stands now and when it is full, gold, professions and time played.",
-    defaults = { enabled = true, full = true, cooldowns = true },
+    defaults = { enabled = true, full = true, cooldowns = true, liveCooldowns = true },
     options = {
         { type = "check", key = "full", label = "At login, say which other characters are fully rested" },
         { type = "check", key = "cooldowns", label = "At login, say which profession cooldowns are ready" },
+        { type = "check", key = "liveCooldowns", label = "A notice when a cooldown becomes ready while you play (on any character)" },
         { type = "note", text = "A cooldown (a transmute, Mooncloth) is learned when that character opens its profession window.", lines = 2 },
     },
 })
@@ -143,7 +144,7 @@ function M:Cooldowns()
     local list = {}
     for key, char in pairs(ns.db.chars) do
         for id, cd in pairs(char.cooldowns or {}) do
-            list[#list + 1] = { who = char.name or key, name = cd.name, ready = cd.ready, cd = cd }
+            list[#list + 1] = { who = char.name or key, name = cd.name, ready = cd.ready, cd = cd, char = char }
         end
     end
     table.sort(list, function(a, b)
@@ -152,6 +153,26 @@ function M:Cooldowns()
     end)
     return list
 end
+
+-- While you play: a cooldown of any of your characters that comes off is told once, as a notice. Those ready
+-- at login are left to the login line above (they are marked said there).
+local LIVE_EVERY = 20
+function M:LiveCheck()
+    if not self.db.liveCooldowns then return {} end
+    local now, told = time(), {}
+    for _, c in ipairs(self:Cooldowns()) do
+        if c.ready <= now and not c.cd.said then
+            c.cd.said = true
+            told[#told + 1] = c
+            local mine = c.char == ns.char
+            ns.Alert(c.name .. " is ready" .. (mine and "." or (" on " .. c.who .. ".")),
+                { kind = "success", hint = "Click: your characters and their cooldowns.", click = function() ns.Show("alts") end })
+        end
+    end
+    if #told > 0 then ns.Refresh() end
+    return told
+end
+ns.Every(LIVE_EVERY, function() M:LiveCheck() end, M)
 
 local function When(ready)
     local left = ready - time()

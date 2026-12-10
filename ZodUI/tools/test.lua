@@ -165,7 +165,7 @@ check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
 check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. "Ashen\\Logo", "the minimap button shows the logo")
-check(#ns.order == 58, "58 modules, got " .. #ns.order)
+check(#ns.order == 61, "61 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -1432,7 +1432,7 @@ ns.Show("home")
 pump(0.3)
 local keys = {}
 for i, b in ipairs(ZodUIFrame.nav) do keys[i] = b.page.key end
-check(table.concat(keys, " ") == "home session history questlog cleanup kills loot gather rolls deaths runs zones story coach milestones gold rep alts items notes remind goals raids loans board widgets commands setup settings",
+check(table.concat(keys, " ") == "home session history questlog cleanup kills loot gather rolls deaths runs zones story coach milestones gold rep turnins alts items notes remind goals raids groupquests loans board mapsearch widgets commands setup settings",
     "the pages are in order of their groups: " .. table.concat(keys, " "))
 check(#ZodUIFrame.navHeads == 4 and has("THIS CHARACTER") and has("ALL CHARACTERS") and has("PLANNING"), "each group has a heading")
 local function navShown()
@@ -1656,10 +1656,12 @@ do
     slash("goals on")
     slash("alts off")
     slash("items off")
+    slash("turnins off")
     pump(1.5)
     check(listed("goals") and not has("ALL CHARACTERS"), "a group with no page left loses its heading")
     slash("alts on")
     slash("items on")
+    slash("turnins on")
     pump(1.5)
     check(has("ALL CHARACTERS") and listed("items"), "and gets it back")
 end
@@ -2912,6 +2914,7 @@ say("--- characters: cooldowns, hearth, lockouts")
 do
     reset()
     W.recipes, W.recipeIDs = { [17187] = { name = "Transmute: Arcanite", cd = 3600 }, [100] = { name = "Linen Bandage" } }, { 17187, 100 }
+    ns.modules.alts.db.liveCooldowns = false -- here: the login line (the notice while playing is tested on its own)
     fire("TRADE_SKILL_SHOW")
     pump(1)
     local cds = ns.char.cooldowns
@@ -2934,6 +2937,7 @@ do
     pump(9)
     check(not printed("ready: "), "once")
     W.recipes, W.recipeIDs = nil, nil
+    ns.modules.alts.db.liveCooldowns = true
 
     W.saved = { { "Molten Core", 3 * 86400 } }
     fire("UPDATE_INSTANCE_INFO")
@@ -7950,6 +7954,251 @@ do
     check(select(1, ns.modules.gather:Today()) == 0, "a new day starts at nothing")
     GetNumLootItems, GetLootSlotLink, GetLootSourceInfo, Auctionator, W.instant = old[1], old[2], old[3], old[4], old[5]
     check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
+end
+
+---------------------------------------------------------------------------
+say("--- characters: a cooldown that comes off while you play")
+do
+    local A = ns.modules.alts
+    local alt = ns.db.chars["Alt-Forever"]
+    local saved = { mine = ns.char.cooldowns, alt = alt.cooldowns, live = A.db.liveCooldowns }
+    A.db.liveCooldowns = true
+    ns.char.cooldowns = { [17187] = { name = "Transmute: Arcanite", ready = time() + 30 } }
+    alt.cooldowns = { [18560] = { name = "Mooncloth", ready = time() + 50 }, [1] = { name = "Old One", ready = time() - 10, said = true } }
+    reset()
+    pump(25, 5)
+    check(not printed("is ready"), "not before it is ready")
+    pump(60, 5)
+    check(printed("Transmute: Arcanite is ready.") and printed("Mooncloth is ready on Alt."), "a notice for yours and for another character's")
+    check(not printed("Old One"), "one already said is not said again")
+    reset()
+    pump(60, 5)
+    check(not printed("is ready"), "each is told once")
+    A.db.liveCooldowns = false
+    ns.char.cooldowns = { [17187] = { name = "Transmute: Arcanite", ready = time() - 1 } }
+    reset()
+    pump(30, 5)
+    check(not printed("is ready"), "switched off, nothing is told")
+    ns.char.cooldowns, alt.cooldowns, A.db.liveCooldowns = saved.mine, saved.alt, saved.live
+end
+
+---------------------------------------------------------------------------
+say("--- leveling coach: the quest log forecast")
+do
+    local C = ns.modules.coach
+    local XP = ns.modules.session.XP_TO_LEVEL
+    local saved = { level = W.level, xp = W.xp, xpMax = W.xpMax, log = W.questLog, reward = rawget(_G, "GetQuestLogRewardXP") }
+    W.level, W.xp, W.xpMax = 20, 3200, XP[20]
+    W.questLog = {
+        { title = "Hillsbrad", isHeader = true },
+        { title = "Ready One", questID = 301, complete = true },
+        { title = "Not Yet", questID = 302 },
+        { title = "Nothing", questID = 303 },
+    }
+    local rewards = { [301] = 1000, [302] = XP[20] - 3200 - 1000 + 500 }
+    GetQuestLogRewardXP = function(id) return rewards[id] or 0 end
+    local q = C:QuestLogXP()
+    check(q.ready.n == 1 and q.ready.xp == 1000 and q.all.n == 2 and q.all.xp == 1000 + rewards[302], "the XP of the ready quests and of all of them")
+    local level, frac = C:LevelAfter(q.all.xp)
+    check(level == 21 and math.abs(frac - 500 / XP[21]) < 1e-9, "all of it lands on level 21, a little way in")
+    check(select(1, C:LevelAfter(10000000)) == 60, "too much stops at 60")
+    local f = C:QuestForecast()
+    check(f and f.ready == "Ready 1, 1,000 XP: level 20 (" .. math.floor(4200 / XP[20] * 100) .. "%)" and f.all:find("^All 2, ") and f.all:find("level 21 %(", 1),
+        "the lines: " .. tostring(f and f.ready) .. " / " .. tostring(f and f.all))
+    slash("coach")
+    check(has("Quest log. Ready 1"), "the coach page shows it")
+    local card = C:Card()
+    check(card and card.lines[#card.lines][1] == "Quest log" and card.lines[#card.lines][2]:find("level 21", 1, true), "and Home's card")
+    GetQuestLogRewardXP = nil
+    check(C:QuestForecast() == nil, "a client without quest XP has no forecast")
+    W.level, W.xp, W.xpMax, W.questLog = saved.level, saved.xp, saved.xpMax, saved.log
+    GetQuestLogRewardXP = saved.reward
+end
+
+---------------------------------------------------------------------------
+say("--- turn-ins")
+do
+    local M = ns.modules.turnins
+    local alt = ns.db.chars["Alt-Forever"]
+    local saved = { scourge = ns.char.items[12840], ore = ns.char.items[11370], altItems = alt.items }
+    ns.char.items[12840] = { bags = 25, bank = 15 }
+    alt.items = { [12840] = { bags = 10 }, [11370] = { bank = 10 }, [17010] = { bags = 0 } }
+    local have = {}
+    for _, h in ipairs(M:Have()) do have[h.t.item] = h end
+    check(have[12840] and have[12840].total == 50 and have[12840].turns == 2 and have[12840].mineTurns == 2 and have[12840].carried == 1,
+        "scourgestones: yours and the alt's together, 20 a turn-in")
+    check(have[11370] and have[11370].turns == 1 and have[11370].others[1].name == "Alt", "an alt's ore in the bank counts")
+    check(not have[17010], "nothing of an item is not listed")
+    local hints = {}
+    M:Hints(function(text) hints[#hints + 1] = text end)
+    check(#hints == 1 and hints[1] == "1 turn-in of Minion's Scourgestone in your bags for Argent Dawn", "Home says what your bags hold enough for: " .. tostring(hints[1]))
+    reset()
+    slash("turnins")
+    check(has("Argent Dawn") and has("Minion's Scourgestone") and has("40 (15 in the bank)") and has("Alt 10") and has("Enough for 3 turn-ins"),
+        "the page: each faction's items, yours, your other characters' and the turn-ins")
+    local card = M:Card()
+    check(card and card.lines[1][1] == "Minion's Scourgestone" and card.lines[1][2] == "2 turn-ins", "Home's card, most turn-ins first")
+    searchFor("timbermaw")
+    check(has("Deadwood Headdress Feather"), "the search finds a turn-in by its faction")
+    searchFor("")
+    ns.modules.items:Disable()
+    slash("turnins")
+    check(has("Switch Items on"), "without Items it says what it needs")
+    check(M:Card() == nil, "and has no card")
+    ns.modules.items:Enable()
+    ns.char.items[12840], ns.char.items[11370], alt.items = saved.scourge, saved.ore, saved.altItems
+end
+
+---------------------------------------------------------------------------
+say("--- group quests")
+do
+    local G = ns.modules.groupquests
+    G.Forget()
+    local saved = { log = W.questLog, party = W.party, titles = W.questTitles, push = W.pushable }
+    local function sent(start)
+        local out = {}
+        for _, c in ipairs(W.calls) do
+            if c[1] == "SendAddonMessage" and c[2]:sub(1, #start) == start then out[#out + 1] = c end
+        end
+        return out
+    end
+    local function told(text, from, channel)
+        fire("CHAT_MSG_ADDON", "ZodUI", text, channel or "PARTY", from, "Zod", 0, 0, "", 0)
+    end
+    W.questLog = {
+        { title = "Hillsbrad", isHeader = true },
+        { title = "Battle of Hillsbrad", questID = 100, complete = true },
+        { title = "Ledgers", questID = 101 },
+        { title = "Bears", questID = 102 },
+    }
+    W.pushable = { [101] = true }
+    W.questTitles = { [200] = "Elixir of Agony" }
+    W.party = { Ann = true }
+    reset()
+    check(G.Tell(true) == 1, "your log goes out in one message")
+    local out = sent("1~L~")
+    check(#out == 1 and out[1][2] == "1~L~1~1~" .. W.level .. "~100d~101~102" and out[1][3] == "PARTY", "quest numbers, done marked: " .. tostring(out[1] and out[1][2]))
+    reset()
+    check(G.Tell(false) == 0, "the same log is not told twice")
+
+    told("1~L~1~1~22~100d~102~200", "Ann-Forever")
+    told("1~L~3~1~22~999", "Bob-Forever")
+    told("1~L~1~1~22~998", "Eve-Forever", "WHISPER")
+    told("1~L~1~1~22~abc~-5~0", "Cid-Forever")
+    local plan = G.Plan()
+    check(#plan.together == 2 and plan.together[1].with[1].name == "Ann", "quests you both have")
+    local bat
+    for _, q in ipairs(plan.together) do if q.id == 100 then bat = q end end
+    check(bat and bat.done and bat.with[1].done, "and how far each of you is")
+    check(#plan.share == 1 and plan.share[1].id == 101 and plan.share[1].lack[1] == "Ann", "one you can share with the one who lacks it")
+    check(#plan.ask == 1 and plan.ask[1].id == 200 and plan.ask[1].title == "Elixir of Agony" and plan.ask[1].by[1] == "Ann", "one they have that you lack, with its name")
+    local names = table.concat(plan.others, ",")
+    check(not names:find("Bob", 1, true) and not names:find("Eve", 1, true) and not names:find("Cid", 1, true) or names == "Ann,Cid",
+        "a bad part, a whisper or bad numbers bring no quests: " .. names)
+    check(not (function() for _, a in ipairs(plan.ask) do if a.id == 999 or a.id == 998 then return true end end end)(), "no quest from a bad message")
+
+    reset()
+    told("1~l", "Ann-Forever")
+    pump(2)
+    check(#sent("1~L~") == 1, "asked for it, your log is told again")
+
+    reset()
+    slash("groupquests share")
+    check(called("QuestLogPushQuest") == 1 and printed("offered 1 quest to the ones in your group who lack them."), "share offers the ones they lack")
+    reset()
+    slash("groupquests")
+    check(has("Together") and has("You can share") and has("They have, you lack") and has("Elixir of Agony"), "the page lists the plan")
+    local card = G:Card()
+    check(card and card.lines[1][2] == 2 and card.lines[2][2] == 1 and card.lines[3][2] == 1, "Home's card counts them")
+
+    W.party = {}
+    fire("GROUP_ROSTER_UPDATE")
+    check(#G.Plan().others == 0 and G:Card() == nil, "leaving the group forgets theirs")
+    W.questLog, W.party, W.questTitles, W.pushable = saved.log, saved.party, saved.titles, saved.push
+    G.Forget()
+end
+
+---------------------------------------------------------------------------
+say("--- map search")
+do
+    local S = ns.modules.mapsearch
+    local Q = ns.modules.questplan
+    local saved = { children = C_Map.GetMapChildrenInfo, open = C_Map.OpenWorldMap, lib = LibQuestieDB, faction = UnitFactionGroup, log = W.questLog }
+    S.Forget()
+    Q.Forget()
+    C_Map.GetMapChildrenInfo = function(root)
+        if root ~= 947 then return {} end
+        return { { mapID = 1424, name = "Hillsbrad Foothills", mapType = 3 }, { mapID = 1429, name = "Elwynn Forest", mapType = 3 },
+            { mapID = 1458, name = "Undercity", mapType = 3 }, { mapID = 1414, name = "Kalimdor", mapType = 2 }, { mapID = 5, name = "Odd", mapType = 9 } }
+    end
+    C_Map.OpenWorldMap = function(map) W.calls[#W.calls + 1] = { "OpenWorldMap", map } end
+    UnitFactionGroup = function() return "Horde" end
+    local list = S.Search("42 65")
+    check(#list == 1 and list[1].kind == "Coordinates" and list[1].spot.map == 1424 and list[1].spot.x == 42, "coordinates on the map you are on")
+    list = S.Search("elwynn 42.5, 65")
+    check(list[1] and list[1].spot and list[1].spot.map == 1429 and list[1].spot.x == 42.5 and list[1].name == "Elwynn Forest 42.5, 65.0", "coordinates on a map by name: " .. tostring(list[1] and list[1].name))
+    list = S.Search("nowhere 42 65")
+    check(list[1] and list[1].name == "No map called 'nowhere'", "a map that is not there")
+    reset()
+    S.Go(S.Search("42 65")[1])
+    check(called("SetUserWaypoint", 1424) == 1, "a coordinate result sets a waypoint")
+    list = S.Search("hill")
+    check(list[1] and list[1].kind == "Zone" and list[1].name == "Hillsbrad Foothills", "a place by part of its name")
+    reset()
+    S.Go(list[1])
+    check(called("OpenWorldMap", 1424) == 1, "a place opens the map there")
+    check(#S.Search("odd") == 0, "a map that is no zone, city or continent is left out")
+    list = S.Search("@bank")
+    check(list[1] and list[1].detail == "needs QuestieDB", "services without QuestieDB say what they need")
+
+    local npcs = {
+        [1] = { "Randolph Montague", "Banker", 256, "H", { [267] = { { 60, 20 } } } },
+        [2] = { "Olivia Burnside", "Banker", 256, "A", { [267] = { { 61, 21 } } } },
+        [3] = { "Far Banker", "Banker", 256, "AH", { [267] = { { 10, 90 } } } },
+        [4] = { "Christoph Jeffcoat", "Mage Trainer", 16, "H", { [267] = { { 30, 30 } } } },
+        [5] = { "Innkeeper Shay", "Innkeeper", 128, "H", { [267] = { { 62, 19 } } } },
+        [6] = { "Bear Trainer", nil, 0, nil, { [267] = { { 50, 50 } } } },
+    }
+    local function field(i) return function(id) return npcs[id] and npcs[id][i] end end
+    LibQuestieDB = {
+        Quest = {}, Item = {}, Object = {},
+        Npc = { GetAllIds = function() return { 1, 2, 3, 4, 5, 6 } end, name = field(1), subName = field(2), npcFlags = field(3),
+            friendlyToFaction = field(4), spawns = field(5) },
+        Enum = { npcFlags = { BANKER = 256, TRAINER = 16, INNKEEPER = 128 } },
+        Support = { Get = function(name)
+            return name == "ZoneDB" and { private = { areaIdToUiMapId = "return { [267] = 1424, }" } } or nil
+        end },
+    }
+    list = S.Search("@bank")
+    check(#list == 2 and list[1].name == "Randolph Montague" and list[2].name == "Far Banker", "@bank: the bankers of your faction, nearest first")
+    list = S.Search("@trainer mage")
+    check(#list == 1 and list[1].name == "Christoph Jeffcoat", "@trainer mage: a word after it narrows by the title")
+    list = S.Search("@nothing")
+    check(list[1] and list[1].name == "No service called @nothing", "an unknown service says which there are")
+    list = S.Search("shay")
+    check(list[1] and list[1].kind == "NPC" and list[1].name == "Innkeeper Shay", "an NPC by part of its name")
+    list = S.Search("bear")
+    check(list[1] and list[1].detail == "hostile", "and says when it is hostile")
+    W.questLog = { { title = "Hillsbrad", isHeader = true }, { title = "Shay's Errand", questID = 777, complete = false, objectives = {} } }
+    LibQuestieDB.Quest.finishedBy = function(id) return id == 777 and { { 5 } } or nil end
+    list = S.Search("errand")
+    check(list[1] and list[1].kind == "Quest" and list[1].spot and list[1].spot.map == 1424, "a quest in your log, with where to take it")
+
+    reset()
+    slash("map @inn")
+    check(printed("1 match for '@inn'") and printed("Innkeeper Shay") and called("SetUserWaypoint", 1424) == 1, "/zod map prints the matches and sets a waypoint to the nearest")
+    reset()
+    slash("map")
+    check(has("Innkeeper Shay") and has("Click one for a waypoint"), "/zod map opens the page with the last search")
+    ns.pages.mapsearch.list.onClick(S.Search("@trainer")[1])
+    check(called("SetUserWaypoint", 1424) == 1, "a click on a row sets a waypoint")
+    searchFor("elwynn")
+    check(has("Elwynn Forest"), "the window's search finds places too")
+    searchFor("")
+
+    C_Map.GetMapChildrenInfo, C_Map.OpenWorldMap, LibQuestieDB, UnitFactionGroup, W.questLog = saved.children, saved.open, saved.lib, saved.faction, saved.log
+    S.Forget()
+    Q.Forget()
 end
 
 -- The pages in the list have icons, and a notice can carry one (run.js checks that the files exist).

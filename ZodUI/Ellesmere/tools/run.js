@@ -79,6 +79,13 @@ else {
     if (fs.existsSync(np)) for (const k of ["cornerRadius", "cornerRadiusAuras", "wrapBorderCastbar", "healthBarTexture"]) need(all(np), new RegExp(`\\bp\\.${k}\\b`), "nameplate key " + k);
     if (fs.existsSync(rf)) for (const k of ["cornerRadius", "borderTexture", "healthBarTexture", "borderColor", "borderAlpha", "borderSize", "borderClassColored"]) need(all(rf), new RegExp(`\\b${k}\\b`), "raid frame key " + k);
     for (const k of ["cornerRadius", "auraBorderCornerRadius", "auraBorderTexture"]) need(uf, new RegExp(`\\b${k}\\b`), "unit frame key " + k);
+    // Halo's outline and cast bar (Profile.lua: Outline, CastBar), where EUI reads them
+    if (fs.existsSync(rb)) for (const k of ["gradientEnabled", "classColored", "fillR", "spellTextY", "timerY", "spellTextSize", "timerSize"]) need(all(rb), new RegExp(`\\bcb\\.${k}\\b`), "cast bar key " + k);
+    if (fs.existsSync(rb)) need(all(rb), /\bc\.borderR\b/, "the bars' key borderR");
+    const ab = path.join(addons, "EllesmereUIActionBars"), cdm = path.join(addons, "EllesmereUICooldownManager");
+    if (fs.existsSync(ab)) for (const k of ["borderColor", "shapeBorderColor"]) need(all(ab), new RegExp(`\\bs\\.${k}\\b`), "action bar key " + k);
+    if (fs.existsSync(cdm)) need(all(cdm), /\b(barData|bd)\.borderR\b/, "cooldown bar key borderR");
+    need(uf, /\bauraBorderR\b/, "unit frame key auraBorderR");
     need(core, /STYLE_OK = \{ solid = true, glow = true, shadow = true \}/, "rounding on its solid, glow and shadow borders");
     console.log(n + " things checked in the installed EllesmereUI, plugin API " + ((core.match(/PLUGIN_API_VERSION\s*=\s*(\d+)/) || [])[1] || "?"));
 }

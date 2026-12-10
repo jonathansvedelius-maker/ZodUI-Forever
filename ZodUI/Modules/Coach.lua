@@ -139,6 +139,60 @@ function M:Forecasts()
     return out, perHour, perDay
 end
 
+-- The quests in your log and the XP each gives (the game's own number, at your level): { ready = { n, xp }, all = { n, xp } }.
+function M:QuestLogXP()
+    local out = { ready = { n = 0, xp = 0 }, all = { n = 0, xp = 0 } }
+    local log = C_QuestLog
+    local reward = rawget(_G, "GetQuestLogRewardXP")
+    if not (log and log.GetNumQuestLogEntries and log.GetInfo and type(reward) == "function") then return out end
+    for i = 1, log.GetNumQuestLogEntries() or 0 do
+        local info = log.GetInfo(i)
+        local id = info and not info.isHeader and ns.Plain(info.questID)
+        if type(id) == "number" then
+            local ok, xp = pcall(reward, id)
+            xp = ok and tonumber(ns.Plain(xp)) or 0
+            if xp and xp > 0 then
+                out.all.n, out.all.xp = out.all.n + 1, out.all.xp + xp
+                if log.IsComplete and log.IsComplete(id) then out.ready.n, out.ready.xp = out.ready.n + 1, out.ready.xp + xp end
+            end
+        end
+    end
+    return out
+end
+
+-- Where `xp` more takes you: the level, how far into it (0-1), and whether it stops at the top.
+function M:LevelAfter(xp)
+    local level = ns.Level() or 1
+    if level >= TOP then return TOP, 0, true end
+    local table_ = ns.modules.session and ns.modules.session.XP_TO_LEVEL or {}
+    local into = (UnitXP("player") or 0) + (xp or 0)
+    local need = UnitXPMax("player") or 0
+    if need <= 0 then return nil end
+    while into >= need do
+        into = into - need
+        level = level + 1
+        if level >= TOP then return TOP, 0, true end
+        need = table_[level]
+        if not need then return nil end
+    end
+    return level, into / need, false
+end
+
+-- "4 ready, 5,200 XP: level 23 (40%)", for the ready quests and for all of them; nil when the log gives no XP.
+function M:QuestForecast()
+    if (ns.Level() or TOP) >= TOP then return nil end
+    local q = self:QuestLogXP()
+    if q.all.n == 0 then return nil end
+    local function Land(part, label)
+        if part.n == 0 then return nil end
+        local level, frac = self:LevelAfter(part.xp)
+        if not level then return nil end
+        local at = level >= TOP and ("level " .. TOP) or ("level " .. level .. " (" .. math.floor(frac * 100) .. "%)")
+        return label .. " " .. part.n .. ", " .. ns.Comma(part.xp) .. " XP: " .. at
+    end
+    return { ready = Land(q.ready, "Ready"), all = Land(q.all, "All"), counts = q }
+end
+
 -- The dungeon most worth running, from Dungeon quests: one line, or nil when it is off or has none.
 function M:DungeonAdvice()
     local dq = ns.modules.dungeons
@@ -201,6 +255,11 @@ function M:Card()
     local rested = GetXPExhaustion and GetXPExhaustion() or 0
     local max = UnitXPMax("player") or 0
     if rested > 0 and max > 0 then lines[#lines + 1] = { "Rested", math.floor(rested / max * 100 + 0.5) .. "% of a level" } end
+    local f = self:QuestForecast()
+    if f and f.all then
+        local level, frac = self:LevelAfter(f.counts.all.xp)
+        lines[#lines + 1] = { "Quest log", level and (level >= TOP and ("level " .. TOP) or ("level " .. level .. " (" .. math.floor(frac * 100) .. "%)")) or "" }
+    end
     return { title = "Leveling coach", lines = lines, button = { "More", function() ns.Show("coach") end } }
 end
 
@@ -217,25 +276,34 @@ ns.AddPage({
         page.route = T.Text(f, "GameFontHighlightSmall", T.GOLD)
         page.route:SetPoint("TOPLEFT", 0, -22)
         page.route:SetWidth(w)
+        -- The quest log as a forecast: where handing in the ready quests, and all of them, takes you.
+        page.quests = T.Text(f, "GameFontHighlightSmall", T.DIM)
+        page.quests:SetPoint("TOPLEFT", 0, -40)
+        page.quests:SetWidth(w)
         local half = math.floor((w - 12) / 2)
-        local h = math.floor((ns.PAGE_H - 52) / 2) - 6
+        local h = math.floor((ns.PAGE_H - 70) / 2) - 6
         page.when = T.Table(f, { { "When you get there", half - 190 }, { "At your pace", 190 } }, half, h)
-        page.when:SetPoint("TOPLEFT", 0, -44)
+        page.when:SetPoint("TOPLEFT", 0, -62)
         page.zones = T.Table(f, { { "Best zones", half - 170 }, { "XP per hour", 90, "RIGHT" }, { "Time", 80, "RIGHT" } }, half, h)
-        page.zones:SetPoint("TOPLEFT", half + 12, -44)
+        page.zones:SetPoint("TOPLEFT", half + 12, -62)
         page.rest = T.Table(f, { { "Rested", w - 360 }, { "Level", 50, "RIGHT" }, { "Now", 120, "RIGHT" }, { "Full in", 190, "RIGHT" } }, w, h)
-        page.rest:SetPoint("TOPLEFT", 0, -44 - h - 12)
+        page.rest:SetPoint("TOPLEFT", 0, -62 - h - 12)
     end,
     Refresh = function(page)
         local on = M.enabled
         page.off:SetShown(not on)
-        for _, k in ipairs({ "sum", "route", "when", "zones", "rest" }) do page[k]:SetShown(on) end
+        for _, k in ipairs({ "sum", "route", "quests", "when", "zones", "rest" }) do page[k]:SetShown(on) end
         if not on then return end
         local list, perHour, perDay = M:Forecasts()
         page.sum:SetText(perHour and ("Your pace: " .. ns.Comma(perHour) .. " XP per played hour"
             .. (perDay and (", about " .. ns.Duration(perDay) .. " played on a day you play") or "") .. ".")
             or "No pace yet: play a while and it shows here.")
         page.route:SetText(M:DungeonAdvice() or "")
+        local qf = M:QuestForecast()
+        local parts = {}
+        if qf and qf.ready then parts[#parts + 1] = qf.ready end
+        if qf and qf.all then parts[#parts + 1] = qf.all end
+        page.quests:SetText(#parts > 0 and ("Quest log. " .. table.concat(parts, ".  ") .. ".") or "")
         page.when:SetRows(list, (ns.Level() or 0) >= TOP and "Level " .. TOP .. ": nothing left to level." or "Play a while first.")
         local zones = {}
         for _, z in ipairs(M:Zones()) do zones[#zones + 1] = { z.name, ns.Comma(z.perHour), ns.Duration(z.time) } end

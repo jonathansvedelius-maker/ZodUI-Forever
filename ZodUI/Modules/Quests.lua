@@ -328,6 +328,13 @@ local function Log()
     return out
 end
 
+-- The place helpers, lent to Map search (Modules\MapSearch.lua) so the two read QuestieDB and measure the same way.
+M.Geo = {
+    Spot = Spot, Cost = Cost, Yards = Yards, Here = Here, MapName = MapName, PlaceName = PlaceName, Where = Where,
+    DB = DB, Read = Read, AddSpawns = AddSpawns, Log = Log,
+    Zones = function() Zones() return maps end,
+}
+
 ---------------------------------------------------------------------------
 -- The order
 ---------------------------------------------------------------------------

@@ -86,6 +86,45 @@ local EVERY_BAR = {
 }
 ns.EVERY_BAR = EVERY_BAR
 
+-- outline (Halo): the look's dark outline round what is not a unit frame too: the action buttons, the cooldown manager's icons and
+-- bars, the cast bar, the auras. Only a grey border, the light one EUI's profiles come with; one the player gave a colour of their own
+-- keeps it, and so do EUI's stored styles and presets.
+local OUTLINE = { EllesmereUIActionBars = true, EllesmereUICooldownManager = true, EllesmereUIResourceBars = true, EllesmereUIUnitFrames = true }
+ns.OUTLINE = OUTLINE
+
+local function Grey(r, g, b)
+    return type(r) == "number" and type(g) == "number" and type(b) == "number" and r > 0.08 and math.abs(r - g) < 0.02 and math.abs(g - b) < 0.02
+end
+
+-- borderColor = { r, g, b } and its kin (shapeBorderColor, bgBorderColor), and borderR/G/B and its kin (auraBorderR/G/B).
+local function Outline(t, c, depth)
+    if depth > 8 then return end
+    for k, v in pairs(t) do
+        if type(k) ~= "string" then
+            if type(v) == "table" then Outline(v, c, depth + 1) end -- a list's entries
+        elseif k:sub(1, 1) == "_" or k:find("Presets$") then -- stored styles and presets stay as they are
+        elseif type(v) == "table" and k:find("[bB]orderColor$") and Grey(v.r, v.g, v.b) then
+            t[k] = { r = c.r, g = c.g, b = c.b }
+        elseif type(v) == "table" then
+            Outline(v, c, depth + 1)
+        elseif k:find("[bB]orderR$") then
+            local base = k:sub(1, -2)
+            if Grey(v, t[base .. "G"], t[base .. "B"]) then t[k], t[base .. "G"], t[base .. "B"] = c.r, c.g, c.b end
+        end
+    end
+end
+ns.Outline = Outline
+
+-- cast (Halo): the player's cast bar as the game's: one gold fill, no gradient, the spell and the time on the bar, not over it.
+local function CastBar(cb, fill)
+    if type(cb) ~= "table" then return end
+    cb.classColored, cb.gradientEnabled = false, false
+    cb.fillR, cb.fillG, cb.fillB = fill.r, fill.g, fill.b
+    cb.spellTextY, cb.timerY = 0, 0
+    cb.spellTextSize = math.min(tonumber(cb.spellTextSize) or 11, 12)
+    cb.timerSize = math.min(tonumber(cb.timerSize) or 11, 12)
+end
+
 -- The import string for a look's profile, made from the profile in use, or nil and why not.
 function ns.BuildProfile(key)
     local EUI = ns.EUI
@@ -102,6 +141,10 @@ function ns.BuildProfile(key)
     if look.everyBar then
         for folder in pairs(EVERY_BAR) do want[folder] = true end
     end
+    if look.outline then
+        for folder in pairs(OUTLINE) do want[folder] = true end
+    end
+    if look.cast then want.EllesmereUIResourceBars = true end
     local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), want, false, false, nil, false, false, false)
     local payload = exported and EUI.DecodeImportString(exported)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
@@ -116,6 +159,12 @@ function ns.BuildProfile(key)
     if look.everyBar then
         for folder, fn in pairs(EVERY_BAR) do
             if type(addons[folder]) == "table" then fn(addons[folder], look.bar) end
+        end
+    end
+    if look.cast and type(addons.EllesmereUIResourceBars) == "table" then CastBar(addons.EllesmereUIResourceBars.castBar, look.cast) end
+    if look.outline and look.borderColor then -- after the unit frames are themed: their outline is the look's already
+        for folder in pairs(OUTLINE) do
+            if type(addons[folder]) == "table" then Outline(addons[folder], look.borderColor, 0) end
         end
     end
     local str = EUI.EncodePayload(payload)
