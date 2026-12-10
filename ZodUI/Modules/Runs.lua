@@ -140,8 +140,8 @@ local function AddGroup(run)
     for _ in pairs(run.with) do n = n + 1 end
     for _, unit in ipairs(units) do
         local name = UnitFullName(unit)
-        if name and name ~= me and run.with[name] == nil and n < WITH_MOST then
-            run.with[name] = Plain(UnitGUID and UnitGUID(unit)) or false
+        if name and name ~= me and run.with[name] == nil and n < WITH_MOST then -- taintlint: allow SV002 SV005 (local UnitFullName, Plain() drops secrets)
+            run.with[name] = Plain(UnitGUID and UnitGUID(unit)) or false -- taintlint: allow SV005 (local UnitFullName, Plain() drops secrets)
             n = n + 1
         end
     end

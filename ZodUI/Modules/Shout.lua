@@ -50,6 +50,7 @@ local function Me()
     for slot = 1, 18 do gear[slot] = GetInventoryItemLink and GetInventoryItemLink("player", slot) or nil end
     return { class = class, level = Plain(UnitLevel("player")) or 1, gear = gear, mine = true }
 end
+M.Me = Me -- Loot rolls weighs a roll's item the same way
 
 -- Whether the item is an upgrade for you: Forever Leveling BiS's word when it is installed, else the stat weights
 -- (NaowhForever's or ZodUI's own) against what you wear in that slot.

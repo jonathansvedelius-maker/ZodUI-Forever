@@ -9,6 +9,9 @@ local T = ns.T
 --
 -- The game says who rolled what only in chat (CHAT_MSG_LOOT), so those lines are
 -- read with the game's own message formats (LOOT_ROLL_*), whatever the language.
+--
+-- A card also says when the item is an upgrade for you, and for which ZodUI player in the group it is the
+-- biggest one (see "Upgrades" below).
 
 local M = ns:NewModule("rolls", {
     title = "Loot rolls",
@@ -16,10 +19,11 @@ local M = ns:NewModule("rolls", {
         .. "and everyone's pick and roll in their class colours. The winner stays for a moment, and the Rolls page keeps them all. "
         .. "/zod rolls test shows it; /zod unlock moves it.",
     conflicts = { "HolyRollForever" },
-    defaults = { enabled = true, replace = true, hold = 5, everyone = true, sound = true, say = false, minQuality = 0 },
+    defaults = { enabled = true, replace = true, hold = 5, everyone = true, sound = true, say = false, minQuality = 0, upgrades = true },
     options = {
         { type = "check", key = "replace", label = "Hide the game's own roll boxes" },
         { type = "check", key = "everyone", label = "List every player's pick and roll on the card" },
+        { type = "check", key = "upgrades", label = "Mark an upgrade for you, and for ZodUI players in your group" },
         { type = "cycle", key = "hold", label = "Show the winner for", choices = { { 3, "3 seconds" }, { 5, "5 seconds" },
             { 10, "10 seconds" }, { 20, "20 seconds" } } },
         { type = "cycle", key = "minQuality", label = "Show results for", choices = { { 0, "Every item" }, { 2, "Green and better" },
@@ -114,6 +118,7 @@ end
 local function New(id, link, seconds)
     local r = { id = id, link = link, key = ItemKey(link), players = {}, started = GetTime(), total = seconds or 0 }
     r.name = link and link:match("|h%[(.-)%]|h") or "Item"
+    r.itemId = link and tonumber(link:match("item:(%d+)"))
     local get = C_Item and C_Item.GetItemInfo or GetItemInfo
     if get and link then
         local _, _, quality, _, _, _, _, _, _, icon = get(link)
@@ -391,6 +396,116 @@ M:On("PLAYER_ENTERING_WORLD", function()
 end)
 
 ---------------------------------------------------------------------------
+-- Upgrades: whether the item beats what you wear, and whom in the group it helps most
+---------------------------------------------------------------------------
+-- Yours is Loot shout's answer (Forever Leveling BiS's word when it is installed, else the stat weights of
+-- Core/Weights.lua against what you wear in that slot), with Hand-me-downs' percent where the weights give one.
+-- ZodUI players in your group tell theirs over the guild network: "U", the item id and the percent (0 for "an
+-- upgrade" with no number). Only upgrades are told, once a roll. Nothing else about anyone's gear travels.
+
+local GAIN_MOST = 999 -- percent
+local ASK_MOST = 4    -- times an item the game has not loaded yet is weighed again, a second apart
+local TOLD_NEAR = 30  -- seconds before a roll opened here that a told gain still counts for it
+local TOLD_KEEP = 300
+local told = {}       -- item id -> { name -> { pct, at } }
+
+-- Your gain on an item: a whole percent, true for "an upgrade" with no number, or nil.
+function M.Gain(link)
+    local shout, H = ns.modules.shout, ns.modules.handouts
+    if not (link and shout and shout.Upgrade and shout.Me) then return nil end
+    local ok, yes = pcall(shout.Upgrade, link)
+    if not (ok and yes == true) then return nil end
+    if H and H.GainAt then
+        local fine, pct, empty = pcall(H.GainAt, shout.Me(), link, 0)
+        if fine and type(pct) == "number" and pct > 0 and not empty then return math.min(GAIN_MOST, math.floor(pct + 0.5)) end
+    end
+    return true
+end
+
+-- Weighs a roll's item for you once the game has it loaded, and tells the group when it is an upgrade.
+-- An item not loaded yet is weighed again a second later, and the cards are drawn again only for an upgrade.
+local function Assess(r)
+    if r.assessed or r.asking or r.test or r.done or not M.db.upgrades or not r.link then return end
+    if r.watch then r.assessed = true return end -- a roll you are not in: only what others told
+    if not ns.Weights.Stats(r.link) then
+        r.asks = (r.asks or 0) + 1
+        if r.asks > ASK_MOST then r.assessed = true return end
+        r.asking = true
+        ns.After(1, function()
+            r.asking = nil
+            Assess(r)
+            if r.gain then Changed() end
+        end)
+        return
+    end
+    r.assessed = true
+    r.gain = M.Gain(r.link)
+    local Bus = ns.Bus
+    if r.gain and r.itemId and r.id and Bus and Bus.PartyOn and Bus.PartyOn() then
+        Bus.Send("U", { r.itemId, r.gain == true and 0 or r.gain }, "PARTY")
+    end
+end
+
+-- Who else it is an upgrade for, as told: { { name, pct } }, the biggest first.
+local function Others(r)
+    if r.test then return r.heard or {} end
+    local list = {}
+    for name, t in pairs(r.itemId and told[r.itemId] or {}) do
+        if t.at >= r.started - TOLD_NEAR then list[#list + 1] = { name = name, pct = t.pct } end
+    end
+    table.sort(list, function(a, b)
+        if a.pct ~= b.pct then return a.pct > b.pct end
+        return a.name < b.name
+    end)
+    return list
+end
+
+local function Plus(pct) return (pct and pct ~= true and pct > 0) and (" +" .. pct .. "%") or "" end
+
+-- The card's upgrade line: yours in green, and the ZodUI player it helps more, if any; nil for none.
+function M.Badge(r)
+    if not M.db.upgrades or r.done then return nil end
+    local mine, best = r.gain, Others(r)[1]
+    local minePct = mine == true and 0 or mine
+    local them = best and (Painted(best.name, ClassOf(best.name)) .. "|cffffffff" .. Plus(best.pct) .. "|r")
+    if mine and (not best or minePct >= best.pct) then return T.Paint("Upgrade for you" .. Plus(mine), T.GREEN) end
+    if mine then return T.Paint("Upgrade for you" .. Plus(mine), T.GREEN) .. "|cff999999, more for |r" .. them end
+    if best then return "|cff999999Upgrade for |r" .. them end
+end
+
+-- Tooltip lines: everyone it is an upgrade for.
+function M.GainLines(r)
+    local lines = {}
+    if not M.db.upgrades then return lines end
+    if r.gain then lines[#lines + 1] = T.Paint("Upgrade for you" .. Plus(r.gain), T.GREEN) end
+    for _, o in ipairs(Others(r)) do
+        lines[#lines + 1] = "Upgrade for " .. Painted(o.name, ClassOf(o.name)) .. Plus(o.pct)
+    end
+    return lines
+end
+
+if ns.Bus and ns.Bus.Listen then
+    ns.Bus.Listen("U", function(sender, f, channel)
+        if channel ~= "PARTY" and channel ~= "RAID" then return end
+        local id, pct = tonumber(f[1]), tonumber(f[2])
+        if not (id and id >= 1 and id < 10000000 and id % 1 == 0 and pct and pct >= 0 and pct <= GAIN_MOST) then return end
+        local now = GetTime()
+        for item, by in pairs(told) do
+            for name, t in pairs(by) do
+                if now - t.at > TOLD_KEEP then by[name] = nil end
+            end
+            if next(by) == nil then told[item] = nil end
+        end
+        told[id] = told[id] or {}
+        told[id][Short(sender)] = { pct = math.floor(pct), at = now }
+        Changed()
+    end, M)
+end
+
+-- For tests: forget what the group told.
+function M.ForgetTold() told = {} end
+
+---------------------------------------------------------------------------
 -- Trace: what is on screen around a roll, kept in ns.db.rollTrace
 ---------------------------------------------------------------------------
 -- In a group, an invisible box sometimes blocks the mouse while this module is on. Nobody can stop to look
@@ -521,6 +636,7 @@ local function Card(i)
         if r and r.link and GameTooltip and GameTooltip.SetHyperlink then
             GameTooltip:SetOwner(self, "ANCHOR_LEFT")
             pcall(GameTooltip.SetHyperlink, GameTooltip, r.link)
+            for _, line in ipairs(M.GainLines(r)) do GameTooltip:AddLine(line, 1, 1, 1) end
             if ns.Codex.Has() then GameTooltip:AddLine("Alt-click: open in Codex Forever", 0.6, 0.6, 0.6) end
             GameTooltip:Show()
         end
@@ -540,6 +656,9 @@ local function Card(i)
     c.status:SetPoint("TOPLEFT", ICON + 18, -26)
     c.status:SetWidth(CARD_W - ICON - 26)
     c.status:SetWordWrap(false)
+    c.badge = T.Text(c, "GameFontHighlightSmall") -- its own line, under the buttons (M:Draw places it)
+    c.badge:SetWidth(CARD_W - 20)
+    c.badge:SetWordWrap(false)
     -- The time left, a thin bar under the head.
     c.track = c:CreateTexture(nil, "ARTWORK")
     c.track:SetTexture(T.WHITE)
@@ -687,6 +806,16 @@ function M:Draw()
             b:SetPoint("TOPLEFT", 8 + (k - 1) * (bw + 4), -(ICON + 22))
         end
         if ask then h = h + 28 end
+        -- Upgrade for you, or for a ZodUI player in the group: a line of its own under the buttons.
+        Assess(r)
+        local badge = M.Badge(r)
+        c.badge:SetText(badge or "")
+        c.badge:SetShown(badge ~= nil)
+        if badge then
+            c.badge:ClearAllPoints()
+            c.badge:SetPoint("TOPLEFT", 10, -h)
+            h = h + ROW + 3
+        end
         -- Who picked what, with rolls once they come.
         local players = M.db.everyone and Sorted(r) or {}
         local shown = math.min(#players, PLAYERS_SHOWN)
@@ -842,6 +971,7 @@ local function Test()
         r.test, r.quality, r.icon, r.name = true, item[2], item[3], item[1]
         r.can = { [NEED] = k == 1, [GREED] = true, [DE] = k == 1, [PASS] = true }
         r.why = { [NEED] = 2 }
+        if k == 1 then r.gain, r.heard = 12, { { name = "Mireth", pct = 18 } } end
         -- The others pick, then roll, then someone wins.
         for n, who in ipairs(FAKE) do
             ns.After(0.6 * n + k, function()

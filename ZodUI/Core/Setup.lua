@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.88.0", {
+        "Loot rolls: a card says when the item is an upgrade for you, with how much (Forever Leveling BiS's word when it is installed, else the stat weights that Hand-me-downs and Loot shout use). ZodUI players in your group tell each other (with the Guild network on), so the card also names whom it helps more: \"Upgrade for you +12%, more for Ann +18%\". Hover the item for everyone it is an upgrade for. Settings > Loot rolls can switch it off.",
+    } },
     { "0.87.0", {
         "ZodUI's own window, cards and buttons wear EllesmereUI's look: Halo gives them a dark outline with round corners on flat dark grey, with no gold frame, star or gem; Ashen Light keeps the gold frames. Settings > General > Look follows ZodUI_Ellesmere's look (0.11.6) by itself, or you pick one. A change shows after /reload, which ZodUI offers.",
     } },

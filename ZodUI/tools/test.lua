@@ -5006,6 +5006,94 @@ do
 end
 
 ---------------------------------------------------------------------------
+say("--- loot rolls: upgrades")
+do
+    local M = ns.modules.rolls
+    local function inside(f, root)
+        while f do if f == root then return true end f = f.parent end
+        return false
+    end
+    local function texts(root)
+        local parts = {}
+        for _, f in ipairs(W.frames) do
+            if f.kind == "FontString" and f.text and f.text ~= "" and f:IsVisible() and inside(f, root) then parts[#parts + 1] = plain(f.text) end
+        end
+        return table.concat(parts, "\n")
+    end
+    local function sent(start)
+        local out = {}
+        for _, c in ipairs(W.calls) do
+            if c[1] == "SendAddonMessage" and c[2]:sub(1, #start) == start then out[#out + 1] = c end
+        end
+        return out
+    end
+    local function told(text, from, channel)
+        fire("CHAT_MSG_ADDON", "ZodUI", text, channel or "PARTY", from, "Zod", 0, 0, "", 0)
+    end
+    -- 951 a ring with 12 agility, 952 the ring you wear (8 agility), 953 a ring that is no upgrade.
+    local saved = { C_Item.GetItemInfo, C_Item.GetItemStats, C_Item.GetItemInfoInstant, ForeverLevelingBiS_API,
+        GetInventoryItemLink, W.party, W.units, M.db.upgrades }
+    local STATS = { [951] = { ITEM_MOD_AGILITY_SHORT = 12 }, [952] = { ITEM_MOD_AGILITY_SHORT = 8 }, [953] = { ITEM_MOD_AGILITY_SHORT = 2 } }
+    local function id(link) return tonumber(tostring(link):match("item:(%d+)")) end
+    local function ring(n) return "|cff0070dd|Hitem:" .. n .. "::::::::|h[Ring " .. n .. "]|h|r" end
+    C_Item.GetItemStats = function(link) return STATS[id(link)] end
+    C_Item.GetItemInfoInstant = function(link) return id(link), "Armor", "Miscellaneous", "INVTYPE_FINGER", 1, 4, 0 end
+    C_Item.GetItemInfo = function(link)
+        local n = id(link)
+        if not n then return nil end
+        return "Ring " .. n, link, 3, 20, 1, "Armor", "Miscellaneous", 1, "INVTYPE_FINGER", "Interface\\Icons\\INV_Jewelry_Ring_01", 100, 4, 0
+    end
+    ForeverLevelingBiS_API = { GetWeights = function() return { agi = 1 } end,
+        GetGain = function(link) return id(link) == 951 and 4 or 0 end }
+    GetInventoryItemLink = function(_, slot) return (slot == 11 or slot == 12) and "item:952" or nil end
+    W.party = { Ann = true }
+    W.units = { party1 = "Ann-Forever" }
+    M.ForgetTold()
+    M.db.upgrades = true
+    slash("rolls clear")
+    reset()
+
+    check(M.Gain(ring(951)) == 50 and M.Gain(ring(953)) == nil, "12 agility over the 8 you wear is +50%; a ring that is no upgrade is none")
+    W.rolls[60] = { link = ring(951), name = "Ring 951", quality = 3, canNeed = true, canGreed = true, left = 60000 }
+    fire("START_LOOT_ROLL", 60, 60000)
+    pump(0.3)
+    check(texts(M.stack):find("Upgrade for you +50%", 1, true), "the card says it is an upgrade for you: " .. texts(M.stack):gsub("\n", " / "))
+    pump(2)
+    local out = sent("1~U~")
+    check(#out == 1 and out[1][2] == "1~U~951~50" and out[1][3] == "PARTY", "and tells the group once, item and percent")
+
+    told("1~U~951~80", "Ann-Forever")
+    told("1~U~951~90", "Eve-Forever", "WHISPER")
+    told("1~U~951~abc", "Bob-Forever")
+    told("1~U~0~20", "Bob-Forever")
+    told("1~U~951~5000", "Bob-Forever")
+    pump(0.2)
+    local card = texts(M.stack)
+    check(card:find("Upgrade for you +50%, more for Ann +80%", 1, true), "a ZodUI player it helps more is named: " .. card:gsub("\n", " / "))
+    check(not card:find("Eve", 1, true) and not card:find("Bob", 1, true), "a whisper, a bad number or a bad item is not taken")
+
+    W.rolls[61] = { link = ring(953), name = "Ring 953", quality = 3, canNeed = true, canGreed = true, left = 60000 }
+    fire("START_LOOT_ROLL", 61, 60000)
+    pump(0.3)
+    told("1~U~953~30", "Ann-Forever")
+    pump(0.2)
+    card = texts(M.stack)
+    check(card:find("Upgrade for Ann +30%", 1, true), "no upgrade for you, but for Ann: " .. card:gsub("\n", " / "))
+    pump(2)
+    check(#sent("1~U~953") == 0, "an item that is no upgrade for you is not told")
+
+    M.db.upgrades = false
+    M:OnOption()
+    check(not texts(M.stack):find("Upgrade", 1, true), "switched off, the cards say nothing of upgrades")
+
+    slash("rolls clear")
+    W.rolls[60], W.rolls[61] = nil, nil
+    M.ForgetTold()
+    C_Item.GetItemInfo, C_Item.GetItemStats, C_Item.GetItemInfoInstant, ForeverLevelingBiS_API, GetInventoryItemLink, W.party, W.units, M.db.upgrades =
+        saved[1], saved[2], saved[3], saved[4], saved[5], saved[6], saved[7], saved[8]
+end
+
+---------------------------------------------------------------------------
 say("--- milestones")
 do
     local MS = ns.modules.milestones

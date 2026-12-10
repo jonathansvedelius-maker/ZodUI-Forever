@@ -2,5 +2,11 @@
   "dependencies": {
     "fengari": "^0.1.4",
     "fengari-web": "^0.1.4"
+  },
+  "devDependencies": {
+    "taintlint": "0.5.0"
+  },
+  "scripts": {
+    "taintlint": "taintlint ../ZodUI.toc && taintlint ../Ellesmere && taintlint ../LoadTimer"
   }
 }
