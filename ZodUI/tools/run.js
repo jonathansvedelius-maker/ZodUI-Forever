@@ -43,12 +43,15 @@ if (icons.length < 20 || noIcon.length) {
     process.exit(1);
 }
 
-// The looks' textures (Ashen Light's, Halo's): a path in the code with no file, or a file the game can't draw.
+// The looks' textures (Ashen Light's, Halo's, Signal's): a path in the code with no file, or a file the game can't draw.
 const skin = fs.readFileSync(path.join(addonDir, "Core", "Skin.lua"), "utf8");
-const ashen = new Set(), halo = new Set();
+const ashen = new Set(), halo = new Set(["Check"]), signal = new Set(["Check"]), linear = new Set(["Check"]), enamel = new Set(["Check"]); // Check: by look.dir in ApplySkin
 for (const m of skin.matchAll(/MEDIA \.\. "(\w+)"/g)) ashen.add(m[1]);
 for (const m of skin.matchAll(/HALO \.\. "(\w+)"/g)) halo.add(m[1]);
-const looks = [...[...ashen].map((n) => ["Ashen", n]), ...[...halo].map((n) => ["Halo", n])];
+for (const m of skin.matchAll(/SIGNAL \.\. "(\w+)"/g)) signal.add(m[1]);
+for (const m of skin.matchAll(/LINEAR \.\. "(\w+)"/g)) linear.add(m[1]);
+for (const m of skin.matchAll(/ENAMEL \.\. "(\w+)"/g)) enamel.add(m[1]);
+const looks = [...[...ashen].map((n) => ["Ashen", n]), ...[...halo].map((n) => ["Halo", n]), ...[...signal].map((n) => ["Signal", n]), ...[...linear].map((n) => ["Linear", n]), ...[...enamel].map((n) => ["Enamel", n])];
 for (const [look, name] of looks) {
     const file = path.join(addonDir, "Media", look, name + ".tga");
     const d = fs.existsSync(file) ? fs.readFileSync(file) : null;
@@ -59,8 +62,8 @@ for (const [look, name] of looks) {
         process.exit(1);
     }
 }
-if (ashen.size < 8 || halo.size < 4) {
-    console.log("Media/Ashen or Media/Halo: the texture names in Core/Skin.lua were not found");
+if (ashen.size < 8 || halo.size < 4 || signal.size < 4 || linear.size < 4 || enamel.size < 4) {
+    console.log("Media/Ashen, Media/Halo, Media/Signal, Media/Linear or Media/Enamel: the texture names in Core/Skin.lua were not found");
     process.exit(1);
 }
 

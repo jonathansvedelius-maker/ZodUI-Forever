@@ -821,7 +821,7 @@ local general = {
             local choices = {}
             for i, skin in ipairs(T.SKINS) do choices[i] = { skin[1], skin[2] } end
             return choices
-        end)(), tip = "Ashen Light: gold frames. Halo: a dark outline with round corners. Follow EllesmereUI's look takes the one ZodUI_Ellesmere has on." },
+        end)(), tip = "Ashen Light: gold frames. Halo: a dark outline with round corners. Signal: flat and square, grey until it matters. Linear: near-black, hairline edges, small round corners, an indigo accent. Enamel: raised graphite, lit from above, ivory and electric blue. Follow EllesmereUI's look takes the one ZodUI_Ellesmere has on." },
         { type = "note", text = "A new accent colour or look shows after /reload.", lines = 1 },
         { type = "step", key = "scale", label = "Window size (or drag its corner)", min = 70, max = 150, step = 5, format = function(v) return v .. "%" end },
         { type = "step", key = "alpha", label = "Window opacity", min = 50, max = 100, step = 5, format = function(v) return v .. "%" end },

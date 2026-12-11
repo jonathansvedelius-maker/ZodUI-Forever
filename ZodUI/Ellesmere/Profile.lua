@@ -87,13 +87,28 @@ local EVERY_BAR = {
 ns.EVERY_BAR = EVERY_BAR
 
 -- outline (Halo): the look's dark outline round what is not a unit frame too: the action buttons, the cooldown manager's icons and
--- bars, the cast bar, the auras. Only a grey border, the light one EUI's profiles come with; one the player gave a colour of their own
--- keeps it, and so do EUI's stored styles and presets.
-local OUTLINE = { EllesmereUIActionBars = true, EllesmereUICooldownManager = true, EllesmereUIResourceBars = true, EllesmereUIUnitFrames = true }
+-- bars, the cast bar, the auras, the nameplates and the buff reminders. Only a border in EUI's light grey or its gold, the colours
+-- its profiles come with; one the player gave a colour of their own keeps it, and so do EUI's stored styles and presets.
+local OUTLINE = { EllesmereUIActionBars = true, EllesmereUICooldownManager = true, EllesmereUIResourceBars = true, EllesmereUIUnitFrames = true,
+    EllesmereUINameplates = true, EllesmereUIAuraBuffReminders = true }
 ns.OUTLINE = OUTLINE
 
+local EUI_GOLD = { 0.863, 0.655, 0.498 } -- EUI's gold, on the target's and the hovered nameplate and the buff reminders
+
 local function Grey(r, g, b)
-    return type(r) == "number" and type(g) == "number" and type(b) == "number" and r > 0.08 and math.abs(r - g) < 0.02 and math.abs(g - b) < 0.02
+    if not (type(r) == "number" and type(g) == "number" and type(b) == "number") then return false end
+    if r > 0.08 and r < 0.6 and math.abs(r - g) < 0.02 and math.abs(g - b) < 0.02 then return true end
+    return math.abs(r - EUI_GOLD[1]) < 0.06 and math.abs(g - EUI_GOLD[2]) < 0.06 and math.abs(b - EUI_GOLD[3]) < 0.06
+end
+
+-- highlight (Halo): the line round the target's nameplate, the hovered one and a hovered unit frame: the look's light, not EUI's gold.
+local function Highlight(addons, c)
+    local function Light(t, key)
+        if type(t) == "table" and type(t[key]) == "table" then t[key] = { r = c.r, g = c.g, b = c.b } end
+    end
+    Light(addons.EllesmereUINameplates, "targetBorderColor")
+    Light(addons.EllesmereUINameplates, "hoverBorderColor")
+    for _, u in ipairs(ns.UNITS) do Light(type(addons[FOLDER]) == "table" and addons[FOLDER][u[1]], "highlightColor") end
 end
 
 -- borderColor = { r, g, b } and its kin (shapeBorderColor, bgBorderColor), and borderR/G/B and its kin (auraBorderR/G/B).
@@ -115,14 +130,102 @@ local function Outline(t, c, depth)
 end
 ns.Outline = Outline
 
--- cast (Halo): the player's cast bar as the game's: one gold fill, no gradient, the spell and the time on the bar, not over it.
-local function CastBar(cb, fill)
+-- cast (Halo): the player's cast bar: the look's fill, a gradient from fill to to (Themes.lua), the spell and the time on the bar,
+-- not over it, as the game's.
+local function CastBar(cb, cast)
     if type(cb) ~= "table" then return end
-    cb.classColored, cb.gradientEnabled = false, false
-    cb.fillR, cb.fillG, cb.fillB = fill.r, fill.g, fill.b
+    local f, to = cast.fill, cast.to
+    cb.classColored = false
+    cb.fillR, cb.fillG, cb.fillB = f.r, f.g, f.b
+    cb.gradientEnabled = to ~= nil
+    if to then cb.gradientR, cb.gradientG, cb.gradientB, cb.gradientDir = to.r, to.g, to.b, "HORIZONTAL" end
     cb.spellTextY, cb.timerY = 0, 0
     cb.spellTextSize = math.min(tonumber(cb.spellTextSize) or 11, 12)
     cb.timerSize = math.min(tonumber(cb.timerSize) or 11, 12)
+end
+
+-- signal (Signal): what makes the look, by EUI's own settings. Unit frames: the health bar in class or reaction colour (grey read as empty
+-- in game at full health), a dark ground for what is missing, the names in class colour
+-- (reaction colour for an NPC), no portrait, incoming heals, and an enemy's cast amber when you can interrupt it, grey when no one can.
+-- Raid and party: the same bars, names in class colour, the health missing as the text, heals on the way in green, and a dispellable
+-- debuff as a border in its type's colour instead of a fill. The player's own text layout stays as it is. A table each, never shared:
+-- EUI may change one in place.
+local function C(c) return { r = c.r, g = c.g, b = c.b } end
+local function Put(t, key, v) if t[key] ~= nil then t[key] = v end end -- only a key the unit has (EUI's per-unit defaults differ)
+
+function ns.SignalUnitFrames(data, sig)
+    data.portraitStyle = "none"
+    for _, u in ipairs(ns.UNITS) do
+        local s = data[u[1]]
+        if type(s) == "table" then
+            -- In game a grey bar at full health read as an empty block: your own frames and your target keep their colour (class for a
+            -- player, reaction for an NPC), as in the concept. Grey-until-it-matters is the party's and the raid's.
+            if sig.unit then -- Linear: a light neutral bar (not grey on grey, which read as empty), red from 20% down
+                s.healthClassColored = false
+                s.healthColorMode = "customDynamic"
+                s.customFillColor = C(sig.unit)
+                s.dynamicColor100, s.dynamicColor50, s.dynamicColor0 = C(sig.unit), C(sig.unit), C(sig.red)
+                if sig.thin and (u[1] == "player" or u[1] == "target" or u[1] == "focus") then -- a thinner bar, as the concept's
+                    -- set even when absent: EUI's export may leave out a key still at its default (46 and 6), and these three have them
+                    s.healthHeight, s.powerHeight = sig.thin.health, sig.thin.power
+                end
+            else
+                s.healthClassColored = true
+                s.healthColorMode = "classReactive"
+                s.customFillColor = C(sig.grey)
+            end
+            s.customBgColor, s.bgClassColored = C(sig.bg), false
+            s.leftTextClassColor = true
+            s.portraitStyle = "none"
+            if u[1] == "player" or u[1] == "target" or u[1] == "focus" then s.healPrediction = true end
+            if s.castbarFillColor ~= nil then s.castbarFillColor = C(sig.castFill) end
+            if s.castbarClassColored ~= nil then s.castbarClassColored = false end
+            if s.castbarInterruptReadyColor ~= nil then s.castbarInterruptReadyColor = C(sig.interrupt) end
+            if s.castbarUninterruptibleColor ~= nil then s.castbarUninterruptibleColor = C(sig.locked) end
+        end
+    end
+end
+
+function ns.SignalRaidFrames(t, sig)
+    local function Both(key, v) -- the party's own copy too, where it has one: a table each
+        t[key] = v
+        if t["party_" .. key] ~= nil then t["party_" .. key] = type(v) == "table" and C(v) or v end
+    end
+    Both("healthColorMode", "customDynamic")
+    Both("customFillColor", C(sig.grey))
+    Both("dynamicColor100", C(sig.grey))
+    Both("dynamicColor50", C(sig.grey))
+    Both("dynamicColor0", C(sig.red))
+    Both("dynamicLow", 20) -- red from 20% down: EUI's lowest stop goes no higher
+    Both("dynamicHigh", 100)
+    Both("customBgColor", C(sig.bg))
+    if sig.bgAlpha then -- EUI's name, but it is the ground's opacity in percent (50: the world shows through)
+        Both("bgDarkness", sig.bgAlpha)
+        -- the party's own too, even where the export left it out: an unsynced party reads only its own (it showed 10 in game)
+        t.party_bgDarkness, t.party_customBgColor = sig.bgAlpha, C(sig.bg)
+    end
+    Both("bgClassColored", false)
+    Both("nameColorMode", "class")
+    Both("healthTextMode", "missing")
+    Both("healthTextColorMode", "custom")
+    Both("healthTextCustomColor", C(sig.missing))
+    Both("healthTextSize", 10) -- small: the name leads, the missing health is a note under it
+    Both("healthTextPosition", "bottomright") -- in the corner, as in the concept, out of the name's way
+    Both("healthTextOffsetX", -3)
+    Both("healthTextOffsetY", 2)
+    Both("healPrediction", true)
+    Both("healPredColor", C(sig.heal))
+    Both("healPredOpacity", 55)
+    Both("dispelOverlay", "none")
+    Both("dispelCustomBorder", true)
+    Both("dispelBorderSize", 2)
+end
+
+-- The player's cast bar (EUI's resource bars): one quiet fill; a cast that can't be interrupted grey, as the target's.
+local function SignalCastBar(cb, sig)
+    if type(cb) ~= "table" then return end
+    Put(cb, "uninterruptibleOverride", true)
+    if cb.uninterruptibleR ~= nil then cb.uninterruptibleR, cb.uninterruptibleG, cb.uninterruptibleB = sig.locked.r, sig.locked.g, sig.locked.b end
 end
 
 -- The import string for a look's profile, made from the profile in use, or nil and why not.
@@ -145,6 +248,8 @@ function ns.BuildProfile(key)
         for folder in pairs(OUTLINE) do want[folder] = true end
     end
     if look.cast then want.EllesmereUIResourceBars = true end
+    if look.signal then want.EllesmereUIRaidFrames, want.EllesmereUIResourceBars = true, true end
+    if look.highlight then want.EllesmereUINameplates = true end
     local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), want, false, false, nil, false, false, false)
     local payload = exported and EUI.DecodeImportString(exported)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
@@ -162,6 +267,12 @@ function ns.BuildProfile(key)
         end
     end
     if look.cast and type(addons.EllesmereUIResourceBars) == "table" then CastBar(addons.EllesmereUIResourceBars.castBar, look.cast) end
+    if look.signal then
+        ns.SignalUnitFrames(data, look.signal)
+        if type(addons.EllesmereUIRaidFrames) == "table" then ns.SignalRaidFrames(addons.EllesmereUIRaidFrames, look.signal) end
+        if type(addons.EllesmereUIResourceBars) == "table" then SignalCastBar(addons.EllesmereUIResourceBars.castBar, look.signal) end
+    end
+    if look.highlight then Highlight(addons, look.highlight) end
     if look.outline and look.borderColor then -- after the unit frames are themed: their outline is the look's already
         for folder in pairs(OUTLINE) do
             if type(addons[folder]) == "table" then Outline(addons[folder], look.borderColor, 0) end

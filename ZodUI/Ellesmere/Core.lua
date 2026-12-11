@@ -23,6 +23,8 @@ ns.DEFAULTS = {
     -- another style on one kind of frame: "same" as style, or "who" (Themes.lua)
     styles = { target = "same", focus = "same", pet = "same", targettarget = "same", focustarget = "same", boss = "same", party = "same" },
     castbars = true,
+    statusRing = true, -- Linear's ring before each name (Status.lua); only in a look that has one
+    shadows = true, -- Enamel's shadow under each frame (Shadow.lua); only in a look that has one
     -- the metal round the rest of the screen (Suite.lua)
     suite = { on = true, only = false, metal = "ashen", gem = "class", bars = true, slimBars = false, minimap = true, chat = true, meters = true, raid = true, tooltips = true, castbars = true,
         size = 84, wing = 200, chatTabs = 18, raidTop = 16 },
@@ -257,11 +259,18 @@ SlashCmdList.ZODUIELLESMERE = function(msg)
     if msg == "effects" then return ns.ShowEffects() end
     local look = msg:match("^look%s*(%a*)$") or (ns.themes[msg] and msg) or (msg == "ashen light" and "ashen")
     if look then
-        if look == "" then look = ns.db.theme == "halo" and "ashen" or "halo" end -- the other one
-        if not ns.themes[look] then return ns.Print("looks: ashen, halo.") end
+        if look == "" then look = ({ ashen = "halo", halo = "signal", signal = "linear", linear = "enamel" })[ns.db.theme] or "ashen" end -- the next one
+        if not ns.themes[look] then return ns.Print("looks: ashen, halo, signal, linear, enamel.") end
         ns.UseTheme(look)
         ns.Apply()
         return ns.Print("the look is " .. ns.themes[look].name .. ". /zodeui look switches back.")
+    end
+    local made = msg:match("^profile%s+(%a+)$") -- /zodeui profile linear: the look's own EllesmereUI profile, made, or made again
+    -- from itself with the look's latest settings (Profile.lua, UpdateLookProfile)
+    if made then
+        if not ns.themes[made] then return ns.Print("looks: ashen, halo, signal, linear, enamel.") end
+        if InCombatLockdown() then return ns.Print("not in combat.") end
+        return ns.UpdateLookProfile(made)
     end
     if msg == "on" or msg == "off" then
         ns.db.enabled = msg == "on"

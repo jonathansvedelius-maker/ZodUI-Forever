@@ -6805,6 +6805,54 @@ do
         local title = UIParent:CreateFontString()
         check(H.StyleText(title, "GameFontNormalLarge", 14) == 14, "titles keep the game's face: no Morpheus")
     end
+    check(T.SkinFor("signal") == "signal" and T.SkinFor("auto", "signal") == "signal" and T.SKINS[4][1] == "signal", "Signal: a look to choose or follow")
+    do
+        local h = {}
+        for _, file in ipairs(ADDON_FILES) do
+            if file[1] == "Core/Theme.lua" or file[1] == "Core/Skin.lua" then assert(load(file[2], "@" .. file[1]))("ZodUI", h) end
+        end
+        local S = h.T
+        S.ApplySkin("signal")
+        check(S.skin == "signal" and S.BORDER[1] > S.PANEL[1] and S.PANEL[1] < 0.1 and S.TEXT[1] > 0.9, "Signal: flat dark surfaces, a hairline a little lighter")
+        check(S.Backdrop("panel").edgeFile == S.SIGNAL .. "EdgePanel" and S.Backdrop("button").bgFile == S.SIGNAL .. "Fill" and S.FILL == S.SIGNAL .. "Fill"
+            and S.TICK == S.SIGNAL .. "Check", "its own square edges, flat fill and tick")
+        S.ApplySkin("halo")
+        check(S.skin == "signal", "one look a login: Halo is not put over it")
+        local win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        win:SetFrameLevel(5)
+        S.Window(win, S.WINDOW, 0.97)
+        check(win.halo and not win.trim and win.halo.backdrop.edgeFile == S.SIGNAL .. "EdgeWindow", "a window: a square hairline on a frame of its own")
+        local line = S.Rule(CreateFrame("Frame", nil, win))
+        check(line.vertex and line.vertex[1] == S.BORDER[1], "the rule: a plain line, no gem")
+    end
+    check(T.SkinFor("linear") == "linear" and T.SkinFor("auto", "linear") == "linear" and T.SKINS[5][1] == "linear", "Linear: a look to choose or follow")
+    do
+        local h = {}
+        for _, file in ipairs(ADDON_FILES) do
+            if file[1] == "Core/Theme.lua" or file[1] == "Core/Skin.lua" then assert(load(file[2], "@" .. file[1]))("ZodUI", h) end
+        end
+        local S = h.T
+        S.ApplySkin("linear")
+        check(S.skin == "linear" and S.BORDER[1] > S.PANEL[1] and S.WINDOW[1] < 0.07 and S.TEXT[1] > 0.95, "Linear: near-black, a hairline a little lighter")
+        check(S.Backdrop("panel").edgeFile == S.LINEAR .. "EdgePanel" and S.FILL == S.LINEAR .. "Fill" and S.TICK == S.LINEAR .. "Check"
+            and S.STATES.hover[2][3] > 0.8, "its own round hairline, flat fill, tick and an indigo edge on hover")
+        local win = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        win:SetFrameLevel(5)
+        S.Window(win, S.WINDOW, 0.97)
+        check(win.halo and not win.trim and win.halo.backdrop.edgeFile == S.LINEAR .. "EdgeWindow", "a window: a round hairline on a frame of its own")
+    end
+    check(T.SkinFor("enamel") == "enamel" and T.SkinFor("auto", "enamel") == "enamel" and T.SKINS[6][1] == "enamel", "Enamel: a look to choose or follow")
+    do
+        local h = {}
+        for _, file in ipairs(ADDON_FILES) do
+            if file[1] == "Core/Theme.lua" or file[1] == "Core/Skin.lua" then assert(load(file[2], "@" .. file[1]))("ZodUI", h) end
+        end
+        local S = h.T
+        S.ApplySkin("enamel")
+        check(S.skin == "enamel" and S.BORDER[1] < S.PANEL[1] and S.SURFACE[1] > 0.12 and S.TEXT[1] > 0.9 and S.TEXT[3] < S.TEXT[1], "Enamel: graphite, a dark edge, ivory text")
+        check(S.Backdrop("panel").edgeFile == S.ENAMEL .. "EdgePanel" and S.FILL == S.ENAMEL .. "Fill" and S.TICK == S.ENAMEL .. "Check"
+            and S.STATES.hover[2][3] > 0.9, "its own edge, a lit fill, tick and an electric blue edge on hover")
+    end
     -- ZodUI_Ellesmere's look, followed: kept for the next login, and a reload offered when it changes what ZodUI wears now.
     local had, hadSkin = ns.db.general.followLook, ns.db.general.skin -- Settings' own test above clicked through every look
     ns.db.general.skin = "auto"
@@ -6819,6 +6867,10 @@ do
     check(shown == nil, "said again: nothing more")
     ZodUI.api.FollowLook("ashen")
     check(ns.db.general.followLook == "ashen" and shown == nil, "back to Ashen Light, which ZodUI wears now: no reload")
+    ZodUI.api.FollowLook("signal")
+    check(ns.db.general.followLook == "signal" and shown == "ZODUI_RELOAD" and StaticPopupDialogs.ZODUI_RELOAD.text:find("Signal", 1, true), "EllesmereUI's Signal too")
+    shown = nil
+    ZodUI.api.FollowLook("ashen")
     ZodUI.api.FollowLook("<script>")
     ZodUI.api.FollowLook(nil)
     check(ns.db.general.followLook == "ashen", "anything else is left alone")

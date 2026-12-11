@@ -99,6 +99,7 @@ local function EUIMock()
     function e.IsSearchPrebuild() return e.prebuild end
     function e:SetContentHeader(fn) e.header = fn fn(Widget(), 800) end
     function e:RefreshPage() e.refreshed = e.refreshed + 1 end
+    function e:InvalidatePageCache() e.invalidated = (e.invalidated or 0) + 1 end
     function e:RegisterOnHide(fn) e.onHide = fn end
     function e.GetActiveProfileName() return e.profileName or "Mine" end
     function e.ExportProfile(name, folders, ...)
@@ -112,7 +113,16 @@ local function EUIMock()
     function e.EncodePayload(p) e.encoded = p return "new" end
     function e.ImportProfileInteractive(t) e.import = t return true end
     e.rows = {}
-    e.Widgets = setmetatable({}, { __index = function(_, m)
+    -- Two halves side by side: each half is kept under its own text, as a row of kind "half"
+    local function DualRow(_, parent, y, left, right)
+        ok(parent ~= nil and type(y) == "number" and type(left) == "table" and type(right) == "table", "DualRow arguments")
+        for _, c in ipairs({ left, right }) do
+            ok(type(c.type) == "string" and type(c.text) == "string", "a half has a type and a text")
+            if c.text ~= "" then e.rows[c.text] = { kind = "half", cfg = c } end
+        end
+        return {}, 50
+    end
+    e.Widgets = setmetatable({ DualRow = DualRow }, { __index = function(_, m)
         return function(_, parent, text, y, ...)
             ok(parent ~= nil and type(text) == "string" and type(y) == "number", m .. " arguments")
             e.rows[text] = { kind = m, y = y, ... }
@@ -652,68 +662,137 @@ ok(Count(ns.ornaments, true) == 1 and ns.medallions.player, "a frame turned on i
 
 -- Options
 local cfg = eui.plugin.cfg
-local module = cfg.modules[1]
 ok(eui.plugin.id == "ZodUI_Ellesmere" and #cfg.label <= 32 and not cfg.label:find("^E[lU]"), "plugin id and label")
 ns = Load(eui)
-module = eui.plugin.cfg.modules[1]
-for _, page in ipairs(module.pages) do
-    eui.rows, eui.header = {}, nil
-    ok(module.buildPage(page, Widget(), -6) > 50, "page " .. page)
-    ok(eui.header == module.getHeaderBuilder(page), "the preview shows the first time too: " .. page)
-    for text, row in pairs(eui.rows) do
-        if row.kind == "Toggle" then
-            local was = row[1]()
-            ok(type(was) == "boolean", text .. " reads a boolean")
-            row[2](not was)
-            ok(row[1]() == not was, text .. " toggles")
-            row[2](was)
-        elseif row.kind == "Slider" then
-            local v = row[4]()
-            ok(v >= row[1] and v <= row[2], text .. " default is in range")
-            row[5](row[2])
-            ok(row[4]() == row[2], text .. " slides")
-            row[5](v)
-        elseif row.kind == "Dropdown" then
-            for _, key in ipairs(row[4]) do
-                ok(row[1][key], "dropdown name " .. key)
-                row[3](key)
-                ok(row[2]() == key, "dropdown " .. key)
+cfg = eui.plugin.cfg
+ok(#cfg.modules == 4 and cfg.modules[1].key == "Look", "four modules, Look first")
+local function Back() -- some lists end on a look or a metal the next rows can't use: back to where the rest begins
+    ns.UseTheme("ashen")
+    ns.db.suite.metal = "scarlet"
+    ns.db.enabled, ns.db.suite.on = true, true
+    ns.Apply()
+end
+for _, look in ipairs({ "ashen", "halo", "signal" }) do
+    for _, module in ipairs(cfg.modules) do
+        ok(#module.title <= 48 and module.description and module.onReset, "module " .. module.key)
+        for _, page in ipairs(module.pages) do
+            Back()
+            ns.UseTheme(look)
+            ns.Apply()
+            eui.rows, eui.header = {}, nil
+            ok(module.buildPage(page, Widget(), -6) > 50, look .. " page " .. page)
+            ok(eui.header == module.getHeaderBuilder(page), "the preview shows the first time too: " .. page)
+            for text, row in pairs(eui.rows) do
+                local c = row.cfg
+                if row.kind == "half" then
+                    if c.disabled then
+                        ok(type(c.disabled()) == "boolean", text .. ": disabled is a boolean")
+                        local tip = c.disabledTooltip
+                        if type(tip) == "function" then tip = tip() end
+                        ok(type(tip) == "string" and tip:find("^This option"), text .. ": says why it is greyed")
+                    end
+                    if c.type == "toggle" then
+                        local was = c.getValue()
+                        ok(type(was) == "boolean", text .. " reads a boolean")
+                        c.setValue(not was)
+                        ok(c.getValue() == not was, text .. " toggles")
+                        c.setValue(was)
+                    elseif c.type == "slider" then
+                        local v = c.getValue()
+                        ok(v >= c.min and v <= c.max, text .. " default is in range")
+                        c.setValue(c.max)
+                        ok(c.getValue() == c.max, text .. " slides")
+                        c.setValue(v)
+                    elseif c.type == "dropdown" then
+                        for _, key in ipairs(c.order) do
+                            ok(c.values[key], "dropdown name " .. key)
+                            c.setValue(key)
+                            ok(c.getValue() == key or key == "pick", "dropdown " .. text .. " " .. key)
+                        end
+                        Back()
+                        ns.UseTheme(look)
+                        ns.Apply()
+                    elseif c.type == "colorpicker" then
+                        c.setValue(0.1, 0.2, 0.3)
+                        local r, g, b = c.getValue()
+                        ok(r == 0.1 and g == 0.2 and b == 0.3, "tint")
+                        ok(ns.ornaments.EllesmereUIUnitFrames_Player.corners[1].color[1] == 0.1 or look ~= "ashen", "tint shows")
+                    elseif c.type == "labeledButton" or c.type == "button" then
+                        ok(type(c.onClick) == "function", text .. " has a click")
+                    end
+                else
+                    ok(row.kind == "SectionHeader", "only headers and halves: " .. text .. " is " .. row.kind)
+                end
             end
-            if text == "Look" then -- Halo lacks the painted styles the other lists try: back to Ashen Light
-                ns.UseTheme("ashen")
-                ns.Apply()
-            elseif text == "Metal" then -- Halo's metal has no wings or crests: back to the metal the list used to end on
-                ns.db.suite.metal = "scarlet"
-                ns.Apply()
-            end
-        elseif row.kind == "ColorPicker" then
-            row[2](0.1, 0.2, 0.3)
-            local r, g, b = row[1]()
-            ok(r == 0.1 and g == 0.2 and b == 0.3, "tint")
-            ok(ns.ornaments.EllesmereUIUnitFrames_Player.corners[1].color[1] == 0.1, "tint shows")
         end
     end
 end
--- The Look and Metal lists end on Halo: back to where the rest begins (the Metal list used to end on Scarlet Hex)
-ns.UseTheme("ashen")
-ns.db.suite.metal = "scarlet"
-ns.Apply()
-eui.prebuild, eui.header = true, nil
-module.buildPage("Ornaments", Widget(), -6)
-ok(eui.header == nil, "no preview set for the search")
-ok(module.getHeaderBuilder("Ornaments") == nil, "no preview for the search")
-eui.prebuild = false
-ok(module.getHeaderBuilder("Ornaments") == module.getHeaderBuilder("Presets"), "one header builder")
-ok(module.getHeaderBuilder("Ornaments")(Widget(), 800) > 100, "the preview")
-module.onPageCacheRestore()
--- The quick choices
-for text, want in pairs({ ["My class for me, red for enemies"] = "who", ["The same style everywhere"] = "same" }) do
+Back()
+-- What is greyed, and when
+local function Row(module, page, text)
     eui.rows = {}
-    eui.plugin.cfg.modules[1].buildPage("Styles", Widget(), -6)
-    eui.rows[text][1]()
+    cfg.modules[module].buildPage(page, Widget(), -6)
+    return eui.rows[text].cfg
+end
+ok(not Row(2, "Frames", "Slim frames").disabled(), "slim frames in Ashen Light")
+ns.UseTheme("halo")
+ns.Apply()
+ok(Row(2, "Frames", "Slim frames").disabled(), "no slim frames in Halo")
+ok(Row(3, "Suite", "Gems").disabled() and Row(3, "Suite", "Metal").disabled(), "Halo's lines: no gems, its own metal")
+ok(not Row(2, "Portraits", "Player portrait").disabled(), "portraits in Halo")
+ns.UseTheme("signal")
+ns.Apply()
+ok(Row(2, "Portraits", "Player portrait").disabled(), "no portraits in Signal")
+Back()
+ns.db.enabled = false
+ok(Row(2, "Frames", "Player").disabled() and Row(4, "Effects", "Low health").disabled(), "ornaments off: their rows greyed")
+ns.db.enabled = true
+ns.db.suite.on = false
+ok(Row(3, "Sizes", "Corners").disabled() and not Row(3, "Suite", "Show the suite").disabled(), "suite off: its rows greyed")
+Back()
+-- A look's card switches to it
+eui.invalidated = 0
+local before, first = made, #frames
+cfg.modules[1].buildPage("Look", Widget(), -6)
+ok(made > before, "the look cards are drawn")
+local card
+for i = first + 1, #frames do
+    if frames[i].scripts.OnClick then card = frames[i] break end
+end
+ok(card ~= nil, "a look not in use can be clicked")
+card.scripts.OnClick(card)
+ok(ns.db.theme ~= "ashen" and eui.invalidated > 0, "the card switches the look and every page is built again")
+Back()
+-- The search's pass: no preview and no cards
+eui.prebuild, eui.header = true, nil
+before = made
+cfg.modules[1].buildPage("Look", Widget(), -6)
+ok(eui.header == nil and made == before + 1, "no preview and no cards for the search")
+ok(cfg.modules[1].getHeaderBuilder("Look") == nil, "no preview for the search")
+eui.prebuild = false
+ok(cfg.modules[1].getHeaderBuilder("Look") == cfg.modules[2].getHeaderBuilder("Frames"), "one header builder")
+ok(cfg.modules[1].getHeaderBuilder("Look")(Widget(), 800) > 100, "the preview")
+cfg.modules[1].onPageCacheRestore()
+-- The presets: in Ashen Light, from four lists
+local pick = Row(1, "Presets", "Class")
+pick.setValue(pick.order[2])
+ok(pick.getValue() == pick.order[2] and ns.db.style ~= "none", "a class preset")
+ns.UseTheme("halo")
+ns.Apply()
+eui.rows = {}
+cfg.modules[1].buildPage("Presets", Widget(), -6)
+ok(eui.rows.Class == nil and eui.rows["One line on every frame"], "Halo's presets are its lines")
+ns.db.style = "glow"
+eui.rows["Halo's defaults"].cfg.onClick()
+ok(ns.db.theme == "halo" and ns.db.style == "none", "Halo's defaults")
+Back()
+-- The quick choices
+for text, want in pairs({ ["My class, enemies red"] = "who", ["One style everywhere"] = "same" }) do
+    Row(2, "Frames", text).onClick()
     ok(ns.db.styles.target == want and ns.db.styles.pet == "same", text)
 end
 for k in pairs(ns.db.styles) do ns.db.styles[k] = "same" end
+local module = cfg.modules[1]
 ns.Apply()
 combat = false
 ok(#ns.HEROES == 20, "twenty heroes")
@@ -728,7 +807,7 @@ for _, h in ipairs(ns.HEROES) do
 end
 for i = 1, #ns.PRESETS do
     ns.UsePreset(i)
-    ok(ns.Style() or ns.db.style == "none" and ns.db.theme == "halo", "preset " .. i)
+    ok(ns.Style() or ns.db.style == "none" and (ns.db.theme == "halo" or ns.db.theme == "signal"), "preset " .. i)
 end
 ns.db.portraits.player = false
 for i, p in ipairs(ns.PRESETS) do if p[1] == "Grand" then ns.UsePreset(i) end end
@@ -769,9 +848,12 @@ do
     function e.ProfileChangesFont(d) return d and d.font end
     function e.DecodeImportString()
         return { data = { addons = {
-            EllesmereUIUnitFrames = { player = { borderTexture = "pixels", auraBorderTexture = "pixels", auraBorderR = 0.22, auraBorderG = 0.22, auraBorderB = 0.22 },
+            EllesmereUIUnitFrames = { player = { borderTexture = "pixels", auraBorderTexture = "pixels", auraBorderR = 0.22, auraBorderG = 0.22, auraBorderB = 0.22,
+                highlightColor = { r = 0.863, g = 0.655, b = 0.498 } },
                 target = { auraBorderTexture = "glow" } },
-            EllesmereUINameplates = { cornerRadius = 0, wrapBorderCastbar = true },
+            EllesmereUINameplates = { cornerRadius = 0, wrapBorderCastbar = true, targetBorderColor = { r = 0.863, g = 0.655, b = 0.498 },
+                hoverBorderColor = { r = 0.863, g = 0.655, b = 0.498 }, customBorderColor = { r = 0.22, g = 0.22, b = 0.22 }, questMobColor = { r = 1, g = 0.5, b = 0.05 } },
+            EllesmereUIAuraBuffReminders = { display = { borderR = 0.863, borderG = 0.655, borderB = 0.498 } },
             EllesmereUIRaidFrames = { borderTexture = "pixels", cornerRadius = 0, party_cornerRadius = 2, party_borderColor = { r = 1, g = 0, b = 0 },
                 party_healthBarTexture = "sm:Solid", _styleSlots = { eui = { healthBarTexture = "sm:Solid" } } },
             EllesmereUIActionBars = { bars = { XPBar = { barTexture = "atrocity" }, RepBar = {}, MainBar = { keep = 1,
@@ -837,13 +919,40 @@ do
     ok(cdm.cdmBars.bars[1].borderR < 0.1 and cdm.cdmBars.bars[1].borderA == 1 and cdm.tbbStylePresets[1].style.borderR == 0.22, "dark cooldown icons, presets kept")
     ok(pl.auraBorderR < 0.1 and pl.auraBorderB < 0.1 and pl.borderColor.r < 0.1, "dark auras")
     local cb = rb.castBar
-    ok(cb.gradientEnabled == false and cb.fillR > 0.8 and cb.fillG > 0.6 and cb.fillB < 0.4 and cb.classColored == false, "a gold cast bar, as the game's")
+    ok(cb.gradientEnabled == true and cb.fillB == 1 and cb.gradientR == 1 and cb.gradientB == 0 and cb.gradientDir == "HORIZONTAL" and cb.classColored == false,
+        "the cast bar: violet to amber")
+    ok(np.targetBorderColor.r > 0.9 and np.targetBorderColor.b > 0.9 and np.hoverBorderColor.b > 0.9 and pl.highlightColor.b > 0.9, "no gold round the target or a hovered frame")
+    ok(np.customBorderColor.r < 0.1 and np.questMobColor.r == 1 and d.EllesmereUIAuraBuffReminders.display.borderR < 0.1, "dark plates and buff reminders; quest colour kept")
     ok(cb.spellTextY == 0 and cb.timerY == 0 and cb.spellTextSize == 12 and cb.borderR < 0.1 and cb.texture == H, "its text on the bar, the dark outline")
     ok(e.import.profileName == "Halo", "under its own name")
     -- the player names it otherwise in EUI's import page: EUI goes into that one
     e.profiles["Soft"], e.profileName = { font = true }, "Soft"
     e.import.callback(true)
     ok(ns.db.made.halo == "Soft", "the name it got")
+    do -- Signal: built from the same export, its own settings on top
+        local made, imp = ns.db.made, e.import
+        Quiet(function() ns.UseLookProfile("signal") end)
+        local sx, sd = e.exportArgs[2], e.encoded.data.addons
+        local su, sr, srb = sd.EllesmereUIUnitFrames, sd.EllesmereUIRaidFrames, sd.EllesmereUIResourceBars
+        local sp, st = su.player, su.target
+        ok(sx.EllesmereUIRaidFrames and sx.EllesmereUIResourceBars and e.import.profileName == "Signal", "Signal: the raid and resource bars too, its own name")
+        ok(sp.healthBarTexture == "sm:Signal Flat" and sp.cornerRadius == 0 and sp.borderSize == 1 and sp.borderColor.r < 0.1, "flat bars, square, a 1 px dark outline")
+        ok(sp.healthClassColored == true and sp.healthColorMode == "classReactive" and st.healthColorMode == "classReactive"
+            and sp.customFillColor ~= st.customFillColor, "your own frames and the target in class or reaction colour, a table each")
+        ok(sp.leftTextClassColor == true and sp.portraitStyle == "none" and su.portraitStyle == "none" and sp.healPrediction == true, "class-coloured names, no portrait, heals")
+        ok(sp.customBgColor.r < 0.12 and sp.bgClassColored == false, "a dark ground for what is missing")
+        ok(sr.healthColorMode == "customDynamic" and sr.nameColorMode == "class" and sr.healthTextMode == "missing" and sr.dynamicLow == 20 and sr.healthTextSize == 10 and sr.healthTextPosition == "bottomright",
+            "raid: grey, class names, the missing health")
+        ok(sr.dispelCustomBorder == true and sr.dispelOverlay == "none" and sr.healPrediction == true and sr.cornerRadius == 0, "raid: dispels as a border, heals, square")
+        ok(sr.party_healthBarTexture == "sm:Signal Flat" and (sr.party_healthColorMode == nil or sr.party_healthColorMode == "customDynamic"), "the party's own, where it has one")
+        ok(srb.castBar.fillR == 0.80 and srb.castBar.gradientEnabled == false, "a quiet grey cast bar")
+        local snp = sd.EllesmereUINameplates
+        ok(sx.EllesmereUINameplates and snp and snp.targetBorderColor.r < 0.4 and snp.targetBorderColor.r > 0.25
+            and math.abs(snp.targetBorderColor.r - snp.targetBorderColor.b) < 0.07 and snp.hoverBorderColor.b < 0.45 and sp.highlightColor.b < 0.45,
+            "Signal: no gold and no white round the target or a hovered frame, a quiet grey")
+        ok(ns.ART.signal.color[1] < 0.25 and ns.ART.signal.color[3] < 0.25, "Signal's suite and panel lines: the dark hairline, not white")
+        ns.db.made, e.import = made, imp
+    end
     ns.Apply()
     ok(ns.db.theme == "halo" and ns.db.profile == "Soft", "in it, the first time: its look")
     e.profileName = "Ashen Light 2"
@@ -1018,7 +1127,16 @@ do
     Slash("look")
     ok(ns.db.theme == "halo" and printed[#printed]:find("Halo", 1, true), "/zodeui look: the other look")
     Slash("look")
-    ok(ns.db.theme == "ashen", "and back")
+    ok(ns.db.theme == "signal" and printed[#printed]:find("Signal", 1, true), "/zodeui look: the next, Signal")
+    ok(ns.db.portraits.player == false and ns.db.suite.metal == "signal", "Signal the first time: no portraits, its square lines")
+    Slash("look")
+    ok(ns.db.theme == "linear" and printed[#printed]:find("Linear", 1, true), "/zodeui look: the next, Linear")
+    ok(ns.db.portraits.player == false and ns.db.suite.metal == "linear", "Linear the first time: no portraits, its round hairlines")
+    Slash("look")
+    ok(ns.db.theme == "enamel" and printed[#printed]:find("Enamel", 1, true), "/zodeui look: the next, Enamel")
+    ok(ns.db.portraits.player == false and ns.db.suite.metal == "enamel", "Enamel the first time: no portraits, its graphite lines")
+    Slash("look")
+    ok(ns.db.theme == "ashen", "and back round")
     Slash("halo")
     ok(ns.db.theme == "halo", "/zodeui halo")
     Slash("look nonsense")
@@ -1045,7 +1163,7 @@ ns = Load(EUIMock())
 for name in pairs(MEDIA) do MEDIA[name] = true end
 for metal, kinds in pairs(ns.ART) do
     for kind, a in pairs(kinds) do ok(type(a) ~= "table" or kind == "color" or MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
-    for kind in pairs(metal == "halo" and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo is lines only
+    for kind in pairs((metal == "halo" or metal == "signal" or metal == "linear" or metal == "enamel") and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo and Signal are lines only
 end
 for _, m in ipairs(ns.METALS) do ok(ns.ART[m[1]], "metal " .. m[1]) end
 do -- Halo's lines are dark, as the profile's outline; the painted metals take your tint as it is
@@ -1342,6 +1460,120 @@ for part in pairs(ns.suite) do ok(Shown(part) == 0, part .. " off with the addon
 IsInRaid = nil
 for _, n in ipairs({ "EABBar_MainBar", "Minimap", "ChatFrame1", "EllesmereUIDMFrame1", "EllesmereUIDMFrame2", "GameTooltip", "EllesmereUIRaidFrameContainer",
     "ERFGroupHeader1", "ERFGroupHeader2", "ERFGroupHeader3" }) do _G[n] = nil end
+
+-- Linear's status ring (Status.lua)
+ns = Load(EUIMock())
+ok(not next(ns.statusRings), "no status ring in Ashen Light")
+Slash("linear")
+local rp, rt, r2 = ns.statusRings.EllesmereUIUnitFrames_Player, ns.statusRings.EllesmereUIUnitFrames_Target, ns.statusRings.ERFPartyHeaderUnitButton2
+ok(ns.db.theme == "linear" and ns.db.suite.metal == "linear" and ns.db.portraits.player == false, "/zodeui linear: no portraits, its round hairlines")
+ok(rp and rp.shown and rt and r2 and r2.unit == "party1" and rp.unit == "player" and rp.events.UNIT_HEALTH, "a ring by the player, the target and each party member")
+local function Col(r, key) local t = r.pieces[key] return t.shown and t.color or { 0, 0, 0 } end
+local function Is(c, want) return math.abs(c[1] - want[1]) < 0.01 and math.abs(c[2] - want[2]) < 0.01 and math.abs(c[3] - want[3]) < 0.01 end
+local GREEN, AMBER, RED, BLACK = { 0.298, 0.718, 0.51 }, { 0.949, 0.788, 0.298 }, { 0.922, 0.341, 0.341 }, { 0, 0, 0 }
+life = 1
+Fire("UNIT_HEALTH", "player")
+ok(Is(Col(rp, "check"), GREEN) and Is(Col(rp, "ring"), GREEN) and Is(Col(rp, "slice8"), BLACK) and Is(Col(rp, "dead"), BLACK), "full: the green tick alone")
+life = 0.5
+Fire("UNIT_HEALTH", "player")
+ok(Is(Col(rp, "ring"), AMBER) and Is(Col(rp, "slice4"), AMBER) and Is(Col(rp, "slice5"), BLACK) and Is(Col(rp, "check"), BLACK), "half: four eighths, amber")
+life = 0.1
+Fire("UNIT_HEALTH", "player")
+ok(Is(Col(rp, "ring"), RED) and Is(Col(rp, "slice1"), BLACK) and Is(Col(rp, "check"), BLACK), "under an eighth: a red ring, no slice yet")
+life = 0.26
+Fire("UNIT_HEALTH", "player")
+ok(Is(Col(rp, "slice2"), RED) and Is(Col(rp, "slice3"), BLACK), "a quarter: two red eighths")
+life = 0.85
+Fire("UNIT_HEALTH", "player")
+ok(Col(rp, "ring")[1] < 0.6 and Is(Col(rp, "slice6"), Col(rp, "ring")) and Is(Col(rp, "slice7"), BLACK), "fine: grey, six eighths")
+life = 0
+Fire("UNIT_HEALTH", "player")
+ok(Col(rp, "dead")[1] > 0.3 and Is(Col(rp, "ring"), Col(rp, "dead")) and Is(Col(rp, "slice1"), BLACK), "dead: the grey cross")
+life, offline.party1 = 1, true
+Fire("UNIT_CONNECTION", "party1")
+ok(r2.offline.shown and not r2.pieces.ring.shown, "offline: the dashed ring")
+offline.party1 = nil
+issecretvalue = function(v) return type(v) == "number" end
+life = 0.5
+Fire("UNIT_HEALTH", "party1")
+ok(Is(Col(r2, "ring"), AMBER) and not r2.offline.shown, "secret health still paints")
+issecretvalue, life = nil, 1
+ok(ns.Theme().statusRing and ns.Theme().blurb and ns.Theme().noPortraits, "the theme says it has the ring, its blurb, no portraits")
+ns.db.statusRing = false
+ns.Apply()
+ok(not rp.shown and not r2.shown and not next(rp.events), "off with its setting")
+ns.db.statusRing = true
+ns.Apply()
+ok(rp.shown, "and on")
+Slash("ashen")
+ok(not rp.shown and not r2.shown, "only in Linear")
+-- The Linear profile: Signal's settings in Linear's colours, round corners, an indigo highlight
+do
+    local e = ns.EUI
+    function e.DecodeImportString()
+        return { data = { addons = {
+            EllesmereUIUnitFrames = { player = { healthBarTexture = "x", healthHeight = 46, powerHeight = 6, highlightColor = { r = 0.863, g = 0.655, b = 0.498 } }, target = {} },
+            EllesmereUIRaidFrames = { cornerRadius = 0, borderTexture = "pixels" },
+            EllesmereUINameplates = { cornerRadius = 0, targetBorderColor = { r = 0.863, g = 0.655, b = 0.498 }, hoverBorderColor = { r = 0.863, g = 0.655, b = 0.498 } },
+            EllesmereUIResourceBars = { castBar = { fillR = 1, fillG = 1, fillB = 1 } } } } }
+    end
+    Slash("linear")
+    Quiet(function() Slash("profile linear") end)
+    local sd = e.encoded and e.encoded.data.addons
+    local sp = sd and sd.EllesmereUIUnitFrames.player
+    local sr = sd and sd.EllesmereUIRaidFrames
+    ok(sp and sp.healthBarTexture == "sm:Linear Flat" and sp.cornerRadius == 6 and sp.borderSize == 1 and math.abs(sp.borderColor.r - 0.137) < 0.01,
+        "Linear: flat bars, round corners, a hairline a little lighter than the frame")
+    ok(sp and sp.healthClassColored == false and sp.healthColorMode == "customDynamic" and math.abs(sp.customFillColor.r - 0.29) < 0.01 and sp.dynamicColor0.r > 0.9,
+        "own frames: a dark card #4A4E56 turning red, not class colour or white")
+    ok(sp and sp.healthHeight == 24 and sp.powerHeight == 4 and sd.EllesmereUIUnitFrames.target.healthHeight == 24, "own frames and target: a thinner bar, also where the export left the key out")
+    ok(sr.healthColorMode == "customDynamic" and sr.dynamicColor0.r > 0.9 and math.abs(sr.dynamicColor100.r - 0.227) < 0.01 and math.abs(sr.customBgColor.r - 0.078) < 0.01,
+        "raid: a dark card #3A3D43 turning red on #141516")
+    ok(sr.bgDarkness == 100 and sr.party_bgDarkness == 100 and math.abs(sr.party_customBgColor.r - 0.078) < 0.01, "raid and party: an opaque ground behind the missing health, not the world showing through")
+    ok(ns.ART.linear.color[1] < 0.2 and ns.ART.linear.color[3] < 0.2, "Linear's suite and panel lines: the dark hairline, not white")
+    ok(sr and sr.cornerRadius == 6 and sr.healthTextMode == "missing" and sr.dispelCustomBorder == true, "raid: round, the missing health, dispels as a border")
+    ok(sp and sp.highlightColor.b > 0.85 and sp.highlightColor.r < 0.55 and sd.EllesmereUINameplates.targetBorderColor.b > 0.85, "an indigo highlight, not EUI's gold")
+    ok(sd and sd.EllesmereUIResourceBars.castBar.fillR < 0.6 and sd.EllesmereUIResourceBars.castBar.gradientEnabled == false, "a quiet grey cast bar")
+    ok(e.import and e.import.profileName == "Linear", "under its own name")
+end
+
+-- Enamel's shadows (Shadow.lua) and its profile
+ns = Load(EUIMock())
+ok(not next(ns.shadows), "no shadows in Ashen Light")
+Slash("enamel")
+do
+    local sp, s2 = ns.shadows.EllesmereUIUnitFrames_Player, ns.shadows.ERFPartyHeaderUnitButton2
+    ok(ns.db.theme == "enamel" and ns.db.suite.metal == "enamel" and ns.db.portraits.player == false, "/zodeui enamel: no portraits, its graphite lines")
+    ok(sp and sp.shown and s2 and s2.shown and sp.level == 4 and sp.tex.texture:find("EnamelShadow", 1, true), "a shadow under the player and each party member, a level below")
+    local tl, br = sp.points[1], sp.points[2]
+    ok(tl and br and tl[4] < 0 and br[4] > 0 and br[5] < 0 and tl[4] + br[4] > 0 and tl[5] + br[5] < 0, "the shadow reaches out all round and falls right and down")
+    ns.db.shadows = false
+    ns.Apply()
+    ok(not sp.shown and not s2.shown, "off with the setting")
+    ns.db.shadows = true
+    Slash("linear")
+    ok(not sp.shown and not s2.shown, "only in Enamel")
+    Slash("enamel")
+    ok(sp.shown, "and back")
+    local e = ns.EUI
+    function e.DecodeImportString()
+        return { data = { addons = {
+            EllesmereUIUnitFrames = { player = { healthBarTexture = "x", healthHeight = 46, powerHeight = 6 }, target = {} },
+            EllesmereUIRaidFrames = { cornerRadius = 0, borderTexture = "pixels" },
+            EllesmereUINameplates = { cornerRadius = 0, targetBorderColor = { r = 0.863, g = 0.655, b = 0.498 }, hoverBorderColor = { r = 0.863, g = 0.655, b = 0.498 } },
+            EllesmereUIResourceBars = { castBar = { fillR = 1, fillG = 1, fillB = 1 } } } } }
+    end
+    Quiet(function() Slash("profile enamel") end)
+    local sd = e.encoded and e.encoded.data.addons
+    local up = sd and sd.EllesmereUIUnitFrames.player
+    local sr = sd and sd.EllesmereUIRaidFrames
+    ok(up and up.healthBarTexture == "sm:Enamel Bevel" and up.cornerRadius == 3 and up.borderColor.r < 0.05, "Enamel: lit bars, small round corners, a near-black edge")
+    ok(up and up.healthClassColored == false and up.customFillColor.r > 0.8 and up.customFillColor.b < up.customFillColor.r and up.healthHeight == 26,
+        "own frames: an ivory bar, thinner")
+    ok(sr and sr.bgDarkness == 100 and sr.customBgColor.r < 0.05 and sr.dynamicColor100.r > 0.55 and sr.dynamicColor0.r > 0.95, "raid: sand turning red on an opaque near-black ground")
+    ok(sd and sd.EllesmereUINameplates.targetBorderColor.b > 0.95 and sd.EllesmereUINameplates.targetBorderColor.r < 0.3, "an electric blue highlight")
+    ok(e.import and e.import.profileName == "Enamel", "under its own name")
+end
 
 print(("%d checks, %d failed"):format(checks, fails))
 return fails

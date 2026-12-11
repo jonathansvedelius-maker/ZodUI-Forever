@@ -19,8 +19,13 @@ end
 local HALO = { theme = "halo", enabled = true, style = "none", size = 12, outset = 4, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
     portraits = { player = true, target = true }, styles = { target = "same", focus = "same", boss = "same" }, suite = { gem = "class" } }
 
+-- Signal: the flat look (Themes.lua); no portraits.
+local SIGNAL = { theme = "signal", enabled = true, style = "none", size = 12, outset = 3, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
+    portraits = { player = false, target = false }, styles = { target = "same", focus = "same", boss = "same" }, suite = { gem = "class" } }
+
 local PRESETS = {
     { header = "LOOKS", "Halo: soft dark outlines", HALO },
+    { "Signal: flat, numbers first", SIGNAL },
     { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
         portraits = { player = true, target = true } } },
     { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
@@ -77,10 +82,19 @@ end
 
 local previews = setmetatable({}, { __mode = "k" })
 
+-- The colours a look's profile gives its frames: its own bar and ground where it sets them
+local function LookColors(theme, r, g, b)
+    local sig = theme.profile and theme.profile.signal
+    local u, bg = sig and sig.unit, sig and sig.bg
+    if u then r, g, b = u.r, u.g, u.b end
+    local back = bg and { bg.r, bg.g, bg.b } or theme.colors.back
+    return r, g, b, back
+end
+
 local function Mock(parent, name, r, g, b, unit)
     local f = CreateFrame("Frame", nil, parent)
     f:SetSize(200, 34)
-    f.unit = unit
+    f.unit, f.r, f.g, f.b = unit, r, g, b
     f.back = f:CreateTexture(nil, "BACKGROUND")
     f.back:SetAllPoints(f)
     f.bar = f:CreateTexture(nil, "ARTWORK")
@@ -100,8 +114,10 @@ end
 
 local function PaintMock(f, side)
     local db, theme = ns.db, ns.Theme()
-    local b, t = theme.colors.back, theme.colors.text
+    local r, g, bl, b = LookColors(theme, f.r, f.g, f.b)
+    local t = theme.colors.text
     f.back:SetColorTexture(b[1], b[2], b[3], 0.95)
+    f.bar:SetVertexColor(r, g, bl)
     f.bar:SetTexture(theme.previewBar)
     f.power:SetTexture(theme.previewBar)
     f.text:SetTextColor(t[1], t[2], t[3])
@@ -150,45 +166,150 @@ local function BuildHeader(header, width)
 end
 
 ---------------------------------------------------------------------------
--- Pages
+---------------------------------------------------------------------------
+-- Pages: four modules in EUI's sidebar (Look, Unit frames, Suite, Effects), two settings to a row (W:DualRow).
+-- A setting that does nothing in the look in use is greyed, and says why, instead of doing nothing.
 ---------------------------------------------------------------------------
 
--- EUI's widgets as rows, one under the other.
-local function Rows(parent, y)
-    local W, rows = ns.EUI.Widgets, {}
-    local function Add(method, text, ...)
-        local _, h = W[method](W, parent, text, y, ...)
-        y = y - (h or 0)
+local function EUI() return ns.EUI end
+
+-- After a change other rows read: re-read the page in place (EUI's fast path), no rebuild.
+local function Refresh()
+    if EUI().RefreshPage then EUI():RefreshPage() end
+end
+-- After a change that alters what a page holds (a look, a preset): every page is built again when it is next shown.
+local function Rebuild()
+    if EUI().InvalidatePageCache then EUI():InvalidatePageCache() end
+    if EUI().RefreshPage then EUI():RefreshPage(true) end
+end
+
+-- The looks, in the order they came; a look added later (ns.AddTheme) comes after them.
+local LOOK_ORDER = { "ashen", "halo", "signal", "linear", "enamel" }
+local BLURB = {
+    ashen = "Painted metal, a style for every class, the suite round the screen.",
+    halo = "Soft dark outlines with round corners, thin rings, no metal.",
+    signal = "Flat, no portraits, missing health in numbers, grey until it matters.",
+}
+local NO_PORTRAITS = { signal = true }
+local function LookKeys()
+    local keys, seen = {}, {}
+    for _, k in ipairs(LOOK_ORDER) do
+        if ns.themes[k] then keys[#keys + 1], seen[k] = k, true end
     end
-    function rows.Header(text) Add("SectionHeader", text) end
-    function rows.Button(text, fn) Add("WideButton", text, fn) end
-    function rows.Toggle(text, get, key, tip) -- get() returns the table, which a reset replaces
-        Add("Toggle", text, function() return get()[key] end, function(v)
+    local rest = {}
+    for k in pairs(ns.themes) do if not seen[k] then rest[#rest + 1] = k end end
+    table.sort(rest)
+    for _, k in ipairs(rest) do keys[#keys + 1] = k end
+    return keys
+end
+ns.LookKeys = LookKeys
+
+local function Looks()
+    local values, order = {}, {}
+    for _, key in ipairs(LookKeys()) do values[key], order[#order + 1] = ns.themes[key].name, key end
+    return values, order
+end
+
+local function UseLook(key)
+    ns.UseTheme(key)
+    ns.Apply()
+    Rebuild()
+end
+
+-- Why a setting is greyed, or nil. Each returns a function for a half's `disabled`, and its tooltip.
+local function Off() return not ns.db.enabled end
+-- A disabled tooltip that starts "This option" is shown as it is; EUI wraps any other in "This option requires ... to be enabled".
+local OFF_TIP = "This option needs ornaments on: Look, Show ornaments."
+local function NoSlim()
+    for _, s in pairs(ns.Theme().styles) do if s.slim then return false end end
+    return true
+end
+local function NoPortraits()
+    local theme = ns.Theme()
+    return theme.noPortraits or NO_PORTRAITS[ns.db.theme] or false
+end
+local function SuiteOff() return not (ns.db.enabled and ns.db.suite.on) end
+local SUITE_TIP = "This option needs the suite on: Suite, Show the suite."
+local function NoGems() return (ns.ART[ns.db.suite.metal] or ns.ART.ashen).noGems or false end
+local function NoWings() return not ns.SuiteArt("wing") end
+local function Either(a, b) return function() return a() or b() end end
+
+-- One half of a row. kind: toggle, slider, dropdown, colorpicker, button, labeledButton, label.
+local function Half(kind, text, t) t = t or {} t.type, t.text = kind, text return t end
+local function Blank() return EllesmereUI.BlankRowCfg and EllesmereUI.BlankRowCfg() or { type = "label", text = "" } end
+
+local function Toggle(text, get, key, tip, off, offTip)
+    return Half("toggle", text, { tooltip = tip, disabled = off, disabledTooltip = offTip,
+        getValue = function() return get()[key] and true or false end,
+        setValue = function(v)
             get()[key] = v and true or false
             ns.Apply()
-        end, tip)
-    end
-    local function Value(key, from) -- from(): the table, if not the settings themselves
-        from = from or function() return ns.db end
-        return function() return from()[key] end, function(v)
-            from()[key] = v
+            Refresh()
+        end })
+end
+local function Slider(text, get, key, lo, hi, step, tip, off, offTip)
+    return Half("slider", text, { min = lo, max = hi, step = step, tooltip = tip, disabled = off, disabledTooltip = offTip,
+        getValue = function() return get()[key] end,
+        setValue = function(v)
+            get()[key] = v
             ns.Apply()
+        end })
+end
+local function Dropdown(text, values, order, get, set, tip, off, offTip)
+    return Half("dropdown", text, { values = values, order = order, getValue = get, setValue = set, tooltip = tip,
+        disabled = off, disabledTooltip = offTip })
+end
+local function Setting(text, get, key, values, order, tip, off, offTip)
+    return Dropdown(text, values, order, function() return get()[key] end, function(v)
+        get()[key] = v
+        ns.Apply()
+        Refresh()
+    end, tip, off, offTip)
+end
+local function Button(text, label, fn, tip, off, offTip)
+    return Half("labeledButton", text, { buttonText = label, onClick = fn, tooltip = tip, disabled = off, disabledTooltip = offTip })
+end
+
+-- Rows, one under the other: a header, two halves side by side, a wide button.
+local function Rows(parent, y)
+    local W, rows = EUI().Widgets, {}
+    function rows.Header(text)
+        local _, h = W:SectionHeader(parent, text, y)
+        y = y - (h or 0)
+    end
+    -- Without DualRow (an EUI before plugin API 9) every half is a row of its own.
+    local function Single(c)
+        if c.type == "label" and c.text == "" then return end
+        local _, h
+        if c.type == "toggle" then _, h = W:Toggle(parent, c.text, y, c.getValue, c.setValue, c.tooltip)
+        elseif c.type == "slider" then _, h = W:Slider(parent, c.text, y, c.min, c.max, c.step, c.getValue, c.setValue)
+        elseif c.type == "dropdown" then _, h = W:Dropdown(parent, c.text, y, c.values, c.getValue, c.setValue, c.order)
+        elseif c.type == "colorpicker" then _, h = W:ColorPicker(parent, c.text, y, c.getValue, c.setValue)
+        elseif c.type == "labeledButton" or c.type == "button" then _, h = W:WideButton(parent, c.buttonText or c.text, y, c.onClick)
+        end
+        y = y - (h or 0)
+    end
+    function rows.Dual(left, right)
+        right = right or Blank()
+        if W.DualRow then
+            local _, h = W:DualRow(parent, y, left, right)
+            y = y - (h or 0)
+        else
+            Single(left)
+            Single(right)
         end
     end
-    function rows.Slider(text, key, lo, hi, step, from)
-        Add("Slider", text, lo, hi, step, Value(key, from))
+    -- Halves two to a row; an odd one out gets a blank beside it.
+    function rows.Pairs(list)
+        for i = 1, #list, 2 do rows.Dual(list[i], list[i + 1]) end
     end
-    function rows.Dropdown(text, key, values, order, from)
-        local get, set = Value(key, from)
-        Add("Dropdown", text, values, get, set, order)
+    function rows.Wide(text, fn)
+        local _, h = W:WideButton(parent, text, y, fn)
+        y = y - (h or 0)
     end
-    function rows.Choice(text, values, order, get, set) Add("Dropdown", text, values, get, set, order) end
-    function rows.Color(text)
-        Add("ColorPicker", text, function() return ns.db.tint.r, ns.db.tint.g, ns.db.tint.b end, function(r, g, b)
-            ns.db.tint = { r = r, g = g, b = b }
-            ns.Apply()
-        end)
-    end
+    function rows.Space(h) y = y - h end
+    function rows.Y() return y end
+    function rows.Parent() return parent end
     function rows.Height() return math.abs(y) end
     return rows
 end
@@ -198,12 +319,7 @@ local function Units() return ns.db.units end
 local function Effects() return ns.db.effects end
 local function Styles() return ns.db.styles end
 local function Portraits() return ns.db.portraits end
-
-local function Rebuild()
-    if ns.EUI.RefreshPage then ns.EUI:RefreshPage(true) end
-end
-
-local PAGES = {}
+local function Suite() return ns.db.suite end
 
 -- The styles for a dropdown, after the choices given as { key, name }.
 local function StyleList(...)
@@ -218,8 +334,13 @@ local function StyleList(...)
     end
     return values, order
 end
-
 local NONE, MINE, SAME, WHO = { "none", "None" }, { "myclass", "My class" }, { "same", "Same as mine" }, { "who", "By who it is" }
+
+local function Choices(list)
+    local values, order = {}, {}
+    for i, c in ipairs(list) do values[c[1]], order[i] = c[2], c[1] end
+    return values, order
+end
 
 local function SetStyles(main, styles)
     ns.db.style = main or ns.db.style
@@ -228,12 +349,204 @@ local function SetStyles(main, styles)
     Rebuild()
 end
 
-function PAGES.Styles(p)
-    p.Header("QUICK CHOICES")
-    p.Button("My class for me, red for enemies", function() SetStyles("myclass", { target = "who", focus = "who", boss = "crimson" }) end)
-    p.Button("The same style everywhere", function() SetStyles(nil, {}) end)
-    p.Header("A STYLE FOR EACH FRAME")
-    p.Dropdown("Your frame", "style", StyleList(NONE, MINE))
+local function Article(name) return name:match("^[AEIOU]") and "an " or "a " end
+
+---------------------------------------------------------------------------
+-- The look cards: one for each look, the one in use framed in the accent. Drawn by us (EUI has no card widget), so the search
+-- finds the page, not each card.
+---------------------------------------------------------------------------
+
+local CARD_H, CARD_GAP, PAD = 132, 14, 20
+
+local function Accent()
+    if EllesmereUI.GetAccentColor then return EllesmereUI.GetAccentColor() end
+    return 0.86, 0.65, 0.5
+end
+
+local function Font(parent, size, r, g, b, a)
+    local fs
+    if EllesmereUI.MakeFont then
+        fs = EllesmereUI.MakeFont(parent, size, nil, r, g, b, a)
+    else
+        fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        fs:SetTextColor(r, g, b, a)
+    end
+    return fs
+end
+
+local function Card(parent, key, x, y, w)
+    local theme, active = ns.themes[key], ns.db.theme == key
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(w, CARD_H)
+    c:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    c.bg = c:CreateTexture(nil, "BACKGROUND")
+    c.bg:SetAllPoints(c)
+    c.bg:SetColorTexture(0, 0, 0, active and 0.35 or 0.22)
+    local PP = EllesmereUI.PanelPP
+    local ar, ag, ab = Accent()
+    if PP and PP.CreateBorder then
+        PP.CreateBorder(c, active and ar or 1, active and ag or 1, active and ab or 1, active and 0.9 or 0.12)
+    end
+    -- A small frame in the look: its ground and its bar
+    local r, g, bl, b = LookColors(theme, 0.25, 0.70, 0.25)
+    c.back = c:CreateTexture(nil, "ARTWORK")
+    c.back:SetSize(w - 120, 24)
+    c.back:SetPoint("TOP", c, "TOP", 0, -20)
+    c.back:SetColorTexture(b[1], b[2], b[3], 1)
+    c.bar = c:CreateTexture(nil, "ARTWORK", nil, 1)
+    c.bar:SetSize((w - 124) * 0.8, 20)
+    c.bar:SetPoint("TOPLEFT", c.back, "TOPLEFT", 2, -2)
+    c.bar:SetTexture(theme.previewBar)
+    c.bar:SetVertexColor(r, g, bl)
+    c.name = Font(c, 16, 1, 1, 1, 1)
+    c.name:SetPoint("TOPLEFT", c, "TOPLEFT", 14, -62)
+    c.name:SetText(theme.name)
+    c.blurb = Font(c, 12, 1, 1, 1, 0.53)
+    c.blurb:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -6)
+    c.blurb:SetPoint("RIGHT", c, "RIGHT", -14, 0)
+    c.blurb:SetText(theme.blurb or BLURB[key] or "")
+    if active then
+        c.used = Font(c, 12, ar, ag, ab, 1)
+        c.used:SetPoint("TOPRIGHT", c, "TOPRIGHT", -12, -10)
+        c.used:SetText("In use")
+    else
+        c:SetScript("OnEnter", function() if PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.3) end end)
+        c:SetScript("OnLeave", function() if PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.12) end end)
+        c:SetScript("OnClick", function() UseLook(key) end)
+    end
+    return c
+end
+
+local function LookCards(p)
+    local keys = LookKeys()
+    if EUI().IsSearchPrebuild and EUI().IsSearchPrebuild() then return end -- nothing to see in the search's pass
+    local parent = p.Parent()
+    local pad = EllesmereUI.CONTENT_PAD or PAD
+    local total = (parent:GetWidth() or 0) - pad * 2
+    if total < 300 then total = 900 end
+    local perRow = math.min(#keys, 3)
+    local w = math.floor((total - CARD_GAP * (perRow - 1)) / perRow)
+    local y0 = p.Y() - 6
+    for i, key in ipairs(keys) do
+        local col, line = (i - 1) % perRow, math.floor((i - 1) / perRow)
+        Card(parent, key, pad + col * (w + CARD_GAP), y0 - line * (CARD_H + CARD_GAP), w)
+    end
+    p.Space(6 + math.ceil(#keys / perRow) * (CARD_H + CARD_GAP))
+end
+
+---------------------------------------------------------------------------
+-- Look
+---------------------------------------------------------------------------
+
+local PAGES = {}
+
+function PAGES.Look(p)
+    p.Header("CHOOSE A LOOK")
+    LookCards(p)
+    local theme, key = ns.Theme(), ns.db.theme
+    local have = ns.OurProfile(key)
+    p.Header(theme.name:upper() .. "'S ELLESMEREUI PROFILE")
+    p.Dual(
+        Button(have and ("Profile \"" .. have .. "\"") or ("No " .. theme.name .. " profile yet"), have and "Switch to it" or "Make one",
+            function() ns.UseLookProfile(key) end,
+            "Made from the profile in use the first time (EllesmereUI asks you to confirm), under a name no profile has. Then a click switches to it. No profile is written over."),
+        have and Button("Colours, bars and borders", "Reapply look", function() ns.UpdateLookProfile(key) end,
+            "Puts the look's latest colours, bars, borders and corners back on its profile. Your layout, sizes and everything else stay as you left them.") or nil)
+    local looks, lookOrder = Looks()
+    p.Header("EVERYTHING")
+    p.Dual(Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay."),
+        Dropdown("Look", looks, lookOrder, function() return ns.db.theme end, UseLook,
+            "The same as the cards above. /zodeui look switches to the next one."))
+end
+
+-- The presets of the look in use. Ashen Light's are its painted styles, grouped as in the list they came in; the others have
+-- their own defaults and a line for every frame.
+local GROUPS = { PRESETS = "Start from", CLASSES = "Class", FACTIONS = "Faction", STYLES = "Style", HEROES = "Hero" }
+local lastPick = {}
+
+local function Groups()
+    local groups, current = {}, nil
+    for i, preset in ipairs(PRESETS) do
+        if preset.header then current = preset.header end
+        if current ~= "LOOKS" then
+            local g = groups[current]
+            if not g then
+                g = { values = { pick = "Choose..." }, order = { "pick" } }
+                groups[current] = g
+            end
+            g.values[tostring(i)] = preset[1]
+            g.order[#g.order + 1] = tostring(i)
+        end
+    end
+    return groups
+end
+
+local function UsePreset(i)
+    ns.UsePreset(i)
+    Rebuild()
+end
+
+-- A look's own defaults: its preset under LOOKS, or one made from its sizes.
+local function LookDefaults(key)
+    for i, preset in ipairs(PRESETS) do
+        if preset[2].theme == key then return function() UsePreset(i) end end
+    end
+    return function()
+        ns.UseTheme(key)
+        local theme = ns.themes[key]
+        ns.db.enabled, ns.db.style = true, theme.defaultStyle or "none"
+        for unit in pairs(ns.db.styles) do ns.db.styles[unit] = "same" end
+        for k, v in pairs(theme.sizes or {}) do
+            if type(v) == "table" then for k2, v2 in pairs(v) do ns.db[k][k2] = v2 end else ns.db[k] = v end
+        end
+        ns.Apply()
+        Rebuild()
+    end
+end
+
+function PAGES.Presets(p)
+    local theme, key = ns.Theme(), ns.db.theme
+    if key == "ashen" then
+        local groups = Groups()
+        local function Pick(header)
+            local g = groups[header]
+            return Dropdown(GROUPS[header], g.values, g.order, function() return lastPick[header] or "pick" end, function(v)
+                if v == "pick" then return end
+                lastPick[header] = v
+                UsePreset(tonumber(v))
+            end)
+        end
+        p.Header("START FROM")
+        p.Dual(Pick("PRESETS"), Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition. Small frames and the party always have it."))
+        p.Header("PAINTED STYLES")
+        p.Dual(Pick("CLASSES"), Pick("FACTIONS"))
+        p.Dual(Pick("STYLES"), Pick("HEROES"))
+    else
+        local lines, lineOrder = StyleList(NONE)
+        p.Header(theme.name:upper())
+        p.Dual(Button(theme.name .. "'s defaults", "Use them", LookDefaults(key), "Its line, sizes and portraits as they came. The look stays."),
+            Dropdown("One line on every frame", lines, lineOrder,
+                function() return ns.db.style end, function(v) SetStyles(v, {}) end, "The same style on all frames. Each frame's own is under Unit frames."))
+    end
+    p.Header("OTHER LOOKS")
+    local others = {}
+    for _, k in ipairs(LookKeys()) do
+        if k ~= key then others[#others + 1] = Button(ns.themes[k].name, "Switch to it", function() UseLook(k) end, BLURB[k] or ns.themes[k].blurb) end
+    end
+    p.Pairs(others)
+end
+
+---------------------------------------------------------------------------
+-- Unit frames
+---------------------------------------------------------------------------
+
+function PAGES.Frames(p)
+    p.Header("STYLE ON EACH FRAME")
+    p.Dual(Button("My class, enemies red", "Use", function() SetStyles("myclass", { target = "who", focus = "who", boss = "crimson" }) end,
+            "Your class's style on your frame, a player's class or red for an enemy on target and focus, red on bosses.", Off, OFF_TIP),
+        Button("One style everywhere", "Use", function() SetStyles(nil, {}) end, "Every frame takes the style of yours.", Off, OFF_TIP))
+    local values, order = StyleList(NONE, MINE)
+    local list = { Setting("Your frame", DB, "style", values, order, nil, Off, OFF_TIP) }
     for _, u in ipairs(ns.UNITS) do
         if u[1] ~= "player" then
             local values, order
@@ -242,142 +555,153 @@ function PAGES.Styles(p)
             else
                 values, order = StyleList(SAME, NONE, MINE)
             end
-            p.Dropdown(u[2], u[1], values, order, Styles)
+            list[#list + 1] = Setting(u[2], Styles, u[1], values, order, nil, Off, OFF_TIP)
         end
     end
-end
-
-local function Looks()
-    local values, order = {}, {}
-    for _, key in ipairs({ "ashen", "halo" }) do
-        values[key], order[#order + 1] = ns.themes[key].name, key
+    p.Pairs(list)
+    p.Header("WHICH FRAMES")
+    list = {}
+    for _, u in ipairs(ns.UNITS) do list[#list + 1] = Toggle(u[2], Units, u[1], nil, Off, OFF_TIP) end
+    list[#list + 1] = Toggle("Cast bars", DB, "castbars", "A thin frame on the cast bars of the frames above.", Off, OFF_TIP)
+    if ns.themes.linear then
+        list[#list + 1] = Toggle("Status ring", DB, "statusRing",
+            "A small ring before the player's, the target's, the focus's and each party member's frame: a green tick at full health, a grey ring that fills in eighths, amber under 70%, red under 35%. Linear only.",
+            function() return Off() or ns.db.theme ~= "linear" end, "This option is for Linear only.")
     end
-    return values, order
+    if ns.themes.enamel then
+        list[#list + 1] = Toggle("Shadows", DB, "shadows",
+            "A soft shadow under the player's, the target's, the focus's and each party member's frame, as if each were a raised tile. Enamel only.",
+            function() return Off() or ns.db.theme ~= "enamel" end, "This option is for Enamel only.")
+    end
+    p.Pairs(list)
+    p.Header("SIZE AND FINISH")
+    p.Dual(Slider("Ornament size", DB, "size", 8, 48, 1, nil, Off, OFF_TIP), Slider("On small frames", DB, "smallSize", 6, 28, 1, nil, Off, OFF_TIP))
+    p.Dual(Slider("Gap to the frame", DB, "outset", 0, 20, 1, "How far outside the frame the ornament sits.", Off, OFF_TIP),
+        Slider("Opacity (%)", DB, "alpha", 10, 100, 5, nil, Off, OFF_TIP))
+    p.Dual(Half("colorpicker", "Tint", { tooltip = "Colours the ornaments and the suite.", disabled = Off, disabledTooltip = OFF_TIP,
+            getValue = function() return ns.db.tint.r, ns.db.tint.g, ns.db.tint.b end,
+            setValue = function(r, g, b)
+                ns.db.tint = { r = r, g = g, b = b }
+                ns.Apply()
+            end }),
+        Toggle("Moving light", DB, "shine", "A glint that runs along the frame and round the portrait now and then.", Off, OFF_TIP))
+    p.Dual(Toggle("Class colour", DB, "classColor", "A style made for it (Prism, Class glow, Class line) takes your class colour.", Off, OFF_TIP),
+        Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition. Small frames and the party always have it.", Either(Off, NoSlim),
+            "This option is for the painted styles of Ashen Light only."))
 end
 
-function PAGES.Ornaments(p)
-    p.Header("LOOK")
-    local values, order = Looks()
-    p.Choice("Look", values, order, function() return ns.db.theme end, function(v)
-        ns.UseTheme(v)
-        ns.Apply()
-        Rebuild()
-    end)
-    p.Header("GENERAL")
-    p.Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay.")
-    p.Slider("Opacity (%)", "alpha", 10, 100, 5)
-    p.Color("Tint")
-    p.Toggle("Moving light", DB, "shine", "A glint that runs along the frame and round the portrait now and then.")
-    p.Toggle("Class colour", DB, "classColor", "The Prism style takes your class colour. The class styles have theirs painted.")
-    p.Header("FRAMES")
-    p.Dropdown("Frame style", "style", StyleList(NONE, MINE))
-    p.Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition. Small frames and the party always have it.")
-    p.Slider("Corner size", "size", 8, 48, 1)
-    p.Slider("Corner size on small frames", "smallSize", 6, 28, 1)
-    p.Slider("Distance from the frame", "outset", 0, 20, 1)
-    for _, u in ipairs(ns.UNITS) do p.Toggle(u[2], Units, u[1]) end
-    p.Toggle("Cast bars", DB, "castbars", "A thin frame on the cast bars of the frames above.")
+function PAGES.Portraits(p)
+    local off = Either(Off, NoPortraits)
+    local function Tip() return Off() and OFF_TIP or "This option is not in " .. ns.Theme().name .. ": it has no portraits." end
+    local tip = Tip -- EUI takes a string or a function for the disabled tooltip
     p.Header("PORTRAITS")
-    p.Toggle("Player portrait", Portraits, "player", "A portrait of its own beside the frame. EllesmereUI's portrait is not changed.")
-    p.Toggle("Target portrait", Portraits, "target")
-    p.Toggle("Focus portrait", Portraits, "focus")
-    p.Toggle("Follow the frame's height", DB, "portraitFit", "A taller frame gets a larger portrait. The target's is as large as yours.")
-    p.Slider("Portrait size", "portraitSize", 24, 140, 1)
-    p.Slider("Overlap with the frame", "portraitX", -60, 80, 1)
-    p.Slider("Height offset", "portraitY", -60, 60, 1)
+    p.Dual(Toggle("Player portrait", Portraits, "player", "A portrait of its own beside the frame. EllesmereUI's portrait is not changed.", off, tip),
+        Toggle("Target portrait", Portraits, "target", nil, off, tip))
+    p.Dual(Toggle("Focus portrait", Portraits, "focus", nil, off, tip),
+        Toggle("Follow the frame's height", DB, "portraitFit", "A taller frame gets a larger portrait. The target's is as large as yours.", off, tip))
+    p.Header("SIZE")
+    p.Dual(Slider("Portrait size", DB, "portraitSize", 24, 140, 1, nil, off, tip),
+        Slider("Overlap with the frame", DB, "portraitX", -60, 80, 1, "How far the portrait reaches in over the frame.", off, tip))
+    p.Dual(Slider("Height offset", DB, "portraitY", -60, 60, 1, nil, off, tip))
     p.Header("MOVE EACH PORTRAIT")
     for _, u in ipairs({ { "player", "Player" }, { "target", "Target" }, { "focus", "Focus" } }) do
         local function Move() return ns.db.portraitMove[u[1]] end
-        p.Slider(u[2] .. " X (left, right)", "x", -400, 400, 1, Move)
-        p.Slider(u[2] .. " Y (down, up)", "y", -400, 400, 1, Move)
+        local function Hidden() return off() or not ns.db.portraits[u[1]] end
+        local function Why() return off() and Tip() or "This option needs the " .. u[2]:lower() .. " portrait on." end
+        p.Dual(Slider(u[2] .. ": left, right", Move, "x", -400, 400, 1, nil, Hidden, Why),
+            Slider(u[2] .. ": down, up", Move, "y", -400, 400, 1, nil, Hidden, Why))
     end
 end
 
-local function Suite() return ns.db.suite end
-
-local function Choices(list)
-    local values, order = {}, {}
-    for i, c in ipairs(list) do values[c[1]], order[i] = c[2], c[1] end
-    return values, order
-end
+---------------------------------------------------------------------------
+-- Suite
+---------------------------------------------------------------------------
 
 function PAGES.Suite(p)
+    local setByLook = function() return SuiteOff() or ns.Theme().metal ~= nil end
+    local function MetalWhy() return SuiteOff() and SUITE_TIP or "This option is set by " .. ns.Theme().name .. ": it has lines of its own." end
+    local function GemWhy() return SuiteOff() and SUITE_TIP or "This option is not for these lines: they have no gems." end
     p.Header("THE WHOLE SCREEN")
-    p.Toggle("Show the suite", Suite, "on", "Painted metal round your action bars, minimap, chat and more.")
+    p.Dual(Toggle("Show the suite", Suite, "on", "Painted metal round your action bars, minimap, chat and more.", Off, OFF_TIP),
+        Toggle("Only in its profile", Suite, "only", "The suite is hidden in your other EllesmereUI profiles.", SuiteOff, SUITE_TIP))
     local values, order = Choices(ns.METALS)
-    p.Dropdown("Metal", "metal", values, order, Suite)
-    values, order = Choices(ns.GEMS)
-    p.Dropdown("Gems", "gem", values, order, Suite)
-    p.Header("A PROFILE THAT FITS")
-    local suite = ns.OurProfile("suite")
-    p.Button(suite and "Switch to the " .. suite .. " profile" or "Make a " .. ns.SUITE_PROFILE .. " profile", function() ns.ImportSuiteProfile() end)
-    p.Toggle("Only in that profile", Suite, "only", "The suite is hidden in your other EllesmereUI profiles.")
+    local gems, gemOrder = Choices(ns.GEMS)
+    p.Dual(Setting("Metal", Suite, "metal", values, order, nil, setByLook, MetalWhy),
+        Setting("Gems", Suite, "gem", gems, gemOrder, nil, Either(SuiteOff, NoGems), GemWhy))
+    local have = ns.OurProfile("suite")
+    p.Dual(Button(have and ("Profile \"" .. have .. "\"") or ("A " .. ns.SUITE_PROFILE .. " profile"), have and "Switch to it" or "Make one",
+        function() ns.ImportSuiteProfile() end,
+        "A copy of your EllesmereUI profile with room for the metal: bars, chat, minimap and meters come in from the screen's edge. The profile you have is not changed."))
     p.Header("WHERE")
-    for _, s in ipairs(ns.SUITE) do p.Toggle(s[2], Suite, s[1], s[3]) end
-    p.Toggle("Slim action bars", Suite, "slimBars", "A thin frame round your action bars instead of the wings.")
-    p.Header("SIZES")
-    p.Slider("Wings (% of the bars' height)", "wing", 100, 300, 5, Suite)
-    p.Slider("Corners", "size", 24, 128, 2, Suite)
-    p.Slider("Height of the chat tabs", "chatTabs", 0, 40, 1, Suite)
-    p.Slider("Room above the raid", "raidTop", 0, 40, 1, Suite)
+    local list = {}
+    for _, s in ipairs(ns.SUITE) do list[#list + 1] = Toggle(s[2], Suite, s[1], s[3], SuiteOff, SUITE_TIP) end
+    list[#list + 1] = Toggle("Slim action bars", Suite, "slimBars", "A thin frame round your action bars instead of the wings.", Either(SuiteOff, NoWings),
+        function() return SuiteOff() and SUITE_TIP or "This option is not for these lines: they have no wings, so the action bars always get a thin frame." end)
+    p.Pairs(list)
 end
+
+function PAGES.Sizes(p)
+    p.Header("SIZES")
+    p.Dual(Slider("Wings (% of the bars' height)", Suite, "wing", 100, 300, 5, nil, Either(SuiteOff, NoWings),
+            function() return SuiteOff() and SUITE_TIP or "This option is not for these lines: they have no wings." end),
+        Slider("Corners", Suite, "size", 24, 128, 2, nil, SuiteOff, SUITE_TIP))
+    p.Dual(Slider("Height of the chat tabs", Suite, "chatTabs", 0, 40, 1, nil, SuiteOff, SUITE_TIP),
+        Slider("Room above the raid", Suite, "raidTop", 0, 40, 1, nil, SuiteOff, SUITE_TIP))
+end
+
+---------------------------------------------------------------------------
+-- Effects
+---------------------------------------------------------------------------
 
 function PAGES.Effects(p)
+    p.Header("WHEN")
+    p.Dual(Toggle("Calm while solo", DB, "calm", "Alone, no light for combat or aggro. A pet is not a group.", Off, OFF_TIP),
+        Half("button", "Show every effect", { onClick = ns.ShowEffects, tooltip = "Plays each effect on your frames once. /zodeui effects does the same." }))
     p.Header("EFFECTS")
-    p.Toggle("Calm while solo", DB, "calm", "Alone, no light for combat or aggro. A pet is not a group.")
-    for _, e in ipairs(ns.EFFECTS) do p.Toggle(e[2], Effects, e[1], e[3]) end
-    p.Header("TRY THEM")
-    p.Button("Show every effect", ns.ShowEffects)
+    local list = {}
+    for _, e in ipairs(ns.EFFECTS) do list[#list + 1] = Toggle(e[2], Effects, e[1], e[3], Off, OFF_TIP) end
+    p.Pairs(list)
 end
 
-function PAGES.Presets(p)
-    p.Toggle("Slim frames", DB, "slim", "The painted styles in a thinner edition.")
-    for i, preset in ipairs(PRESETS) do
-        if preset.header then p.Header(preset.header) end
-        p.Button(preset[1], function()
-            ns.UsePreset(i)
-            Rebuild()
-        end)
-    end
-    -- A profile of its own for each look. The first click makes it from the profile in use (EUI asks you to confirm it), under a
-    -- name no profile has; after that the click switches to it. No profile is written over.
-    p.Header("ELLESMEREUI PROFILES")
-    for _, key in ipairs({ "ashen", "halo" }) do
-        local name, have = ns.themes[key].name, ns.OurProfile(key)
-        p.Button(have and "Switch to the " .. have .. " profile" or "Make " .. (name:match("^[AEIOU]") and "an " or "a ") .. name .. " profile",
-            function() ns.UseLookProfile(key) end)
-        if have then p.Button("Update the " .. have .. " profile's look", function() ns.UpdateLookProfile(key) end) end
-    end
-end
+---------------------------------------------------------------------------
+-- Registration
+---------------------------------------------------------------------------
+
+ns.MODULES = {
+    { key = "Look", title = "Look", pages = { "Look", "Presets" },
+        description = "Which look ZodUI paints, its presets and its own EllesmereUI profile." },
+    { key = "Frames", title = "Unit frames", pages = { "Frames", "Portraits" },
+        description = "The ornament on each frame, which frames get one, and the portraits." },
+    { key = "Suite", title = "Suite", pages = { "Suite", "Sizes" },
+        description = "Metal or lines round the rest of the screen: action bars, minimap, chat, meters, raid." },
+    { key = "Effects", title = "Effects", pages = { "Effects" },
+        description = "Light that tells you something: low health, aggro, a target nearly dead." },
+}
 
 function ns.RegisterOptions()
-    local EUI = ns.EUI
-    if not (EUI and EUI.RegisterPlugin) then return end
-    EUI.RegisterPlugin(ADDON, {
-        label = "ZodUI Ellesmere Extension",
-        modules = { {
-            key = "Theme",
-            title = "Ashen Light",
-            description = "Ornaments for your unit frames. The bar and border textures are in EllesmereUI's own texture lists.",
-            pages = { "Ornaments", "Suite", "Styles", "Effects", "Presets" },
-            buildPage = function(name, parent, y)
-                local rows = Rows(parent, y)
-                PAGES[name](rows)
-                -- getHeaderBuilder only serves a page that is shown again; the page itself sets its first header.
-                if EUI.SetContentHeader and not (EUI.IsSearchPrebuild and EUI.IsSearchPrebuild()) then
-                    EUI:SetContentHeader(BuildHeader)
-                end
-                return rows.Height()
-            end,
-            getHeaderBuilder = function()
-                if EUI.IsSearchPrebuild and EUI.IsSearchPrebuild() then return nil end
-                return BuildHeader
-            end,
-            onPageCacheRestore = ns.RefreshPreviews,
-            onReset = function()
-                ns.Reset()
-                Rebuild()
-            end,
-        } },
-    })
+    local E = ns.EUI
+    if not (E and E.RegisterPlugin) then return end
+    local function Build(name, parent, y)
+        local rows = Rows(parent, y)
+        PAGES[name](rows)
+        -- getHeaderBuilder only serves a page that is shown again; the page itself sets its first header.
+        if E.SetContentHeader and not (E.IsSearchPrebuild and E.IsSearchPrebuild()) then
+            E:SetContentHeader(BuildHeader)
+        end
+        return rows.Height()
+    end
+    local function Header()
+        if E.IsSearchPrebuild and E.IsSearchPrebuild() then return nil end
+        return BuildHeader
+    end
+    local function Reset()
+        ns.Reset()
+        Rebuild()
+    end
+    local modules = {}
+    for i, m in ipairs(ns.MODULES) do
+        modules[i] = { key = m.key, title = m.title, description = m.description, pages = m.pages,
+            buildPage = Build, getHeaderBuilder = Header, onPageCacheRestore = ns.RefreshPreviews, onReset = Reset }
+    end
+    E.RegisterPlugin(ADDON, { label = "ZodUI", modules = modules })
 end

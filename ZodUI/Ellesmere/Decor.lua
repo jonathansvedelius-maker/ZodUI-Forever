@@ -331,6 +331,8 @@ function ns.ApplyDecor()
     end
     ns.ApplyEffects(function(unit) return db.enabled and Find(FRAMES[unit][1]) end, function(frame) return frame:GetFrameLevel() + LEVEL end)
     ns.ApplyParty(FRAMES.party, Find)
+    ns.ApplyStatus(FRAMES, Find)
+    ns.ApplyShadow(FRAMES, Find)
     -- Listens only while a portrait, or a style that changes, is shown.
     faces:UnregisterAllEvents()
     focusFace:UnregisterAllEvents()

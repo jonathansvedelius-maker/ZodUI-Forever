@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.89.0"
+ns.version = "0.91.0"
 
 -- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
 function ns.Waypoint(map, x, y)
@@ -686,18 +686,19 @@ local function Login()
     end
 end
 
--- Another addon's look, for Settings > General > Look's "Follow EllesmereUI's look": ZodUI_Ellesmere says "ashen" or "halo"
+-- Another addon's look, for Settings > General > Look's "Follow EllesmereUI's look": ZodUI_Ellesmere says "ashen", "halo", "signal", "linear" or "enamel"
 -- (api.FollowLook) each time it draws. Kept, so the next login wears it at once; when it changes what ZodUI wears now, a
 -- /reload is offered, as for the accent.
 local saidLook
 function ns.FollowLook(key)
-    if key ~= "ashen" and key ~= "halo" then return end
+    local NAMES = { ashen = "Ashen Light", halo = "Halo", signal = "Signal", linear = "Linear", enamel = "Enamel" }
+    if not NAMES[key] then return end
     local g = ns.db and ns.db.general
     if not g then saidLook = key return end
     if g.followLook == key then return end
     g.followLook = key
     if ns.skinOn and ns.T.SkinFor(g.skin, key) ~= ns.T.skin then
-        ns.T.AskReload("ZodUI's " .. (key == "halo" and "Halo" or "Ashen Light") .. " look, to go with EllesmereUI's,")
+        ns.T.AskReload("ZodUI's " .. NAMES[key] .. " look, to go with EllesmereUI's,")
     end
 end
 

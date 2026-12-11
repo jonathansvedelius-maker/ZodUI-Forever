@@ -63,6 +63,17 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.91.0", {
+        "For EllesmereUI: a fourth look, Linear (ZodUI_Ellesmere 0.14.0). Quiet and flat: near-black frames with a hairline edge a little lighter than the ground and small round corners, your own frames and target as a thin light bar, party and raid as dark cards that turn red as health runs out, one indigo accent for what you can act on (an enemy cast you can interrupt, the target's line), and a small status ring before the player's, the target's, the focus's and each party member's frame: a green tick at full health, a grey ring that fills in eighths, amber under 70%, red under 35%. /zodeui linear; its own EllesmereUI profile with /zodeui profile linear.",
+        "For EllesmereUI: a fifth look, Enamel (ZodUI_Ellesmere 0.14.0). Raised graphite: a soft shadow under your frames, the target's, the focus's and each party member's, bars lit at the top and shaded at the bottom, small round corners, ivory health that turns red, an electric blue line on the target and on an enemy cast you can interrupt. /zodeui enamel; /zodeui profile enamel for its EllesmereUI profile.",
+        "ZodUI's own window, cards and buttons in Linear too (Settings > General > Look, or Follow EllesmereUI's look): near-black, a round hairline edge and an indigo edge on the button under the mouse. Tip: bind Search ZodUI to Ctrl+K in the game's key bindings.",
+        "ZodUI's own window, cards and buttons in Enamel too: graphite, a dark edge with small round corners, buttons lit from above, an electric blue edge on the one under the mouse.",
+    } },
+    { "0.90.0", {
+        "For EllesmereUI: a third look, Signal (ZodUI_Ellesmere 0.13.0). Flat and square, no portraits and no glow: your frames and your target in class or reaction colour, party and raid bars plain grey that turn red as health runs out with the missing health as a small number, names in class colour, heals on the way in green, a dispellable debuff as a border in its colour, and an enemy cast amber when you can interrupt it, grey when no one can. /zodeui signal, or Presets, Signal; its own EllesmereUI profile under Presets, EllesmereUI profiles.",
+        "For EllesmereUI: ZodUI_Ellesmere's settings (/zodeui) are rebuilt (0.13.0): the looks side by side to choose from, and only what applies to the look you are in.",
+        "ZodUI's own window, cards and buttons in Signal too (Settings > General > Look, or Follow EllesmereUI's look): square, flat dark grey, one hairline edge.",
+    } },
     { "0.89.0", {
         "Turn-ins (a new page under All characters): the reputation turn-ins of Argent Dawn, the Cenarion Circle, the Thorium Brotherhood and Timbermaw Hold, and Morrowgrain, with how many of each you have in your bags and bank and on your other characters, and how many turn-ins that makes. Home says when your bags hold enough for one.",
         "Characters: a notice when a profession cooldown (a transmute, Mooncloth) becomes ready while you play, on this character or another. Settings > Characters can switch it off.",

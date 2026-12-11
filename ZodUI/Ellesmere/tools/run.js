@@ -49,9 +49,9 @@ else {
     const need = (text, re, what) => { n++; if (!re.test(text)) fail("EllesmereUI no longer has " + what); };
     for (const fn of ["RegisterPlugin", "OpenPlugin", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide",
         "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive",
-        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
+        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "InvalidatePageCache", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
         need(core + opts, new RegExp("EllesmereUI[.:]" + fn + "\\b"), fn);
-    for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton"])
+    for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton", "DualRow"])
         need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);
     for (const u of ["Player", "Target", "Focus", "Pet", "TargetTarget", "FocusTarget", "Boss"])
         need(uf, new RegExp("EllesmereUIUnitFrames_" + u + "\\b|\"EllesmereUIUnitFrames_\"|EllesmereUIUnitFrames_Boss\""), "frame " + u);
@@ -86,6 +86,10 @@ else {
     if (fs.existsSync(ab)) for (const k of ["borderColor", "shapeBorderColor"]) need(all(ab), new RegExp(`\\bs\\.${k}\\b`), "action bar key " + k);
     if (fs.existsSync(cdm)) need(all(cdm), /\b(barData|bd)\.borderR\b/, "cooldown bar key borderR");
     need(uf, /\bauraBorderR\b/, "unit frame key auraBorderR");
+    need(uf, /settings\.highlightColor\b/, "unit frame key highlightColor");
+    if (fs.existsSync(np)) for (const k of ["targetBorderColor", "hoverBorderColor", "customBorderColor"]) need(all(np), new RegExp(`\\bp\\.${k}\\b`), "nameplate key " + k);
+    const abr = path.join(addons, "EllesmereUIAuraBuffReminders");
+    if (fs.existsSync(abr)) need(all(abr), /\bp\.borderR\b/, "buff reminder key borderR");
     need(core, /STYLE_OK = \{ solid = true, glow = true, shadow = true \}/, "rounding on its solid, glow and shadow borders");
     console.log(n + " things checked in the installed EllesmereUI, plugin API " + ((core.match(/PLUGIN_API_VERSION\s*=\s*(\d+)/) || [])[1] || "?"));
 }

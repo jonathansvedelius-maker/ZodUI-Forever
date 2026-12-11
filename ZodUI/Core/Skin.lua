@@ -36,16 +36,24 @@ function T.Backdrop(kind)
 end
 
 ---------------------------------------------------------------------------
--- Looks: Ashen Light and Halo
+-- Looks: Ashen Light, Halo, Signal, Linear and Enamel
 ---------------------------------------------------------------------------
 
--- ZodUI wears one of two looks, to go with ZodUI_Ellesmere's looks for EllesmereUI: Ashen Light, gold frames on dark slate,
--- and Halo, a dark outline with round corners on flat dark surfaces, no gold and no gems. Settings > General > Look picks
+-- ZodUI wears one of three looks, to go with ZodUI_Ellesmere's looks for EllesmereUI: Ashen Light, gold frames on dark slate;
+-- Halo, a dark outline with round corners on flat dark surfaces, no gold and no gems; and Signal, flat and square, one hairline
+-- edge, grey until something matters. Settings > General > Look picks
 -- one, or follows ZodUI_Ellesmere's (api.FollowLook). Like the accent, it is put on in place at login, before any frame is
 -- built: a new look shows after /reload.
 local HALO = "Interface\\AddOns\\ZodUI\\Media\\Halo\\" -- drawn by tools/halo.py
 T.HALO = HALO
-T.SKINS = { { "auto", "Follow EllesmereUI's look" }, { "ashen", "Ashen Light" }, { "halo", "Halo" } }
+local SIGNAL = "Interface\\AddOns\\ZodUI\\Media\\Signal\\" -- drawn by tools/signal.py
+T.SIGNAL = SIGNAL
+local LINEAR = "Interface\\AddOns\\ZodUI\\Media\\Linear\\" -- drawn by tools/linear.py
+T.LINEAR = LINEAR
+local ENAMEL = "Interface\\AddOns\\ZodUI\\Media\\Enamel\\" -- drawn by tools/enamel.py
+T.ENAMEL = ENAMEL
+T.SKINS = { { "auto", "Follow EllesmereUI's look" }, { "ashen", "Ashen Light" }, { "halo", "Halo" }, { "signal", "Signal" }, { "linear", "Linear" },
+    { "enamel", "Enamel" } }
 T.skin = "ashen"
 
 local function HaloEdged(bg)
@@ -71,6 +79,81 @@ local HALO_CLOSE = {
     pressed = { { 0.22, 0.05, 0.05 }, { 0.04, 0.04, 0.05 } },
 }
 
+-- Signal: square and flat. One hairline edge a little lighter than the ground, so a card shows without a frame.
+local function SignalEdged(bg)
+    return { bgFile = bg, edgeFile = SIGNAL .. "EdgePanel", edgeSize = 8, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+end
+local SIGNAL_KINDS = { panel = SignalEdged(T.WHITE), button = SignalEdged(SIGNAL .. "Fill"), box = SignalEdged(T.WHITE), bar = { bgFile = T.WHITE } }
+local SIGNAL_WINDOW = { bgFile = T.WHITE, edgeFile = SIGNAL .. "EdgeWindow", edgeSize = 16, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+local SIGNAL_PALETTE = {
+    WINDOW = { 0.071, 0.075, 0.086 }, PANEL = { 0.090, 0.098, 0.110 }, SURFACE = { 0.141, 0.153, 0.173 },
+    HOVER = { 0.20, 0.215, 0.24 }, BORDER = { 0.165, 0.176, 0.20 }, -- the hairline: #2A2D33
+    TEXT = { 0.906, 0.914, 0.925 }, DIM = { 0.62, 0.64, 0.68 }, MUTED = { 0.50, 0.52, 0.56 },
+}
+local SIGNAL_STATES = {
+    normal = { { 0.141, 0.153, 0.173 }, { 0.165, 0.176, 0.20 }, { 0.906, 0.914, 0.925 } },
+    hover = { { 0.20, 0.215, 0.24 }, { 0.33, 0.35, 0.39 }, { 1, 1, 1 } },
+    pressed = { { 0.10, 0.11, 0.12 }, { 0.165, 0.176, 0.20 }, { 0.85, 0.86, 0.89 } },
+}
+local SIGNAL_CLOSE = {
+    normal = { { 0.30, 0.09, 0.08 }, { 0.165, 0.176, 0.20 } },
+    hover = { { 0.72, 0.20, 0.16 }, { 0.33, 0.35, 0.39 } },
+    pressed = { { 0.22, 0.06, 0.05 }, { 0.165, 0.176, 0.20 } },
+}
+
+-- Linear: quiet and flat. Near-black, one hairline edge a little lighter than the ground (#23252A), small round corners.
+local function LinearEdged(bg)
+    return { bgFile = bg, edgeFile = LINEAR .. "EdgePanel", edgeSize = 8, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+end
+local LINEAR_KINDS = { panel = LinearEdged(T.WHITE), button = LinearEdged(LINEAR .. "Fill"), box = LinearEdged(T.WHITE), bar = { bgFile = T.WHITE } }
+local LINEAR_WINDOW = { bgFile = T.WHITE, edgeFile = LINEAR .. "EdgeWindow", edgeSize = 16, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+local LINEAR_PALETTE = {
+    WINDOW = { 0.059, 0.063, 0.067 }, PANEL = { 0.078, 0.082, 0.086 }, SURFACE = { 0.11, 0.114, 0.125 },
+    HOVER = { 0.16, 0.17, 0.19 }, BORDER = { 0.137, 0.145, 0.165 }, -- the hairline: #23252A
+    TEXT = { 0.969, 0.973, 0.973 }, DIM = { 0.541, 0.561, 0.596 }, MUTED = { 0.384, 0.40, 0.427 },
+}
+local LINEAR_STATES = {
+    normal = { { 0.11, 0.114, 0.125 }, { 0.17, 0.18, 0.20 }, { 0.969, 0.973, 0.973 } },
+    hover = { { 0.16, 0.17, 0.19 }, { 0.369, 0.416, 0.824 }, { 1, 1, 1 } }, -- the indigo accent on what the mouse is on
+    pressed = { { 0.08, 0.085, 0.095 }, { 0.369, 0.416, 0.824 }, { 0.88, 0.89, 0.90 } },
+}
+local LINEAR_CLOSE = {
+    normal = { { 0.11, 0.114, 0.125 }, { 0.17, 0.18, 0.20 } },
+    hover = { { 0.72, 0.22, 0.22 }, { 0.922, 0.341, 0.341 } },
+    pressed = { { 0.45, 0.12, 0.12 }, { 0.17, 0.18, 0.20 } },
+}
+
+-- Enamel (Graphite): raised graphite, lit from the top left. A near-black edge with small round corners, buttons lit at the top and
+-- shaded at the bottom, ivory text, one electric blue on what the mouse is on.
+local function EnamelEdged(bg)
+    return { bgFile = bg, edgeFile = ENAMEL .. "EdgePanel", edgeSize = 8, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+end
+local ENAMEL_KINDS = { panel = EnamelEdged(T.WHITE), button = EnamelEdged(ENAMEL .. "Fill"), box = EnamelEdged(T.WHITE), bar = { bgFile = ENAMEL .. "Fill" } }
+local ENAMEL_WINDOW = { bgFile = T.WHITE, edgeFile = ENAMEL .. "EdgeWindow", edgeSize = 16, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
+local ENAMEL_PALETTE = {
+    WINDOW = { 0.067, 0.071, 0.078 }, PANEL = { 0.122, 0.125, 0.137 }, SURFACE = { 0.157, 0.161, 0.176 },
+    HOVER = { 0.204, 0.212, 0.231 }, BORDER = { 0.039, 0.039, 0.043 }, -- a near-black edge, as the tiles' shadow side
+    TEXT = { 0.957, 0.945, 0.918 }, DIM = { 0.702, 0.682, 0.643 }, MUTED = { 0.486, 0.467, 0.435 },
+}
+local ENAMEL_STATES = {
+    normal = { { 0.204, 0.212, 0.231 }, { 0.039, 0.039, 0.043 }, { 0.957, 0.945, 0.918 } },
+    hover = { { 0.239, 0.247, 0.267 }, { 0.239, 0.482, 1 }, { 1, 1, 1 } }, -- electric blue on what the mouse is on
+    pressed = { { 0.122, 0.125, 0.137 }, { 0.239, 0.482, 1 }, { 0.88, 0.87, 0.85 } },
+}
+local ENAMEL_CLOSE = {
+    normal = { { 0.204, 0.212, 0.231 }, { 0.039, 0.039, 0.043 } },
+    hover = { { 0.80, 0.16, 0.22 }, { 1, 0.184, 0.294 } },
+    pressed = { { 0.50, 0.10, 0.14 }, { 0.039, 0.039, 0.043 } },
+}
+
+-- What each look changes from Ashen Light. window: its window's backdrop (T.Ornate)
+local LOOKS = {
+    halo = { palette = HALO_PALETTE, states = HALO_STATES, close = HALO_CLOSE, kinds = HALO_KINDS, window = T.HALO_WINDOW, dir = HALO },
+    signal = { palette = SIGNAL_PALETTE, states = SIGNAL_STATES, close = SIGNAL_CLOSE, kinds = SIGNAL_KINDS, window = SIGNAL_WINDOW, dir = SIGNAL },
+    linear = { palette = LINEAR_PALETTE, states = LINEAR_STATES, close = LINEAR_CLOSE, kinds = LINEAR_KINDS, window = LINEAR_WINDOW, dir = LINEAR },
+    enamel = { palette = ENAMEL_PALETTE, states = ENAMEL_STATES, close = ENAMEL_CLOSE, kinds = ENAMEL_KINDS, window = ENAMEL_WINDOW, dir = ENAMEL },
+}
+
 local function Put(into, from)
     for i = 1, #from do
         if type(from[i]) == "table" then Put(into[i], from[i]) else into[i] = from[i] end
@@ -79,19 +162,21 @@ end
 
 -- The look `key` would wear: a chosen one, or with "auto" the one ZodUI_Ellesmere last said (Ashen Light without it).
 function T.SkinFor(key, followed)
-    if key == "ashen" or key == "halo" then return key end
-    return followed == "halo" and "halo" or "ashen"
+    if key == "ashen" or LOOKS[key] then return key end
+    return LOOKS[followed] and followed or "ashen"
 end
 
 -- Puts on a look, in place. Only at login, before any frame is built; Ashen Light is already on.
 function T.ApplySkin(key)
-    if key ~= "halo" or T.skin == "halo" then return end
-    T.skin = "halo"
-    for name, c in pairs(HALO_PALETTE) do Put(T[name], c) end
-    for state, c in pairs(HALO_STATES) do Put(T.STATES[state], c) end
-    for state, c in pairs(HALO_CLOSE) do Put(T.CLOSE_STATES[state], c) end
-    for kind, b in pairs(HALO_KINDS) do KINDS[kind] = b end
-    T.FILL, T.TICK = HALO .. "Fill", HALO .. "Check"
+    local look = LOOKS[key]
+    if not look or T.skin ~= "ashen" then return end
+    T.skin = key
+    for name, c in pairs(look.palette) do Put(T[name], c) end
+    for state, c in pairs(look.states) do Put(T.STATES[state], c) end
+    for state, c in pairs(look.close) do Put(T.CLOSE_STATES[state], c) end
+    for kind, b in pairs(look.kinds) do KINDS[kind] = b end
+    T.FILL, T.TICK = look.dir .. "Fill", look.dir .. "Check"
+    T.FLAT_WINDOW = look.window
     T.NAV_OPEN = { 1, 1, 1 }
     T.LINES = T.BORDER -- the widgets' accent line and glow, dark as the outline
     T.inkDim = "|c" .. T.Hex(T.DIM)
@@ -150,7 +235,7 @@ function T.StyleText(fs, font, size, flags)
     else
         fs:SetTextColor(T.GOLD[1], T.GOLD[2], T.GOLD[3])
     end
-    if font == "GameFontNormalLarge" and T.skin ~= "halo" then -- Halo keeps the game's reading face
+    if font == "GameFontNormalLarge" and T.skin == "ashen" then -- Halo and Signal keep the game's reading face
         local ok = fs:SetFont(TITLE_FONT, size + 2, flags)
         if ok ~= false then return size + 2 end
     end
@@ -179,7 +264,7 @@ local function FitTrim(trim)
     trim.star:SetShown(w >= 420) -- a small window is better without it
 end
 
--- Halo's window: its background and dark round outline on a frame of its own, under the window's parts and 4 px out, so the
+-- Halo's window (and Signal's, square): its background and dark round outline on a frame of its own, under the window's parts and 4 px out, so the
 -- title bar's square corners lie inside the round ones.
 local HALO_OUT = 4
 local function HaloWindow(frame, color, alpha)
@@ -192,14 +277,14 @@ local function HaloWindow(frame, color, alpha)
         back:SetPoint("BOTTOMRIGHT", HALO_OUT, -HALO_OUT)
         back:SetFrameLevel(math.max(0, (frame:GetFrameLevel() or 1) - 1))
         back:EnableMouse(false)
-        back:SetBackdrop(T.HALO_WINDOW)
+        back:SetBackdrop(T.FLAT_WINDOW or T.HALO_WINDOW)
     end
     back:SetBackdropColor(color[1], color[2], color[3], alpha or 1)
     back:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
 end
 
 function T.Ornate(frame, color, alpha)
-    if T.skin == "halo" then return HaloWindow(frame, color, alpha) end
+    if T.skin ~= "ashen" then return HaloWindow(frame, color, alpha) end
     frame:SetBackdrop({ bgFile = MEDIA .. "Panel" })
     frame:SetBackdropColor(color[1], color[2], color[3], alpha or 1)
     if frame.trim then return end
@@ -227,14 +312,14 @@ function T.Glow(parent, color, alpha, layer)
     return g
 end
 
--- A gold line with a diamond in its middle, along the foot of `parent` (Halo: a plain dark line).
+-- A gold line with a diamond in its middle, along the foot of `parent` (Halo, Signal: a plain line in the edge's colour).
 function T.Rule(parent)
     local line = parent:CreateTexture(nil, "OVERLAY")
     line:SetTexture(T.WHITE)
     line:SetHeight(1)
     line:SetPoint("BOTTOMLEFT", 0, 0)
     line:SetPoint("BOTTOMRIGHT", 0, 0)
-    if T.skin == "halo" then -- a dark line, no gem
+    if T.skin ~= "ashen" then -- a plain line, no gem
         line:SetVertexColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
         return line
     end

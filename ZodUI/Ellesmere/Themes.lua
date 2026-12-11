@@ -185,15 +185,183 @@ ns.AddTheme("halo", {
     -- soft: the corners' radius on the unit frames, their auras, the nameplates (and theirs) and the raid and party frames.
     profile = { bar = "sm:Halo Smooth", everyBar = true, border = "solid", borderSize = 2, borderColor = { r = 0.04, g = 0.04, b = 0.05 }, borderAlpha = 0.9,
         soft = { frames = 8, auras = 4, plates = 4, raid = 8 },
-        -- outline: that dark outline round the action buttons, the cooldown icons, the auras and the cast bar too, where they had EUI's
-        -- light grey. cast: the cast bar's fill, EUI's own gold, as the game's (Profile.lua).
-        outline = true, cast = { r = 0.898, g = 0.729, b = 0.267 } },
+        -- outline: that dark outline round the action buttons, the cooldown icons, the auras, the nameplates and the cast bar too, where
+        -- they had EUI's light grey or gold. highlight: the target's and the hovered frame's line, the look's light (its text colour).
+        -- cast: the cast bar, a gradient from violet to amber (Profile.lua).
+        outline = true, highlight = { r = 0.92, g = 0.93, b = 0.95 },
+        cast = { fill = { r = 0.414, g = 0, b = 1 }, to = { r = 1, g = 0.66, b = 0 } } },
 })
 -- A glow in each class's colour, for "By who it is" and "My class"
 for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
     { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
     local theme = ns.themes.halo
     theme.styles[c[1]] = Glow(c[2], { classOf = c[1]:upper() })
+    theme.styleOrder[#theme.styleOrder + 1] = c[1]
+end
+
+-- Signal: the flat look. No portraits, no glow, square corners, bars plain grey until something matters (tools/signal.py).
+-- Its frame lines are optional and hard: a hairline, not a glow.
+local function Line(name, extra)
+    local s = { name = name, kind = "edge", file = M .. "SignalEdge", band = 0.2,
+        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+end
+
+local SIGNAL_GREY = { r = 0.27, g = 0.29, b = 0.32 } -- a healthy bar
+ns.AddTheme("signal", {
+    name = "Signal",
+    defaultStyle = "none",
+    metal = "signal",
+    -- Our portrait medallion is off with it; the profile hides EUI's own too
+    sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
+    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
+    colors = { back = { 0.071, 0.075, 0.086 }, text = { 0.906, 0.914, 0.925 } },
+    color = { 0.03, 0.03, 0.035 },
+    styles = {
+        line = Line("Hairline", { color = { 0.33, 0.35, 0.39 } }),
+        crimson = Line("Red", { color = { 1, 0.29, 0.24 } }),
+        amber = Line("Amber", { color = { 1, 0.69, 0.13 } }),
+        glow = Line("Class line", { class = true }),
+        prism = Line("Class line", { class = true }), -- "By who it is", for a class it has no style for
+    },
+    styleOrder = { "line", "crimson", "amber", "glow" },
+    ringHole = 0.86,
+    ringWidth = 1.03,
+    ringScale = 1.5,
+    bars = { ["Signal Flat"] = M .. "BarSignal" },
+    borders = { ["Signal Line"] = M .. "SignalEdge" },
+    previewBar = M .. "BarSignal",
+    -- A 1 px near-black outline, square (radius 0), the same round the action buttons, icons, auras, nameplates, buff reminders and
+    -- cast bar where EUI had its light grey or gold (outline, as Halo's). highlight: the target's and the hovered frame's line in
+    -- Signal's light (its text colour), not EUI's gold. cast: the player's cast bar one quiet light grey, no gradient.
+    -- signal: what makes it Signal, set by Profile.lua's Signal(): the
+    -- own frames and target in class colour, party and raid bars grey and turning red, the missing health on them small, no portrait,
+    -- an enemy cast amber when you can interrupt it and grey when no one can, raid dispels as a border in the debuff's colour.
+    profile = { bar = "sm:Signal Flat", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0.03, g = 0.03, b = 0.035 }, borderAlpha = 1,
+        soft = { frames = 0, auras = 0, plates = 0, raid = 0 },
+        outline = true, highlight = { r = 0.33, g = 0.35, b = 0.39 }, cast = { fill = { r = 0.80, g = 0.82, b = 0.85 } },
+        signal = { grey = SIGNAL_GREY, red = { r = 0.86, g = 0.20, b = 0.16 }, bg = { r = 0.09, g = 0.098, b = 0.11 },
+            missing = { r = 1, g = 0.42, b = 0.37 }, heal = { r = 0.37, g = 0.83, b = 0.54 },
+            interrupt = { r = 1, g = 0.69, b = 0.13 }, locked = { r = 0.42, g = 0.44, b = 0.47 }, castFill = { r = 0.80, g = 0.82, b = 0.85 } } },
+})
+for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
+    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
+    local theme = ns.themes.signal
+    theme.styles[c[1]] = Line(c[2], { classOf = c[1]:upper() })
+    theme.styleOrder[#theme.styleOrder + 1] = c[1]
+end
+
+-- Linear: the quiet flat look. Near-black, hairline edges with round corners, party and raid bars a soft grey that turns red,
+-- one indigo accent for what you can act on (a cast to interrupt, the target's line), and a status ring by each name (Status.lua).
+-- No portraits and no glow; its frame lines are optional: a hairline with round corners.
+local function Hair(name, extra)
+    local s = { name = name, kind = "edge", file = M .. "LinearEdge", band = 0.2,
+        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+end
+
+local LINEAR_INDIGO = { r = 0.369, g = 0.416, b = 0.824 } -- #5E6AD2
+ns.AddTheme("linear", {
+    name = "Linear",
+    blurb = "Flat and quiet: near-black, hairline edges, round corners, one indigo accent, a status ring by each name",
+    noPortraits = true,
+    statusRing = true, -- Status.lua draws the ring in this look only
+    defaultStyle = "none",
+    metal = "linear",
+    sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
+    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
+    colors = { back = { 0.059, 0.063, 0.067 }, text = { 0.969, 0.973, 0.973 } },
+    color = { 0.137, 0.145, 0.165 },
+    styles = {
+        line = Hair("Hairline", { color = { 0.137, 0.145, 0.165 } }),
+        indigo = Hair("Indigo", { color = { LINEAR_INDIGO.r, LINEAR_INDIGO.g, LINEAR_INDIGO.b } }),
+        crimson = Hair("Red", { color = { 0.922, 0.341, 0.341 } }),
+        glow = Hair("Class line", { class = true }),
+        prism = Hair("Class line", { class = true }),
+    },
+    styleOrder = { "line", "indigo", "crimson", "glow" },
+    ringHole = 0.86,
+    ringWidth = 1.03,
+    ringScale = 1.5,
+    bars = { ["Linear Flat"] = M .. "BarSignal" }, -- the same plain white bar as Signal's, under Linear's name
+    borders = { ["Linear Line"] = M .. "LinearEdge" },
+    previewBar = M .. "BarSignal",
+    -- A 1 px border a little lighter than the frame (#23252A), round corners, the same round the action buttons, icons, auras,
+    -- nameplates, buff reminders and cast bar (outline). highlight: the target's and the hovered frame's line in indigo, the one
+    -- accent. cast: the player's cast bar a quiet grey. signal: the same settings as Signal's (Profile.lua) in Linear's colours:
+    -- own frames and target a mid grey bar (unit: near-white glared in game; Signal's grey on grey read as empty in game), party and raid a dark card that
+    -- turns red (grey: the fill just lighter than the ground, so a tile reads as a card, not a grey block), the missing health in grey, heals in green, an enemy cast
+    -- indigo when you can interrupt it, dispels as a border in the debuff's colour.
+    profile = { bar = "sm:Linear Flat", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0.137, g = 0.145, b = 0.165 }, borderAlpha = 1,
+        soft = { frames = 6, auras = 4, plates = 4, raid = 6 },
+        outline = true, highlight = { r = 0.486, g = 0.525, b = 0.902 }, cast = { fill = { r = 0.541, g = 0.561, b = 0.596 } },
+        signal = { unit = { r = 0.29, g = 0.306, b = 0.337 }, thin = { health = 24, power = 4 }, grey = { r = 0.227, g = 0.239, b = 0.263 }, red = { r = 0.922, g = 0.341, b = 0.341 },
+            bg = { r = 0.078, g = 0.082, b = 0.086 }, bgAlpha = 100, -- the concept's #D0D3D8 and #C5C8CE read as white blocks at EUI's full-tile size: own
+            -- bars a card a step lighter (#4A4E56), raid and party #3A3D43 on #141516 (the concept's card), red #EB5757
+            missing = { r = 0.541, g = 0.561, b = 0.596 }, heal = { r = 0.298, g = 0.718, b = 0.51 },
+            interrupt = LINEAR_INDIGO, locked = { r = 0.384, g = 0.40, b = 0.427 }, castFill = { r = 0.541, g = 0.561, b = 0.596 } } },
+})
+for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
+    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
+    local theme = ns.themes.linear
+    theme.styles[c[1]] = Hair(c[2], { classOf = c[1]:upper() })
+    theme.styleOrder[#theme.styleOrder + 1] = c[1]
+end
+
+-- Enamel (Graphite): raised graphite tiles lit from the top left, a soft shadow under each frame (Shadow.lua), the bars lit at the
+-- top and shaded at the bottom, small round corners. Ivory health turning red, coral and one electric blue for what you can act on.
+local function Glaze(name, extra)
+    local s = { name = name, kind = "edge", file = M .. "EnamelEdge", band = 0.2,
+        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+end
+local ENAMEL_BLUE = { r = 0.239, g = 0.482, b = 1 } -- #3D7BFF
+local ENAMEL_RED = { r = 1, g = 0.184, b = 0.294 } -- #FF2F4B
+ns.AddTheme("enamel", {
+    name = "Enamel",
+    blurb = "Raised graphite tiles with a soft shadow under each frame, ivory bars lit from above, small round corners, coral and one electric blue",
+    noPortraits = true,
+    shadow = { alpha = 0.75 }, -- Shadow.lua draws it in this look only
+    defaultStyle = "none",
+    metal = "enamel",
+    sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
+    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
+    colors = { back = { 0.157, 0.161, 0.176 }, text = { 0.957, 0.945, 0.918 } },
+    color = { 0.039, 0.039, 0.043 },
+    styles = {
+        line = Glaze("Dark edge", { color = { 0.039, 0.039, 0.043 } }),
+        blue = Glaze("Electric blue", { color = { ENAMEL_BLUE.r, ENAMEL_BLUE.g, ENAMEL_BLUE.b } }),
+        coral = Glaze("Coral", { color = { 1, 0.416, 0.271 } }),
+        glow = Glaze("Class line", { class = true }),
+        prism = Glaze("Class line", { class = true }),
+    },
+    styleOrder = { "line", "blue", "coral", "glow" },
+    ringHole = 0.86,
+    ringWidth = 1.03,
+    ringScale = 1.5,
+    bars = { ["Enamel Bevel"] = M .. "BarEnamel" },
+    borders = { ["Enamel Edge"] = M .. "EnamelEdge" },
+    previewBar = M .. "BarEnamel",
+    -- A 1 px near-black edge with small round corners (3), the same round the action buttons, icons, auras, nameplates, buff
+    -- reminders and cast bar (outline). Every bar Enamel Bevel: lit at the top, shaded at the bottom. highlight: the target's and the
+    -- hovered frame's line in electric blue. signal: Signal's settings (Profile.lua) in Enamel's colours: own frames, target and
+    -- focus an ivory bar turning red, party and raid a warm sand bar turning red over a near-black opaque ground, the missing health
+    -- in grey, an enemy cast electric blue when you can interrupt it.
+    profile = { bar = "sm:Enamel Bevel", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0.039, g = 0.039, b = 0.043 }, borderAlpha = 1,
+        soft = { frames = 3, auras = 2, plates = 2, raid = 3 },
+        outline = true, highlight = ENAMEL_BLUE, cast = { fill = { r = 0.937, g = 0.902, b = 0.824 } },
+        signal = { unit = { r = 0.86, g = 0.82, b = 0.74 }, thin = { health = 26, power = 5 }, grey = { r = 0.64, g = 0.61, b = 0.55 }, red = ENAMEL_RED,
+            bg = { r = 0.031, g = 0.035, b = 0.039 }, bgAlpha = 100,
+            missing = { r = 0.70, g = 0.68, b = 0.64 }, heal = { r = 0.42, g = 0.80, b = 0.58 },
+            interrupt = ENAMEL_BLUE, locked = { r = 0.48, g = 0.47, b = 0.44 }, castFill = { r = 0.937, g = 0.902, b = 0.824 } } },
+})
+for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
+    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
+    local theme = ns.themes.enamel
+    theme.styles[c[1]] = Glaze(c[2], { classOf = c[1]:upper() })
     theme.styleOrder[#theme.styleOrder + 1] = c[1]
 end
 
@@ -232,8 +400,8 @@ function ns.UseTheme(key)
     for unit, s in pairs(db.styles) do
         if not Fits(s) then db.styles[unit] = "same" end
     end
-    db.suite.metal = theme.metal or (db.suite.metal == "halo" and "ashen") or db.suite.metal
-    for k, v in pairs(theme.sizes or {}) do db[k] = v end
+    db.suite.metal = theme.metal or ((db.suite.metal == "halo" or db.suite.metal == "signal" or db.suite.metal == "linear" or db.suite.metal == "enamel") and "ashen") or db.suite.metal
+    for k, v in pairs(theme.sizes or {}) do db[k] = Copy(v) end
 end
 
 -- With the extension: the library turns away a file the game does not know by the name it is given.
