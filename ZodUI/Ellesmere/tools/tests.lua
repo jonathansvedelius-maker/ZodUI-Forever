@@ -1136,6 +1136,9 @@ do
     ok(ns.db.theme == "enamel" and printed[#printed]:find("Enamel", 1, true), "/zodeui look: the next, Enamel")
     ok(ns.db.portraits.player == false and ns.db.suite.metal == "enamel", "Enamel the first time: no portraits, its graphite lines")
     Slash("look")
+    ok(ns.db.theme == "tww" and printed[#printed]:find("TWW", 1, true), "/zodeui look: the next, TWW")
+    ok(ns.db.portraits.player == false and ns.db.suite.metal == "signal", "TWW the first time: no portraits, Signal's square lines")
+    Slash("look")
     ok(ns.db.theme == "ashen", "and back round")
     Slash("halo")
     ok(ns.db.theme == "halo", "/zodeui halo")
@@ -1573,6 +1576,49 @@ do
     ok(sr and sr.bgDarkness == 100 and sr.customBgColor.r < 0.05 and sr.dynamicColor100.r > 0.55 and sr.dynamicColor0.r > 0.95, "raid: sand turning red on an opaque near-black ground")
     ok(sd and sd.EllesmereUINameplates.targetBorderColor.b > 0.95 and sd.EllesmereUINameplates.targetBorderColor.r < 0.3, "an electric blue highlight")
     ok(e.import and e.import.profileName == "Enamel", "under its own name")
+end
+
+-- TWW's profile: the player's old "Zodshock v2"
+ns = Load(EUIMock())
+Slash("tww")
+do
+    ok(ns.db.theme == "tww" and ns.db.portraits.player == false, "/zodeui tww: no portraits")
+    local e = ns.EUI
+    function e.DecodeImportString()
+        return { data = { addons = {
+            EllesmereUIUnitFrames = { player = { healthBarTexture = "x", healthHeight = 46, powerHeight = 6, leftTextSize = 12 }, target = {}, focus = {} },
+            EllesmereUIRaidFrames = { cornerRadius = 0, borderTexture = "pixels", party_customFillColor = { r = 1, g = 1, b = 1 } },
+            EllesmereUINameplates = { cornerRadius = 0, targetBorderColor = { r = 0.863, g = 0.655, b = 0.498 }, hoverBorderColor = { r = 0.863, g = 0.655, b = 0.498 } },
+            EllesmereUIResourceBars = { castBar = { fillR = 1, fillG = 1, fillB = 1 } } } } }
+    end
+    Quiet(function() Slash("profile tww") end)
+    local sd = e.encoded and e.encoded.data.addons
+    local up, ut, uf = sd and sd.EllesmereUIUnitFrames.player, sd and sd.EllesmereUIUnitFrames.target, sd and sd.EllesmereUIUnitFrames.focus
+    local sr, np = sd and sd.EllesmereUIRaidFrames, sd and sd.EllesmereUINameplates
+    ok(up and up.healthBarTexture == "sm:TWW Flat" and up.cornerRadius == 0 and up.borderColor.r == 0 and up.borderSize == 1, "TWW: flat bars, square, a 1 px black outline")
+    ok(up and up.healthClassColored == false and up.customFillColor.g > 0.5 and up.customFillColor.r < 0.01 and up.customBgColor.r > up.customBgColor.b
+        and up.customBgAlpha == 60, "own frames: green on a dark warm grey")
+    ok(up and up.frameWidth == 245 and up.healthHeight == 41 and up.powerHeight == 0 and up.leftTextSize == 15 and ut.frameWidth == 245, "the old sizes, no power bar")
+    ok(up and up.castbarClassColored == true and ut.castbarFillColor.r < 0.5 and ut.castbarFillColor.b > 0.99 and uf.frameWidth == 112, "the player's cast bar in class colour, the target's its own; a small focus")
+    ok(up and up.leftTextClassColor == false and up.leftTextColorR == 1 and uf.healthClassColored == true, "white names on the own frames; the focus in class colour")
+    ok(up and up.leftTextContent == "name" and up.rightTextContent == "both" and up.leftTextY == 0 and up.rightTextY == 0 and ut.leftTextY == 0
+        and up.bottomTextBarHeight == 0, "the name and the health inside the bar, not above or below it")
+    ok(uf and uf.centerTextContent == "name" and uf.leftTextContent == "none" and uf.centerTextY == 0, "the focus: its name centred inside")
+    ok(up and up.highlightColor.r == 1 and up.highlightColor.g > 0.6 and up.highlightColor.b == 0, "a gold highlight on the unit frames")
+    ok(sr and sr.customFillColor.g > 0.5 and sr.party_customFillColor.g > 0.5 and sr.party_customFillColor.r < 0.01 and sr.bgDarkness == 70
+        and sr.party_bgDarkness == 70 and sr.nameColorMode == "class" and sr.healthTextMode == "none", "raid and party: green tiles, class names, no health text")
+    ok(sr and sr.frameWidth == 100 and sr.frameHeight == 48 and sr.partyFrameWidth == 170 and sr.partyFrameHeight == 66, "raid and party in the old sizes")
+    ok(sr.powerShowForDPS == true and sr.powerShowForHealer == true and sr.powerHeight == 4 and sr.party_powerShowForDPS == false and sr.party_powerShowForTank == false,
+        "a thin power bar on every raid member, none in the party")
+    ok(np and np.caster.b > 0.99 and np.caster.r < 0.01 and np.questMobColorEnabled and np.questMobColor.r > 0.8 and np.castBar.g > 0.9, "nameplates by the kind of mob")
+    ok(np and np.targetBorderColor.r == 1 and np.targetBorderColor.b == 0, "a gold highlight on the target's nameplate")
+    ok(sr and sr.hoverBorderEnabled and sr.hoverBorderColor.g > 0.6 and sr.hoverBorderColor.b == 0 and sr.party_hoverBorderColor.b == 0, "raid and party: gold on hover")
+    ok(sr and sr.statusColorDead.r > 0.7 and sr.statusColorDead.g < 0.2, "a dead member red")
+    ok(sr and sr.absorbStyle == "striped" and sr.party_absorbStyle == "striped", "absorbs striped, raid and party")
+    ok(sr and sr.namePosition == "none" and sr.customText1Format == "[group]-[name]" and sr.customText1ColorMode == "class"
+        and sr.party_namePosition == nil, "the raid's names as 1-Lamb; the party keeps its own")
+    ok(sd and sd.EllesmereUIResourceBars.castBar.classColored == true, "the player's own cast bar in class colour")
+    ok(e.import and e.import.profileName == "TWW", "under its own name")
 end
 
 print(("%d checks, %d failed"):format(checks, fails))

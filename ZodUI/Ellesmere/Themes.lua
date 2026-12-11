@@ -365,6 +365,66 @@ for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunt
     theme.styleOrder[#theme.styleOrder + 1] = c[1]
 end
 
+-- TWW: the player's own UI from The War Within, from their EUI profile "Zodshock v2" (2026-12-11). Flat green bars on a dark warm
+-- grey, a 1 px black outline, square corners, names in class colour, no portraits; nameplates coloured by the kind of mob. Its suite
+-- lines and ZodUI's own windows are Signal's: flat and square (follows).
+local function Black(name, extra)
+    local s = { name = name, kind = "edge", file = M .. "SignalEdge", band = 0.2,
+        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
+    for k, v in pairs(extra or {}) do s[k] = v end
+    return s
+end
+local function RGB(hex) return { r = tonumber(hex:sub(1, 2), 16) / 255, g = tonumber(hex:sub(3, 4), 16) / 255, b = tonumber(hex:sub(5, 6), 16) / 255 } end
+ns.RGB = RGB
+ns.AddTheme("tww", {
+    name = "TWW",
+    blurb = "Your old retail UI: flat green bars on dark grey, a black outline, names in class colour, nameplates by the kind of mob",
+    noPortraits = true,
+    defaultStyle = "none",
+    metal = "signal",
+    follows = "signal", -- ZodUI's own windows (api.FollowLook): Signal's flat, square skin
+    sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
+    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
+    colors = { back = { 0.196, 0.149, 0.137 }, text = { 1, 1, 1 } },
+    color = { 0, 0, 0 },
+    styles = {
+        line = Black("Black line", { color = { 0, 0, 0 } }),
+        green = Black("Green", { color = { 0.008, 0.514, 0.271 } }),
+        glow = Black("Class line", { class = true }),
+        prism = Black("Class line", { class = true }),
+    },
+    styleOrder = { "line", "green", "glow" },
+    ringHole = 0.86,
+    ringWidth = 1.03,
+    ringScale = 1.5,
+    bars = { ["TWW Flat"] = M .. "BarSignal" }, -- a plain white bar: EUI tints it
+    borders = { ["TWW Line"] = M .. "SignalEdge" },
+    previewBar = M .. "BarSignal",
+    -- outline: black round the action buttons, icons, auras, nameplates, buff reminders and cast bar. highlight: the target's nameplate
+    -- and a hovered frame in gold (#FFA800, the old profile's own). cast: the player's cast bar, then made class coloured by tww. tww: Profile.lua's Tww*(): the profile's own colours and sizes.
+    profile = { bar = "sm:TWW Flat", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0, g = 0, b = 0 }, borderAlpha = 1,
+        soft = { frames = 0, auras = 0, plates = 0, raid = 0 },
+        outline = true, highlight = RGB("ffa800"), cast = { fill = RGB("dcd1a3") },
+        tww = {
+            fill = RGB("028345"), bg = RGB("322623"), bgAlpha = 60, raidBgAlpha = 70, heal = RGB("0bff00"), accent = RGB("ffa800"),
+            dead = RGB("c81d1d"), offline = RGB("666666"),
+            -- Proportions measured in the old screenshots (ElvUI "Zodshock green"): player 260x44 px, party 158x63, raid 93x45
+            own = { width = 245, health = 41 }, small = { width = 112, health = 24 }, -- player and target; target of target and focus
+            party = { width = 170, height = 66 }, raid = { width = 100, height = 48, power = 4 },
+            cast = { target = RGB("7a00ff"), focus = RGB("ffce02") }, -- the player's own in class colour, as in the screenshots
+            plates = { hostile = RGB("631c17"), neutral = RGB("cfb830"), caster = RGB("00feff"), miniboss = RGB("9a34ff"), boss = RGB("da00ff"),
+                questMobColor = RGB("da8328"), castBar = RGB("ebff00"), interruptReady = RGB("eb5933"), castBarUninterruptible = RGB("737373"),
+                enemyInCombat = RGB("ff1818"), tapped = RGB("808080"), focus = RGB("0dd19e"), bgColor = RGB("222222"),
+                customBorderColor = RGB("000000"), borderColor = RGB("111111") },
+        } },
+})
+for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
+    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
+    local theme = ns.themes.tww
+    theme.styles[c[1]] = Black(c[2], { classOf = c[1]:upper() })
+    theme.styleOrder[#theme.styleOrder + 1] = c[1]
+end
+
 -- What belongs to a look, and goes with it when it is left and comes back when it is chosen again. The tint, opacity, effects
 -- and which frames have ornaments are yours, whatever the look.
 local LOOK = { "style", "styles", "slim", "size", "smallSize", "outset", "portraits", "portraitSize", "portraitX", "portraitY",

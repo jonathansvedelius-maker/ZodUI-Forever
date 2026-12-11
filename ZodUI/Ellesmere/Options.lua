@@ -84,8 +84,8 @@ local previews = setmetatable({}, { __mode = "k" })
 
 -- The colours a look's profile gives its frames: its own bar and ground where it sets them
 local function LookColors(theme, r, g, b)
-    local sig = theme.profile and theme.profile.signal
-    local u, bg = sig and sig.unit, sig and sig.bg
+    local sig = theme.profile and (theme.profile.signal or theme.profile.tww)
+    local u, bg = sig and (sig.unit or sig.fill), sig and sig.bg
     if u then r, g, b = u.r, u.g, u.b end
     local back = bg and { bg.r, bg.g, bg.b } or theme.colors.back
     return r, g, b, back
@@ -184,7 +184,7 @@ local function Rebuild()
 end
 
 -- The looks, in the order they came; a look added later (ns.AddTheme) comes after them.
-local LOOK_ORDER = { "ashen", "halo", "signal", "linear", "enamel" }
+local LOOK_ORDER = { "ashen", "halo", "signal", "linear", "enamel", "tww" }
 local BLURB = {
     ashen = "Painted metal, a style for every class, the suite round the screen.",
     halo = "Soft dark outlines with round corners, thin rings, no metal.",

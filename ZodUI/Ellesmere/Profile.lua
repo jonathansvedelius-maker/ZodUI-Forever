@@ -228,6 +228,96 @@ local function SignalCastBar(cb, sig)
     if cb.uninterruptibleR ~= nil then cb.uninterruptibleR, cb.uninterruptibleG, cb.uninterruptibleB = sig.locked.r, sig.locked.g, sig.locked.b end
 end
 
+-- tww (TWW): the player's own EUI profile "Zodshock v2" from The War Within, by EUI's own settings. Unit frames: a flat green bar on a
+-- dark warm grey, names in class colour, no portrait, no power bar on the player and target, the health and its percent as text; each
+-- frame's cast bar in its own colour. Raid and party: the same green filling the tile, names in class colour, no health text, heals on
+-- the way in bright green, a dispellable debuff as a fill. Nameplates: coloured by the kind of mob. Sizes as that profile had them.
+function ns.TwwUnitFrames(data, tw)
+    data.portraitStyle = "none"
+    for _, u in ipairs(ns.UNITS) do
+        local s = data[u[1]]
+        if type(s) == "table" then
+            s.healthClassColored, s.healthColorMode = false, "none"
+            s.customFillColor = C(tw.fill)
+            s.customBgColor, s.customBgAlpha, s.bgClassColored = C(tw.bg), tw.bgAlpha, false
+            -- names in white on the own frames, as in the screenshots; target of target and focus a bar in class colour
+            s.leftTextClassColor, s.rightTextClassColor, s.centerTextClassColor = false, false, false
+            s.leftTextColorR, s.leftTextColorG, s.leftTextColorB = 1, 1, 1
+            s.highlightColor, s.highlightAlpha = C(tw.accent), 1
+            s.portraitStyle = "none"
+            local cast = tw.cast[u[1]]
+            s.castbarClassColored = cast == nil
+            if cast then s.castbarFillColor = C(cast) end
+            if u[1] == "targettarget" or u[1] == "focus" then s.healthClassColored = true end
+            if u[1] == "player" or u[1] == "target" then
+                -- set even when absent: EUI's export may leave out a key still at its default
+                s.frameWidth, s.healthHeight, s.powerHeight = tw.own.width, tw.own.health, 0
+                s.healPrediction = true
+                -- the name left and the health and its percent right, inside the bar (as the screenshots; the profile in use may
+                -- have them above or below it). Set even when absent: the export leaves out a key at its default.
+                s.leftTextContent, s.rightTextContent, s.centerTextContent = "name", "both", "none"
+                s.leftTextX, s.leftTextY, s.rightTextX, s.rightTextY = 4, 0, -4, 0
+                s.leftTextSize, s.rightTextSize = 15, 15
+                s.bottomTextBarHeight = 0
+            elseif u[1] == "focus" or u[1] == "targettarget" then
+                s.frameWidth, s.healthHeight = tw.small.width, tw.small.health
+                s.leftTextContent, s.rightTextContent, s.centerTextContent = "none", "none", "name" -- the name alone, centred inside
+                s.centerTextX, s.centerTextY, s.centerTextSize = 0, 0, 13
+                s.bottomTextBarHeight = 0
+                if u[1] == "focus" then s.healPrediction = true end
+            end
+        end
+    end
+end
+
+function ns.TwwRaidFrames(t, tw)
+    local function Both(key, v) -- the party's own copy too, even where the export left it out: a table each
+        t[key] = v
+        t["party_" .. key] = type(v) == "table" and C(v) or v
+    end
+    Both("healthColorMode", "custom")
+    Both("customFillColor", C(tw.fill))
+    Both("customBgColor", C(tw.bg))
+    t.bgDarkness, t.party_bgDarkness = tw.raidBgAlpha, tw.raidBgAlpha -- EUI's name for the ground's opacity
+    Both("bgClassColored", false)
+    Both("nameColorMode", "class")
+    Both("healthTextMode", "none")
+    Both("healPrediction", true)
+    Both("healPredColor", C(tw.heal))
+    t.dispelOverlay, t.party_dispelOverlay = "fill", "gradient"
+    Both("dispelCustomBorder", false)
+    Both("hoverBorderEnabled", true)
+    Both("hoverBorderColor", C(tw.accent)) -- the gold accent on the hovered member
+    Both("statusColorDead", C(tw.dead))
+    Both("statusColorOffline", C(tw.offline))
+    -- WoW Forever runs a modern client: absorbs are there (UnitGetTotalAbsorbs), shown striped as in the old screenshots
+    Both("absorbStyle", "striped")
+    Both("absorbOpacity", 90)
+    Both("absorbColor", { r = 1, g = 1, b = 1 })
+    -- The raid's names as "1-Lamb": EUI's own name hidden, a custom text of the group and the name in its place, class coloured.
+    -- The raid only: in a party there is no group number.
+    t.namePosition = "none"
+    t.customText1Format, t.customText1Position = "[group]-[name]", "center"
+    t.customText1ColorMode, t.customText1Size = "class", t.nameSize or 12
+    t.customText1OffsetX, t.customText1OffsetY = 0, 0
+    t.nameMaxLength = 4
+    t.frameWidth, t.frameHeight = tw.raid.width, tw.raid.height
+    -- A thin power bar under every raid member, every role, as in the old screenshots; none in the party
+    t.powerShowForHealer, t.powerShowForTank, t.powerShowForDPS = true, true, true
+    t.powerHeight = tw.raid.power
+    t.party_powerShowForHealer, t.party_powerShowForTank, t.party_powerShowForDPS = false, false, false
+    t.partyFrameWidth, t.partyFrameHeight = tw.party.width, tw.party.height
+end
+
+function ns.TwwNameplates(t, tw)
+    for key, c in pairs(tw.plates) do t[key] = C(c) end
+    t.questMobColorEnabled = true
+    t.bgAlpha = 0.7
+    t.customBorderEnabled, t.customBorderTexture, t.customBorderSize = true, "shadow", 2
+    t.healthBarHeight = 17
+    t.textSlotLeft, t.textSlotRight = "enemyName", "healthPercent"
+end
+
 -- The import string for a look's profile, made from the profile in use, or nil and why not.
 function ns.BuildProfile(key)
     local EUI = ns.EUI
@@ -250,6 +340,7 @@ function ns.BuildProfile(key)
     if look.cast then want.EllesmereUIResourceBars = true end
     if look.signal then want.EllesmereUIRaidFrames, want.EllesmereUIResourceBars = true, true end
     if look.highlight then want.EllesmereUINameplates = true end
+    if look.tww then want.EllesmereUIRaidFrames, want.EllesmereUINameplates = true, true end
     local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), want, false, false, nil, false, false, false)
     local payload = exported and EUI.DecodeImportString(exported)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
@@ -271,6 +362,13 @@ function ns.BuildProfile(key)
         ns.SignalUnitFrames(data, look.signal)
         if type(addons.EllesmereUIRaidFrames) == "table" then ns.SignalRaidFrames(addons.EllesmereUIRaidFrames, look.signal) end
         if type(addons.EllesmereUIResourceBars) == "table" then SignalCastBar(addons.EllesmereUIResourceBars.castBar, look.signal) end
+    end
+    if look.tww then
+        ns.TwwUnitFrames(data, look.tww)
+        if type(addons.EllesmereUIRaidFrames) == "table" then ns.TwwRaidFrames(addons.EllesmereUIRaidFrames, look.tww) end
+        if type(addons.EllesmereUINameplates) == "table" then ns.TwwNameplates(addons.EllesmereUINameplates, look.tww) end
+        local rb = type(addons.EllesmereUIResourceBars) == "table" and addons.EllesmereUIResourceBars.castBar
+        if type(rb) == "table" then rb.classColored = true end -- the player's cast bar in class colour
     end
     if look.highlight then Highlight(addons, look.highlight) end
     if look.outline and look.borderColor then -- after the unit frames are themed: their outline is the look's already

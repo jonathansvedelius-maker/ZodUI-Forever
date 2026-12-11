@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.92.0", {
+        "For EllesmereUI: a sixth look, TWW (ZodUI_Ellesmere 0.15.0), the green UI from The War Within. Flat green bars on a dark grey ground with a 1 px black edge and no portraits; your own frames and target with the name and health inside the bar, target of target and focus in class colour, the raid as \"1-Name\" in class colour with a thin power bar, heals on the way in bright green, absorbs striped, a dead member red, gold on the frame under the mouse, and nameplates coloured by kind of enemy. /zodeui tww; /zodeui profile tww for its EllesmereUI profile.",
+    } },
     { "0.91.0", {
         "For EllesmereUI: a fourth look, Linear (ZodUI_Ellesmere 0.14.0). Quiet and flat: near-black frames with a hairline edge a little lighter than the ground and small round corners, your own frames and target as a thin light bar, party and raid as dark cards that turn red as health runs out, one indigo accent for what you can act on (an enemy cast you can interrupt, the target's line), and a small status ring before the player's, the target's, the focus's and each party member's frame: a green tick at full health, a grey ring that fills in eighths, amber under 70%, red under 35%. /zodeui linear; its own EllesmereUI profile with /zodeui profile linear.",
         "For EllesmereUI: a fifth look, Enamel (ZodUI_Ellesmere 0.14.0). Raised graphite: a soft shadow under your frames, the target's, the focus's and each party member's, bars lit at the top and shaded at the bottom, small round corners, ivory health that turns red, an electric blue line on the target and on an enemy cast you can interrupt. /zodeui enamel; /zodeui profile enamel for its EllesmereUI profile.",

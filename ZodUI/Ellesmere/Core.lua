@@ -186,7 +186,7 @@ function ns.Apply()
     if not ns.db then return end
     -- ZodUI's own windows and panels in the same look, when it is set to follow ours (an older ZodUI has no FollowLook)
     local Z = type(ZodUI) == "table" and type(ZodUI.api) == "table" and ZodUI.api
-    if Z and type(Z.FollowLook) == "function" then Z.FollowLook(ns.db.theme) end
+    if Z and type(Z.FollowLook) == "function" then Z.FollowLook(ns.Theme().follows or ns.db.theme) end -- a look may wear another's skin
     ns.OutOfCombat("apply", function()
         ns.CheckProfile()
         ns.ApplyDecor()
@@ -259,8 +259,8 @@ SlashCmdList.ZODUIELLESMERE = function(msg)
     if msg == "effects" then return ns.ShowEffects() end
     local look = msg:match("^look%s*(%a*)$") or (ns.themes[msg] and msg) or (msg == "ashen light" and "ashen")
     if look then
-        if look == "" then look = ({ ashen = "halo", halo = "signal", signal = "linear", linear = "enamel" })[ns.db.theme] or "ashen" end -- the next one
-        if not ns.themes[look] then return ns.Print("looks: ashen, halo, signal, linear, enamel.") end
+        if look == "" then look = ({ ashen = "halo", halo = "signal", signal = "linear", linear = "enamel", enamel = "tww" })[ns.db.theme] or "ashen" end -- the next one
+        if not ns.themes[look] then return ns.Print("looks: ashen, halo, signal, linear, enamel, tww.") end
         ns.UseTheme(look)
         ns.Apply()
         return ns.Print("the look is " .. ns.themes[look].name .. ". /zodeui look switches back.")
@@ -268,7 +268,7 @@ SlashCmdList.ZODUIELLESMERE = function(msg)
     local made = msg:match("^profile%s+(%a+)$") -- /zodeui profile linear: the look's own EllesmereUI profile, made, or made again
     -- from itself with the look's latest settings (Profile.lua, UpdateLookProfile)
     if made then
-        if not ns.themes[made] then return ns.Print("looks: ashen, halo, signal, linear, enamel.") end
+        if not ns.themes[made] then return ns.Print("looks: ashen, halo, signal, linear, enamel, tww.") end
         if InCombatLockdown() then return ns.Print("not in combat.") end
         return ns.UpdateLookProfile(made)
     end
