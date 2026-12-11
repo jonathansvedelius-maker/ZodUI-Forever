@@ -315,7 +315,9 @@ function ns.TwwNameplates(t, tw)
     t.bgAlpha = 0.7
     t.customBorderEnabled, t.customBorderTexture, t.customBorderSize = true, "shadow", 2
     t.healthBarHeight = 17
-    t.textSlotLeft, t.textSlotRight = "enemyName", "healthPercent"
+    -- The same text as the other looks: the level (in its difficulty colour) and the name above the bar, the health percent in it
+    t.textSlotTopLeft, t.textSlotTopLeftLevelDiffOn, t.textSlotTopLeftColorMode = "levelName", true, "custom"
+    t.textSlotLeft, t.textSlotRight = "none", "healthPercentNoSign"
 end
 
 -- The import string for a look's profile, made from the profile in use, or nil and why not.

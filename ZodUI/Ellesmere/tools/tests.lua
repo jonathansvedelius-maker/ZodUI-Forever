@@ -1610,6 +1610,9 @@ do
     ok(sr and sr.frameWidth == 100 and sr.frameHeight == 48 and sr.partyFrameWidth == 170 and sr.partyFrameHeight == 66, "raid and party in the old sizes")
     ok(sr.powerShowForDPS == true and sr.powerShowForHealer == true and sr.powerHeight == 4 and sr.party_powerShowForDPS == false and sr.party_powerShowForTank == false,
         "a thin power bar on every raid member, none in the party")
+    local np = sd.EllesmereUINameplates
+    ok(np and np.textSlotTopLeft == "levelName" and np.textSlotTopLeftLevelDiffOn == true and np.textSlotLeft == "none" and np.textSlotRight == "healthPercentNoSign",
+        "nameplates: level and name above the bar as in the other looks, the health percent in it")
     ok(np and np.caster.b > 0.99 and np.caster.r < 0.01 and np.questMobColorEnabled and np.questMobColor.r > 0.8 and np.castBar.g > 0.9, "nameplates by the kind of mob")
     ok(np and np.targetBorderColor.r == 1 and np.targetBorderColor.b == 0, "a gold highlight on the target's nameplate")
     ok(sr and sr.hoverBorderEnabled and sr.hoverBorderColor.g > 0.6 and sr.hoverBorderColor.b == 0 and sr.party_hoverBorderColor.b == 0, "raid and party: gold on hover")

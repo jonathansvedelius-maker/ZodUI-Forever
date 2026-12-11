@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.92.1", {
+        "For EllesmereUI: TWW's nameplates show the level in its difficulty colour and the name above the bar, and the health percent in it, as in the other looks (ZodUI_Ellesmere 0.15.1). /zodeui profile tww to make its profile again.",
+    } },
     { "0.92.0", {
         "For EllesmereUI: a sixth look, TWW (ZodUI_Ellesmere 0.15.0), the green UI from The War Within. Flat green bars on a dark grey ground with a 1 px black edge and no portraits; your own frames and target with the name and health inside the bar, target of target and focus in class colour, the raid as \"1-Name\" in class colour with a thin power bar, heals on the way in bright green, absorbs striped, a dead member red, gold on the frame under the mouse, and nameplates coloured by kind of enemy. /zodeui tww; /zodeui profile tww for its EllesmereUI profile.",
     } },
