@@ -51,6 +51,7 @@ local function New()
     toast.glow:SetPoint("TOPLEFT", INSET, -INSET)
     toast.glow:SetPoint("BOTTOMRIGHT", -INSET, INSET)
     toast:SetFrameStrata("DIALOG")
+    T.Shadow(toast, 10, 0, 0.45) -- lifts the notice off the game behind it
     toast:SetSize(300, HEIGHT)
     toast.mark = toast:CreateTexture(nil, "ARTWORK")
     toast.mark:SetTexture(T.WHITE)
@@ -119,7 +120,7 @@ function ns.Toast(msg, opts)
     toast:SetHeight(height)
     toast.mark:SetHeight(height - 2 * INSET)
     local general = ns.db and ns.db.general
-    toast.left = (general and general.toastHold or HOLD) + FADE
+    toast.left = math.max(opts and opts.hold or 0, general and general.toastHold or HOLD) + FADE -- opts.hold: at least this long
     if general and general.toastSound and PlaySound then
         pcall(PlaySound, SOUNDKIT and SOUNDKIT.ALARM_CLOCK_WARNING_3 or 12889)
     end
@@ -131,4 +132,17 @@ function ns.Toast(msg, opts)
     Layout(true, toast)
     -- Fades in and rises into its place, slowly enough to catch the eye (0.2 s went by unseen); the others glide down.
     M.Piece(toast, 0, M.SLOW, M.RISE)
+end
+
+-- Something just went away at a click (a right-click removes a row at once): a notice says so, and a click on it
+-- puts it back. undo is the function that does that (none: just the notice). Not said aloud and not kept in the
+-- notice log: it is an answer to the click, not news, so it shows also with notices switched off.
+local UNDO_HOLD = 6
+function ns.Undo(msg, undo)
+    ns.Toast(msg .. (undo and ("  " .. T.Paint("Click to undo", T.DIM)) or ""), { kind = "info", hold = UNDO_HOLD, -- long enough to change your mind
+        hint = undo and "Puts it back as it was." or nil,
+        click = undo and function()
+            if ns.Guard("undo", undo) then ns.Toast("Back as it was.", { kind = "success" }) end
+            ns.Refresh()
+        end or nil })
 end

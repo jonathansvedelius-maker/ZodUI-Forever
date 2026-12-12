@@ -24,7 +24,10 @@ end
 
 local function Finish(why)
     busy = false
-    if button then button.label:SetText("Take all") end
+    if button then
+        -- The button says how it went for a moment: done, or why it stopped.
+        if why then T.Done(button, false, "Stopped") elseif taken > 0 or gold > 0 then T.Done(button, true, "Taken") else T.Busy(button, false) end
+    end
     if taken > 0 or gold > 0 then
         ns.Print("took " .. taken .. (taken == 1 and " item" or " items") .. (gold > 0 and (" and " .. ns.Money(gold)) or "") .. " from the mail"
             .. (why and (". " .. why) or ".") )
@@ -66,7 +69,7 @@ function M:TakeAll()
         return
     end
     busy, taken, gold = true, 0, 0
-    if button then button.label:SetText("Taking...") end
+    if button then T.Busy(button, true, "Taking") end -- locked until it ends: no second run
     Step(Count())
 end
 

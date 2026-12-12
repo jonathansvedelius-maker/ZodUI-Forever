@@ -31,7 +31,7 @@ local M = ns:NewModule("rolls", {
         { type = "check", key = "sound", label = "A sound when you win" },
         { type = "check", key = "say", label = "Say each winner in your chat window" },
         { type = "button", label = "See how it looks", text = "Try it", click = function(m) m:Slash("test") end },
-        { type = "button", label = "Every roll kept so far", text = "Clear", confirm = "Sure? Click again", click = function(m) m:Slash("clear") end },
+        { type = "button", label = "Every roll kept so far", text = "Clear", done = "Cleared", confirm = "Sure? Click again", click = function(m) m:Slash("clear") end },
     },
 })
 
@@ -624,6 +624,7 @@ local function Card(i)
     if cards[i] then return cards[i] end
     local c = T.Panel(stack, T.WINDOW, 0.92)
     c:SetWidth(CARD_W)
+    T.Shadow(c, 10, 0, 0.45)
     c.iconFrame = T.Panel(c, T.SURFACE, 1, "plain")
     c.iconFrame:SetSize(ICON + 2, ICON + 2)
     c.iconFrame:SetPoint("TOPLEFT", 8, -8)

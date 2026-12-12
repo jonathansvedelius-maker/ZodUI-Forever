@@ -63,6 +63,12 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.93.0", {
+        "Buttons say what they did: a tick and Done, Cleared or Restored for a moment after Clear, Start over, Reset or Defaults, and Failed in red when something went wrong. A second click meanwhile does nothing. Take all in the mailbox says Taking... while it works.",
+        "Removed a reminder or a goal, or hid a card from Home, by mistake? The notice that says so puts it back with a click.",
+        "Smoother to use: buttons light up softly under the mouse, those that throw something away turn red, tick boxes and the chosen row in a list are clearer, and - and + grey out at their ends. A soft shadow lifts the windows, notices and roll cards off the game; Settings > General > Soft shadow switches it off. The new shadow needs a restart of the game, not only /reload.",
+        "For EllesmereUI (ZodUI_Ellesmere 0.17.0): the preview in /zodeui shows five party frames under You and Target, and the look and nameplate cards answer the mouse and mark the one in use with a tick.",
+    } },
     { "0.92.2", {
         "For EllesmereUI: a nameplate gallery (ZodUI_Ellesmere 0.16.1). 15 nameplate styles to choose from apart from the look, under Nameplates in /zodeui, with the level and the elite and rare marks on any of them. Your profile's own nameplates are kept: \"The look's own\" brings them back.",
         "For EllesmereUI: TWW's party and raid names and health percent are easier to read: the name at the top, the percent in orange in the middle. /zodeui profile tww to make its profile again.",

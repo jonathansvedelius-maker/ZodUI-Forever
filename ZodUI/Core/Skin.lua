@@ -246,13 +246,48 @@ end
 -- Parts
 ---------------------------------------------------------------------------
 
--- Puts a button in a state: "normal", "hover", "pressed" or "off".
+-- What a button does, as the colour it turns under the mouse (b.variant): "danger" throws something away (red; a
+-- button with b.confirm is one), "primary" confirms or adds (green). The fill takes a little of the colour, the
+-- edge all of it, in every look; at rest a button looks like any other.
+local VARIANT = { danger = "RED", primary = "GREEN" }
+local function Variant(b, state, fill, edge)
+    local key = VARIANT[b.variant or (b.confirm and "danger")]
+    if not key or (state ~= "hover" and state ~= "pressed") then return fill, edge end
+    local c, k = T[key], state == "pressed" and 0.22 or 0.32
+    return { fill[1] + (c[1] - fill[1]) * k * 0.6, fill[2] + (c[2] - fill[2]) * k * 0.6, fill[3] + (c[3] - fill[3]) * k * 0.6 }, c
+end
+
+local function Paint(b, f, e)
+    b:SetBackdropColor(f[1], f[2], f[3], 1)
+    b:SetBackdropBorderColor(e[1], e[2], e[3], 1)
+end
+
+-- Puts a button in a state: "normal", "hover", "pressed" or "off". Hover and back fade over Motion.FAST, from the
+-- colours it shows now; a press and greying out are at once, so a click never feels late.
 function T.ButtonState(b, state)
     if not b.SetBackdropColor then return end
     local s = (b.states or T.STATES)[state]
-    b:SetBackdropColor(s[1][1], s[1][2], s[1][3], 1)
-    b:SetBackdropBorderColor(s[2][1], s[2][2], s[2][3], 1)
+    local fill, edge = Variant(b, state, s[1], s[2])
     b.label:SetPoint("CENTER", 0, state == "pressed" and -1 or 0)
+    local M, from = ns.Motion, b.shownColors
+    b.shownColors = b.shownColors or {}
+    local to = b.shownColors
+    if not (M and from and (state == "hover" or state == "normal")) then
+        if M then M.Stop(b, "state") end
+        to[1], to[2], to[3], to[4], to[5], to[6] = fill[1], fill[2], fill[3], edge[1], edge[2], edge[3]
+        Paint(b, fill, edge)
+        return
+    end
+    local a = { to[1], to[2], to[3], to[4], to[5], to[6] } -- where it is now
+    local f2, e2 = {}, {}
+    M.Tween(b, "state", 0, 1, function(p)
+        for i = 1, 3 do
+            f2[i] = a[i] + (fill[i] - a[i]) * p
+            e2[i] = a[i + 3] + (edge[i] - a[i + 3]) * p
+            to[i], to[i + 3] = f2[i], e2[i]
+        end
+        Paint(b, f2, e2)
+    end, { dur = M.FAST, ease = "smooth" })
 end
 
 -- The ornate frame round a window. It is drawn outside the window's own edge, so no page loses any room to it.
@@ -283,7 +318,38 @@ local function HaloWindow(frame, color, alpha)
     back:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
 end
 
+-- A soft shadow round `frame`, under it and fading out `size` px (default 14) from `out` px outside its edge (default
+-- 0: what the frame draws outside itself, Halo's outline, lies over it). One frame of its own, drawn once; it takes no
+-- mouse and costs nothing per frame. Lifts a window or a notice off the game behind it.
+-- Settings > General > Soft shadow (general.shadow) shows or hides them all at once (T.ApplyShadow).
+local SHADOW = { edgeFile = "Interface\\AddOns\\ZodUI\\Media\\Shadow", edgeSize = 14 }
+local shadows = setmetatable({}, { __mode = "k" })
+local function ShadowOn() return not (ns.db and ns.db.general and ns.db.general.shadow == false) end
+function T.ApplyShadow()
+    for sh in pairs(shadows) do sh:SetShown(ShadowOn()) end
+end
+function T.Shadow(frame, size, out, alpha)
+    if frame.shadow then return frame.shadow end
+    size, out = size or 14, out or 0
+    local sh = CreateFrame("Frame", nil, frame, "BackdropTemplate")
+    sh:SetPoint("TOPLEFT", -(size + out), size + out)
+    sh:SetPoint("BOTTOMRIGHT", size + out, -(size + out))
+    sh:SetFrameLevel(math.max(0, (frame:GetFrameLevel() or 1) - 1))
+    sh:EnableMouse(false)
+    if size ~= SHADOW.edgeSize then
+        sh:SetBackdrop({ edgeFile = SHADOW.edgeFile, edgeSize = size })
+    else
+        sh:SetBackdrop(SHADOW)
+    end
+    sh:SetBackdropBorderColor(0, 0, 0, alpha or 0.5)
+    sh:SetShown(ShadowOn())
+    shadows[sh] = true
+    frame.shadow = sh
+    return sh
+end
+
 function T.Ornate(frame, color, alpha)
+    T.Shadow(frame, 16, T.skin ~= "ashen" and HALO_OUT or 4, 0.55)
     if T.skin ~= "ashen" then return HaloWindow(frame, color, alpha) end
     frame:SetBackdrop({ bgFile = MEDIA .. "Panel" })
     frame:SetBackdropColor(color[1], color[2], color[3], alpha or 1)

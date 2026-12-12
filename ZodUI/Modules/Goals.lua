@@ -142,14 +142,23 @@ function M:Add(text, want)
     return true, "Added: " .. ns.Comma(want) .. " " .. name .. "."
 end
 
+-- Returns a function that puts it back as it was (ns.Undo).
 function M:Remove(id)
-    if id == "gold" then ns.chardb.goldGoal, ns.chardb.goldDone = nil, nil end
-    if id == "level" then ns.chardb.levelGoal, ns.chardb.levelDone = nil, nil end
-    local list = List()
+    local c = ns.chardb
+    local gold, goldDone, level, levelDone = c.goldGoal, c.goldDone, c.levelGoal, c.levelDone
+    if id == "gold" then c.goldGoal, c.goldDone = nil, nil end
+    if id == "level" then c.levelGoal, c.levelDone = nil, nil end
+    local list, gone = List(), {}
     for i = #list, 1, -1 do
-        if list[i].id == id then table.remove(list, i) end
+        if list[i].id == id then gone[#gone + 1] = { i, table.remove(list, i) } end
     end
     ns.Refresh()
+    return function()
+        if id == "gold" then c.goldGoal, c.goldDone = gold, goldDone end
+        if id == "level" then c.levelGoal, c.levelDone = level, levelDone end
+        local now = List()
+        for k = #gone, 1, -1 do table.insert(now, math.min(gone[k][1], #now + 1), gone[k][2]) end
+    end
 end
 
 -- Removes the goals that are reached. Returns how many.
@@ -295,15 +304,15 @@ ns.AddPage({
             page.list.selected = id
             page:Refresh()
         end
-        page.list.onRightClick = function(id) -- right-click: gone at once
-            M:Remove(id)
+        page.list.onRightClick = function(id) -- right-click: gone at once, with a notice that takes it back
+            ns.Undo("Goal removed.", M:Remove(id))
             if page.list.selected == id then page.list.selected = nil end
             message = ""
             page:Refresh()
         end
         page.remove = T.Button(body, "Remove this goal", 150, function()
             if page.list.selected then
-                M:Remove(page.list.selected)
+                ns.Undo("Goal removed.", M:Remove(page.list.selected))
                 page.list.selected = nil
                 message = ""
                 page:Refresh()

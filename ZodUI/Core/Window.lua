@@ -12,7 +12,7 @@ local M = ns.Motion
 --   { type = "check",  key, label, tip }
 --   { type = "step",   key, label, min, max, step, format = function(value) }
 --   { type = "cycle",  key, label, choices = { { value, label } ... } }
---   { type = "button", label, text, click = function(module) }
+--   { type = "button", label, text, click = function(module), done, confirm, variant }  done: what it says for a moment after ("Cleared"); variant: "danger" or "primary"
 --   { type = "header", label }
 --   { type = "note",   text, lines }         text: a string, or a function giving one ("" hides the note)
 
@@ -637,8 +637,10 @@ local function Card(parent, i)
     card:SetScript("OnMouseUp", function(self, mouse) -- right-click hides the card
         if mouse ~= "RightButton" or not self.key then return end
         ns.db.general.hiddenCards = ns.db.general.hiddenCards or {}
-        ns.db.general.hiddenCards[self.key] = true
-        ns.Print("the " .. self.key .. " card is hidden. Settings > General shows it again.")
+        local key = self.key
+        ns.db.general.hiddenCards[key] = true
+        ns.Print("the " .. key .. " card is hidden. Settings > General shows it again.")
+        ns.Undo("Card hidden from Home.", function() ns.db.general.hiddenCards[key] = nil end)
         ns.Refresh()
     end)
     return card
@@ -829,13 +831,14 @@ local general = {
         { type = "check", key = "nextUp", label = "A Next up card on Home with what wants doing now" },
         { type = "check", key = "combatClose", label = "Close the window when a fight starts" },
         { type = "check", key = "motion", label = "Animations: windows rise in, rows lift in, numbers count", tip = "Off: everything is at once where it ends up." },
+        { type = "check", key = "shadow", label = "Soft shadow under windows, notices and roll cards", tip = "Lifts what floats over the game off it. Off: flat, as before." },
         { type = "check", key = "hideOff", label = "Leave the pages of modules that are off out of the list" },
         { type = "check", key = "toasts", label = "Show alerts as ZodUI notices (off: the game's red error text)" },
         { type = "step", key = "toastHold", label = "How long a notice stays", min = 2, max = 15, step = 1, format = function(v) return v .. " s" end },
         { type = "check", key = "toastSound", label = "Play a sound with each notice" },
         { type = "check", key = "speak", label = "Read notices aloud (text to speech)", tip = "The game's text to speech; its voice and speed are under Options > Accessibility." },
         { type = "button", label = "See what a notice looks like", text = "Show one", click = function() SlashCmdList["ZODUI"]("test") end },
-        { type = "button", label = "Cards you hid from Home", text = "Show all", click = function()
+        { type = "button", label = "Cards you hid from Home", text = "Show all", done = "Shown", click = function()
             ns.db.general.hiddenCards = {}
             ns.Print("every card is back on Home.")
             ns.Refresh()
@@ -844,7 +847,7 @@ local general = {
         { type = "check", key = "minimap", label = "Show the minimap button" },
         { type = "check", key = "welcome", label = "Say in chat that ZodUI loaded" },
         { type = "button", label = "Move the notices, the info bar and the coordinates", text = "Unlock", click = function() SlashCmdList["ZODUI"]("unlock") end },
-        { type = "button", label = "Window positions", text = "Reset", click = function() SlashCmdList["ZODUI"]("reset") end },
+        { type = "button", label = "Window positions", text = "Reset", done = "Reset", click = function() SlashCmdList["ZODUI"]("reset") end },
         { type = "button", label = "Your settings as text, to keep or share", text = "Export", click = function() SlashCmdList["ZODUI"]("export") end },
         { type = "button", label = "Take over settings from a text", text = "Import", click = function() SlashCmdList["ZODUI"]("import") end },
     },
@@ -853,6 +856,7 @@ local general = {
         if key == "minimap" and ns.UpdateMinimap then ns.UpdateMinimap() end
         if key == "scale" or key == "alpha" then ns.ApplyScale() end
         if key == "motion" then ns.Motion.enabled = ns.db.general.motion and true or false end
+        if key == "shadow" then T.ApplyShadow() end
     end,
 }
 
@@ -896,18 +900,24 @@ local function BuildOptions(holder, mod)
         elseif opt.type == "step" then
             Label(opt.label)
             local value = T.Text(holder, "GameFontHighlightSmall")
+            local minus, plus
             local function Show()
                 local v = mod.db[opt.key]
                 value:SetText(opt.format and opt.format(v) or tostring(v))
+                -- At an end, that end's button greys: a click there would do nothing.
+                if minus then
+                    T.Off(minus, (v or opt.min) <= opt.min, "This is the lowest it goes.")
+                    T.Off(plus, (v or opt.min) >= opt.max, "This is the highest it goes.")
+                end
             end
             local function Step(dir)
                 local v = (mod.db[opt.key] or opt.min) + dir * (opt.step or 1)
                 Changed(opt, math.min(opt.max, math.max(opt.min, v)))
                 Show()
             end
-            local minus = T.Button(holder, "-", 24, function() Step(-1) end)
+            minus = T.Button(holder, "-", 24, function() Step(-1) end)
             minus:SetPoint("TOPLEFT", OPT_W - 170, -y)
-            local plus = T.Button(holder, "+", 24, function() Step(1) end)
+            plus = T.Button(holder, "+", 24, function() Step(1) end)
             plus:SetPoint("TOPLEFT", OPT_W - 24, -y)
             value:SetPoint("TOPLEFT", OPT_W - 142, -y - 5)
             value:SetWidth(114)
@@ -934,11 +944,14 @@ local function BuildOptions(holder, mod)
             y = y + 28
         elseif opt.type == "button" then
             Label(opt.label)
-            local b = T.Button(holder, opt.text, 170, function()
-                ns.Guard(mod.key .. " button", opt.click, mod)
+            local b = T.Button(holder, opt.text, 170, function(self)
+                local ok = ns.Guard(mod.key .. " button", opt.click, mod)
+                -- opt.done: what the button says for a moment once it has done its work ("Cleared"); a failure says so.
+                if opt.done or not ok then T.Done(self, ok, ok and opt.done or nil) end
                 ns.Refresh()
             end)
             b.confirm = opt.confirm -- one that throws something away asks first
+            b.variant = opt.variant
             b:SetPoint("TOPLEFT", OPT_W - 170, -y)
             y = y + 28
         elseif opt.type == "header" then
@@ -966,7 +979,7 @@ local function BuildOptions(holder, mod)
     if mod.defaults and mod.options and #mod.options > 0 then
         y = y + 6
         Label("Put this module's settings back as they came")
-        local b = T.Button(holder, "Defaults", 170, function()
+        local b = T.Button(holder, "Defaults", 170, function(self)
             for k, v in pairs(mod.defaults) do
                 if k ~= "enabled" and type(v) ~= "table" and mod.db[k] ~= v then -- lists and positions are yours, not settings
                     mod.db[k] = v
@@ -975,6 +988,7 @@ local function BuildOptions(holder, mod)
             end
             for _, fn in ipairs(holder.sync) do fn() end
             ns.Print(mod.title .. ": the settings are back as they came.")
+            T.Done(self, true, "Restored")
             ns.Refresh()
         end)
         b:SetPoint("TOPLEFT", OPT_W - 170, -y)

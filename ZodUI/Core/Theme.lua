@@ -174,19 +174,20 @@ function T.Button(parent, label, width, onClick)
         if self.onLeave then self.onLeave(self) end -- a plugin's buttons
     end)
     T.ButtonState(b, "normal")
-    b:SetScript("OnMouseDown", function(self) if not self.off then T.ButtonState(self, "pressed") end end)
+    b:SetScript("OnMouseDown", function(self) if not (self.off or self.locked) then T.ButtonState(self, "pressed") end end)
     b:SetScript("OnMouseUp", function(self)
         if not self.off then T.ButtonState(self, self:IsMouseOver() and "hover" or "normal") end
     end)
     -- b.confirm = "Sure?": a button that throws something away asks first. The first click
     -- changes its label to that question; only a second click within a few seconds goes through.
     b:SetScript("OnClick", function(self, ...)
-        if self.off then return end -- T.Off: greyed, it says in its tip why
+        if self.off or self.locked then return end -- T.Off: greyed, it says in its tip why; locked: T.Busy or T.Done
         if self.confirm then
             if not (self.armed and GetTime() - self.armed < 4) then
                 self.armed, self.plain = GetTime(), self.label:GetText()
                 self.label:SetText(self.confirm)
                 self.label:SetTextColor(T.RED[1], T.RED[2], T.RED[3])
+                T.ButtonState(self, "hover") -- danger's red edge stays while it waits for the second click
                 return
             end
             T.Disarm(self)
@@ -216,9 +217,9 @@ function T.Off(b, off, why)
     b.off = off or nil
     if was ~= b.off then T.ButtonState(b, off and "off" or "normal") end
     if off then
-        b.label:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3])
+        if not b.locked then b.label:SetTextColor(T.MUTED[1], T.MUTED[2], T.MUTED[3]) end
         b.tip = why
-    elseif not b.armed then
+    elseif not (b.armed or b.locked) then
         b.label:SetTextColor(T.TEXT[1], T.TEXT[2], T.TEXT[3])
         b.tip = nil
     end
@@ -230,6 +231,55 @@ function T.Disarm(b)
     b.label:SetText(b.plain or "")
     local c = T.TEXT
     b.label:SetTextColor(c[1], c[2], c[3])
+end
+
+-- What a button says about what it just did, for a moment, then its own label again. ok = false: it failed (red).
+-- The button takes no click meanwhile, so a second click cannot do it twice. text: the words (default "Done").
+local DONE_FOR = 1.4
+local function Inline(tex, color, size)
+    return string.format("|T%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t ", tex, size, size,
+        math.floor(color[1] * 255), math.floor(color[2] * 255), math.floor(color[3] * 255))
+end
+T.Inline = Inline
+
+local function Restore(b)
+    b.locked, b.feedback = nil, nil
+    if ns.Motion then ns.Motion.Pulse(b.label, false) end
+    if b.plainLabel then b.label:SetText(b.plainLabel) end
+    b.plainLabel = nil
+    local c = b.off and T.MUTED or T.TEXT
+    b.label:SetTextColor(c[1], c[2], c[3])
+    T.ButtonState(b, b.off and "off" or (b:IsMouseOver() and "hover" or "normal"))
+end
+
+function T.Done(b, ok, text)
+    if not (b and b.label) then return end
+    if b.armed then T.Disarm(b) end
+    if ns.Motion then ns.Motion.Pulse(b.label, false) end
+    b.plainLabel = b.plainLabel or b.label:GetText()
+    local c = ok == false and T.RED or T.GREEN
+    local token = {}
+    b.locked, b.feedback = true, token
+    b.label:SetText((ok == false and "" or Inline(T.TICK, c, 12)) .. (text or (ok == false and "Failed" or "Done")))
+    b.label:SetTextColor(c[1], c[2], c[3])
+    if ns.Motion then ns.Motion.Pop(b.label, 1.12) end
+    ns.After(DONE_FOR, function() if b.feedback == token then Restore(b) end end)
+end
+
+-- Something that takes a while: the button says so (text, default "Working"), breathes, and takes no click until
+-- T.Busy(b, false) or T.Done(b, ...) ends it.
+function T.Busy(b, on, text)
+    if not (b and b.label) then return end
+    if not on then
+        if b.feedback == "busy" then Restore(b) end
+        return
+    end
+    if b.armed then T.Disarm(b) end
+    b.plainLabel = b.plainLabel or b.label:GetText()
+    b.locked, b.feedback = true, "busy"
+    b.label:SetText((text or "Working") .. "...")
+    b.label:SetTextColor(T.DIM[1], T.DIM[2], T.DIM[3])
+    if ns.Motion then ns.Motion.Pulse(b.label, true, 0.5, 1, 1.2) end
 end
 
 function T.ShowTip(owner, title, text)
@@ -262,18 +312,33 @@ function T.Check(parent, label, width, onChange)
         self.checked = v and true or false
         self.tick:SetShown(self.checked)
     end
+    -- Greyed while it does not apply (off = true), with why in its tooltip; a click does nothing then.
+    function b:SetOff(off, why)
+        self.off = off or nil
+        self.offTip = off and why or nil
+        self:SetAlpha(off and 0.45 or 1)
+    end
     b:SetChecked(false)
     b:SetScript("OnClick", function(self)
+        if self.off then return end
         self:SetChecked(not self.checked)
+        if self.checked and ns.Motion then ns.Motion.Pop(self.tick, 1.35) end -- the tick lands, it does not just appear
         if onChange then onChange(self.checked) end
     end)
     b:SetScript("OnEnter", function(self)
-        self.box:SetBackdropBorderColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
-        if self.tip then T.ShowTip(self, nil, self.tip) end
+        local tip = self.off and self.offTip or self.tip
+        if not self.off then
+            self.box:SetBackdropBorderColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
+            self.box:SetBackdropColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 1)
+            self.label:SetTextColor(1, 1, 1)
+        end
+        if tip then T.ShowTip(self, nil, tip) end
     end)
     b:SetScript("OnLeave", function(self)
         self.box:SetBackdropBorderColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 1)
-        if self.tip then T.HideTip() end
+        self.box:SetBackdropColor(T.SURFACE[1], T.SURFACE[2], T.SURFACE[3], 1)
+        self.label:SetTextColor(T.TEXT[1], T.TEXT[2], T.TEXT[3])
+        T.HideTip()
     end)
     return b
 end
@@ -575,6 +640,13 @@ function T.Table(parent, columns, width, height, rowHeight, noSort)
         row.bg:SetAllPoints(row)
         row.bg:SetTexture(T.WHITE)
         row.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 0)
+        -- The chosen row also gets the accent's mark on its left, as the page list does: not only a shade.
+        row.mark = row:CreateTexture(nil, "ARTWORK")
+        row.mark:SetTexture(T.WHITE)
+        row.mark:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
+        row.mark:SetPoint("TOPLEFT", 0, 0)
+        row.mark:SetSize(2, ROW)
+        row.mark:Hide()
         row.cells = Cells(row, "GameFontHighlightSmall")
         row:SetScript("OnEnter", function(self)
             if tbl.onClick and self.data ~= tbl.selected then self.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 0.6) end
@@ -637,6 +709,7 @@ function T.Table(parent, columns, width, height, rowHeight, noSort)
             end
             local on = self.selected ~= nil and cells.data == self.selected
             row.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], on and 1 or 0)
+            row.mark:SetShown(on)
             row:Show()
         end
         for i = #rows + 1, #self.rows do self.rows[i]:Hide() end

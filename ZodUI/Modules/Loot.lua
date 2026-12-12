@@ -13,7 +13,7 @@ local M = ns:NewModule("loot", {
             { 3, "Blue and better" }, { 4, "Purple and better" } } },
         { type = "cycle", key = "minQuality", label = "List", choices = { { 0, "Everything" }, { 1, "White and better" },
             { 2, "Green and better" }, { 3, "Blue and better" } } },
-        { type = "button", label = "This session's loot", text = "Clear", click = function(m) m:Reset() end },
+        { type = "button", label = "This session's loot", text = "Clear", done = "Cleared", variant = "danger", click = function(m) m:Reset() end },
     },
 })
 

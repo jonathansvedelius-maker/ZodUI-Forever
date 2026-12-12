@@ -83,12 +83,20 @@ local function Until(hour, minute)
     return math.ceil(left / 60)
 end
 
+-- Returns a function that puts it back where it was (ns.Undo).
 function M:Remove(entry)
-    local list = List()
+    local list, at = List(), nil
     for i = #list, 1, -1 do
-        if list[i] == entry then table.remove(list, i) end
+        if list[i] == entry then
+            table.remove(list, i)
+            at = i
+        end
     end
     ns.Refresh()
+    return at and function()
+        local now = List()
+        table.insert(now, math.min(at, #now + 1), entry)
+    end
 end
 
 -- /zod remind 20 check the auction
@@ -255,14 +263,14 @@ ns.AddPage({
             page.list.selected = entry
             page:Refresh()
         end
-        page.list.onRightClick = function(entry) -- right-click: gone at once
-            M:Remove(entry)
+        page.list.onRightClick = function(entry) -- right-click: gone at once, with a notice that takes it back
+            ns.Undo("Reminder removed: " .. tostring(entry.text or ""), M:Remove(entry))
             if page.list.selected == entry then page.list.selected = nil end
             page:Refresh()
         end
         page.remove = T.Button(body, "Remove this one", 150, function()
             if page.list.selected then
-                M:Remove(page.list.selected)
+                ns.Undo("Reminder removed: " .. tostring(page.list.selected.text or ""), M:Remove(page.list.selected))
                 page.list.selected = nil
                 page:Refresh()
             end

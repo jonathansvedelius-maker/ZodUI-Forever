@@ -12,7 +12,7 @@ local M = ns:NewModule("gold", {
             { 1000000, "Every 100 gold" }, { 10000000, "Every 1,000 gold" } } },
         { type = "step", key = "keepDays", label = "Days of history to keep", min = 14, max = 365, step = 7,
             format = function(v) return v .. " days" end },
-        { type = "button", label = "The day-by-day ledger", text = "Clear", confirm = "Sure? Click again", click = function()
+        { type = "button", label = "The day-by-day ledger", text = "Clear", done = "Cleared", confirm = "Sure? Click again", click = function()
             if ns.db.gold then ns.db.gold.days = {} end
             ns.Print("the day-by-day gold ledger is cleared.")
         end },

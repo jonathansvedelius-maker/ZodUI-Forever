@@ -135,9 +135,51 @@ local function PaintMock(f, side)
     end
 end
 
+-- The party: five small frames under the player and the target, in the party's thinner ornament
+local PARTY = { { "Tank", "WARRIOR" }, { "Healer", "PRIEST" }, { "Mage", "MAGE" }, { "Rogue", "ROGUE" }, { "Druid", "DRUID" } }
+local PARTY_W, PARTY_H, PARTY_GAP = 92, 36, 12
+
+local function PartyMock(parent, name, class)
+    local k = RAID_CLASS_COLORS and RAID_CLASS_COLORS[class]
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(PARTY_W, PARTY_H)
+    f.r, f.g, f.b = k and k.r or 0.5, k and k.g or 0.5, k and k.b or 0.5
+    f.back = f:CreateTexture(nil, "BACKGROUND")
+    f.back:SetAllPoints(f)
+    f.bar = f:CreateTexture(nil, "ARTWORK")
+    f.bar:SetPoint("TOPLEFT")
+    f.bar:SetPoint("BOTTOMRIGHT", 0, 4)
+    f.power = f:CreateTexture(nil, "ARTWORK")
+    f.power:SetPoint("BOTTOMLEFT")
+    f.power:SetPoint("TOPRIGHT", f, "BOTTOMRIGHT", 0, 3)
+    f.power:SetVertexColor(0.2, 0.45, 0.9)
+    f.text = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    f.text:SetPoint("CENTER", 0, 2)
+    f.text:SetText(name)
+    f.ornament = ns.NewOrnament(f)
+    return f
+end
+
+local function PaintPartyMock(f)
+    local db, theme = ns.db, ns.Theme()
+    local r, g, bl, b = LookColors(theme, f.r, f.g, f.b)
+    local t = theme.colors.text
+    f.back:SetColorTexture(b[1], b[2], b[3], 0.95)
+    f.bar:SetTexture(theme.previewBar)
+    f.bar:SetVertexColor(r, g, bl)
+    f.power:SetTexture(theme.previewBar)
+    f.text:SetTextColor(t[1], t[2], t[3])
+    if db.enabled and db.units.party then
+        ns.PaintOrnament(f.ornament, f, f:GetFrameLevel() + 2, ns.PARTY_LIMIT, "party")
+    else
+        f.ornament:Hide()
+    end
+end
+
 local function PaintPreview(p)
     PaintMock(p.player, "LEFT")
     PaintMock(p.target, "RIGHT")
+    for _, f in ipairs(p.party) do PaintPartyMock(f) end
     if ns.db.enabled and ns.db.suite.on then ns.PaintPiece(p.pendant, 56) else p.pendant:Hide() end
 end
 
@@ -147,18 +189,25 @@ function ns.RefreshPreviews()
     end
 end
 
-local HEADER_H = 120
+local HEADER_H = 176
 local function BuildHeader(header, width)
     local p = CreateFrame("Frame", nil, header)
     p:SetPoint("TOPLEFT")
     p:SetSize(width, HEADER_H)
     p:SetClipsChildren(true) -- a large portrait stays inside
     p.player = Mock(p, "You", 0.25, 0.70, 0.25, "player")
-    p.player:SetPoint("RIGHT", p, "CENTER", -40, 0)
+    p.player:SetPoint("RIGHT", p, "TOP", -40, -56)
     p.target = Mock(p, "Target", 0.75, 0.18, 0.14, "target")
-    p.target:SetPoint("LEFT", p, "CENTER", 40, 0)
+    p.target:SetPoint("LEFT", p, "TOP", 40, -56)
     p.pendant = ns.NewPiece(p, "pendant") -- the suite's metal and gem
-    p.pendant:SetPoint("CENTER")
+    p.pendant:SetPoint("CENTER", p, "TOP", 0, -56)
+    p.party = {}
+    local row = #PARTY * PARTY_W + (#PARTY - 1) * PARTY_GAP
+    for i, m in ipairs(PARTY) do
+        local f = PartyMock(p, m[1], m[2])
+        f:SetPoint("TOPLEFT", p, "TOP", -row / 2 + (i - 1) * (PARTY_W + PARTY_GAP), -112)
+        p.party[i] = f
+    end
     previews[p] = true
     p:SetScript("OnShow", PaintPreview)
     PaintPreview(p)
@@ -382,6 +431,37 @@ local function Font(parent, size, r, g, b, a)
     return fs
 end
 
+-- How a card answers the mouse, the same on look cards and nameplate cards: the accent's edge under the mouse
+-- (the one in use brighter), a darker ground while pressed, and "In use" with a tick, so the choice is not
+-- told by colour alone. tip(c) fills the tooltip; click runs on release over the card.
+local IN_USE = "|TInterface\\RAIDFRAME\\ReadyCheck-Ready:13:13:0:0|t In use"
+local function CardStates(c, active, tip, click)
+    local PP = EllesmereUI.PanelPP
+    local ar, ag, ab = Accent()
+    local function Edge(a, accent)
+        if not (PP and PP.SetBorderColor) then return end
+        if accent then PP.SetBorderColor(c, ar, ag, ab, a) else PP.SetBorderColor(c, 1, 1, 1, a) end
+    end
+    local rest = active and 0.35 or 0.22
+    c:SetScript("OnEnter", function()
+        Edge(active and 1 or 0.55, true)
+        c.bg:SetColorTexture(0, 0, 0, rest + 0.08)
+        if tip and GameTooltip then
+            GameTooltip:SetOwner(c, "ANCHOR_TOP")
+            tip(c)
+            GameTooltip:Show()
+        end
+    end)
+    c:SetScript("OnLeave", function()
+        if active then Edge(0.9, true) else Edge(0.12) end
+        c.bg:SetColorTexture(0, 0, 0, rest)
+        if GameTooltip then GameTooltip:Hide() end
+    end)
+    c:SetScript("OnMouseDown", function() c.bg:SetColorTexture(0, 0, 0, rest + 0.2) end)
+    c:SetScript("OnMouseUp", function() c.bg:SetColorTexture(0, 0, 0, c:IsMouseOver() and rest + 0.08 or rest) end)
+    if click then c:SetScript("OnClick", click) end
+end
+
 local function Card(parent, key, x, y, w)
     local theme, active = ns.themes[key], ns.db.theme == key
     local c = CreateFrame("Button", nil, parent)
@@ -416,12 +496,12 @@ local function Card(parent, key, x, y, w)
     if active then
         c.used = Font(c, 12, ar, ag, ab, 1)
         c.used:SetPoint("TOPRIGHT", c, "TOPRIGHT", -12, -10)
-        c.used:SetText("In use")
-    else
-        c:SetScript("OnEnter", function() if PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.3) end end)
-        c:SetScript("OnLeave", function() if PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.12) end end)
-        c:SetScript("OnClick", function() UseLook(key) end)
+        c.used:SetText(IN_USE)
     end
+    CardStates(c, active, function()
+        GameTooltip:SetText(theme.name, 1, 1, 1)
+        GameTooltip:AddLine(active and "The look in use." or "A click switches to this look.", 0.7, 0.7, 0.7, true)
+    end, not active and function() UseLook(key) end or nil)
     return c
 end
 
@@ -740,21 +820,13 @@ local function PlateCard(parent, key, x, y, w)
     if active then
         c.used = Font(c, 11, ar, ag, ab, 1)
         c.used:SetPoint("TOPRIGHT", c, "TOPRIGHT", -10, -8)
-        c.used:SetText("In use")
+        c.used:SetText(IN_USE)
     end
-    c:SetScript("OnEnter", function()
-        if not active and PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.3) end
-        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+    CardStates(c, active, function()
         GameTooltip:SetText(style.name, 1, 1, 1)
         GameTooltip:AddLine(style.from, 1, 1, 1, true)
         GameTooltip:AddLine(active and "In use. A click puts it on again." or "A click puts it on this profile. EllesmereUI asks to confirm, then to reload.", 0.7, 0.7, 0.7, true)
-        GameTooltip:Show()
-    end)
-    c:SetScript("OnLeave", function()
-        if not active and PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.12) end
-        GameTooltip:Hide()
-    end)
-    c:SetScript("OnClick", function() ns.UsePlates(key) end)
+    end, function() ns.UsePlates(key) end)
     return c
 end
 

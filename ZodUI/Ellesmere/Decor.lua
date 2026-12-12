@@ -22,6 +22,7 @@ ns.UNITS = { { "player", "Player" }, { "target", "Target" }, { "focus", "Focus" 
 local LEVEL = 12 -- above EUI's own border (the frame's level + 10), under its text (+ 20)
 -- The party frames stand close together, with their text at + 12 and a thin power bar: a thinner, tighter frame.
 local PARTY = { level = 11, size = 11, outset = 4 }
+ns.PARTY_LIMIT = PARTY -- the settings' preview draws its party the same way
 
 -- Small frames, which a full frame would swallow: thin too, and their size is a setting of its own.
 local SMALL = { pet = true, targettarget = true, focustarget = true }

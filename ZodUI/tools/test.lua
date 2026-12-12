@@ -1187,6 +1187,16 @@ check(#ns.db.reminders == 1 and ns.db.reminders[1].text == "Check the Auction", 
 rp.list.onClick(ns.db.reminders[1])
 click("Remove this one")
 check(#ns.db.reminders == 0, "and one can be removed")
+check(ns.toasts[1] and plain(ns.toasts[1].text:GetText()):find("Click to undo", 1, true), "a notice offers to take the removal back")
+ns.toasts[1].scripts.OnMouseUp(ns.toasts[1])
+check(#ns.db.reminders == 1 and ns.db.reminders[1].text == "Check the Auction", "and a click on it puts the reminder back")
+rp.list.onRightClick(ns.db.reminders[1])
+check(#ns.db.reminders == 0, "a right-click removes one at once")
+ns.toasts[1].scripts.OnMouseUp(ns.toasts[1])
+check(#ns.db.reminders == 1, "and that can be taken back too")
+rp.list.onRightClick(ns.db.reminders[1])
+pump(10, 0.5)
+check(#ns.toasts == 0, "the offer goes away by itself")
 slash("remind off")
 slash("remind 5 nothing")
 check(printed("Reminders is off.") and #ns.db.reminders == 0, "the command says when the module is off")
@@ -6726,6 +6736,13 @@ do
     local trim, b0 = f.trim, T.Button(UIParent, "Go", 80, function() end)
     T.Window(f, T.WINDOW, 0.9)
     check(f.trim == trim, "and not two frames")
+    check(f.shadow and f.shadow:IsShown(), "a window has a soft shadow")
+    ns.db.general.shadow = false
+    T.ApplyShadow()
+    check(not f.shadow:IsShown(), "Soft shadow off hides it at once")
+    ns.db.general.shadow = true
+    T.ApplyShadow()
+    check(f.shadow:IsShown(), "and on shows it again")
     check(has(T.Panel(UIParent), "panel") and has(b0, "button") and T.Backdrop("nonsense").edgeSize == 1,
         "surfaces get the edge for what they are, and one that is not known a plain one")
     check(T.Backdrop("panel") == T.Backdrop("panel"), "one backdrop table for each kind")
@@ -6739,6 +6756,8 @@ do
     end
     check(is("normal"), "a button at rest")
     b.scripts.OnEnter(b)
+    check(not is("hover") and ns.Motion.IsMoving(b, "state"), "pointed at, it turns over a moment, not at once")
+    ns.Motion.Settle(b)
     check(is("hover"), "pointed at")
     b.scripts.OnMouseDown(b)
     check(is("pressed"), "pressed")
@@ -6750,7 +6769,45 @@ do
     b.scripts.OnMouseDown(b)
     check(is("off"), "and pressed")
     T.Off(b, false)
+    ns.Motion.Settle(b)
     check(is("normal"), "and to be used again")
+    -- What it says once it has done its work, and while it works.
+    local done = 0
+    local d = T.Button(UIParent, "Clear", 120, function(self) done = done + 1 T.Done(self, true, "Cleared") end)
+    d.scripts.OnClick(d)
+    d.scripts.OnClick(d)
+    check(done == 1 and plain(d.label:GetText()):find("Cleared$") ~= nil, "a button says what it did, and a second click meanwhile does nothing")
+    pump(2)
+    check(d.label:GetText() == "Clear" and not d.locked, "then it has its own label back")
+    d.scripts.OnClick(d)
+    check(done == 2, "and works again")
+    pump(2)
+    T.Done(d, false)
+    check(d.label:GetText() == "Failed" and d.label.color[1] == T.RED[1], "a failure says so, in red")
+    pump(2)
+    T.Busy(d, true, "Taking")
+    d.scripts.OnClick(d)
+    check(done == 2 and d.label:GetText() == "Taking...", "busy: it says so and takes no click")
+    T.Busy(d, false)
+    check(d.label:GetText() == "Clear" and not d.locked, "and is itself again when the work ends")
+    -- One that throws something away turns red under the mouse; a plain one does not.
+    local r = T.Button(UIParent, "Clear", 80, function() end)
+    r.confirm = "Sure?"
+    local edge
+    local setEdge = r.SetBackdropBorderColor
+    r.SetBackdropBorderColor = function(self, ...) edge = { ... } return setEdge(self, ...) end
+    T.ButtonState(r, "hover")
+    ns.Motion.Settle(r)
+    check(edge and edge[1] == T.RED[1] and edge[2] == T.RED[2], "a button that throws something away shows red under the mouse")
+    -- A tick box that does not apply greys and takes no click.
+    local changed = 0
+    local c = T.Check(UIParent, "Thing", 200, function() changed = changed + 1 end)
+    c:SetOff(true, "Not now.")
+    c.scripts.OnClick(c)
+    check(changed == 0 and not c.checked, "a greyed tick box takes no click")
+    c:SetOff(false)
+    c.scripts.OnClick(c)
+    check(changed == 1 and c.checked, "and takes it again once it applies")
     -- Ink.
     local t = T.Text(UIParent)
     t:SetText("|cffffd100gold|r |cff999999grey|r |cffff0000red|r")

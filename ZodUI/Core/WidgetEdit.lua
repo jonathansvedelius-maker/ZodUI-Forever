@@ -250,6 +250,7 @@ local function Editor()
     if editor then return editor end
     editor = T.Panel(UIParent, T.WINDOW, 0.97)
     editor:SetFrameStrata("DIALOG")
+    T.Shadow(editor, 12, 0, 0.5)
     editor:SetBackdropBorderColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
     editor:SetClampedToScreen(true)
     editor:EnableMouse(true) -- a click on the panel does not fall through to the world
@@ -312,6 +313,7 @@ local function TrayList()
     if trayList then return trayList end
     trayList = T.Panel(UIParent, T.WINDOW, 0.97)
     trayList:SetFrameStrata("DIALOG")
+    T.Shadow(trayList, 12, 0, 0.5)
     trayList:EnableMouse(true)
     trayList:SetPoint("TOPRIGHT", tray, "BOTTOMRIGHT", 0, -4) -- on the right: the widgets start down the left
     trayList.scroll, trayList.child = T.Scroll(trayList)
@@ -362,6 +364,7 @@ local function Tray()
     if tray then return tray end
     tray = T.Panel(UIParent, T.WINDOW, 0.97)
     tray:SetFrameStrata("DIALOG")
+    T.Shadow(tray, 12, 0, 0.5)
     tray:EnableMouse(true)
     tray:SetSize(700, 34)
     tray:SetPoint("TOP", UIParent, "TOP", 0, -110)

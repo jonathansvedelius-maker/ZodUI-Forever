@@ -12,7 +12,7 @@ local M = ns:NewModule("session", {
     options = {
         { type = "check", key = "announce", label = "Say in chat how long a level took when you reach the next" },
         { type = "check", key = "screenshot", label = "Take a screenshot when you level up" },
-        { type = "button", label = "This session's numbers", text = "Start over", click = function(m) m:Reset() end },
+        { type = "button", label = "This session's numbers", text = "Start over", done = "Started over", variant = "danger", click = function(m) m:Reset() end },
     },
 })
 

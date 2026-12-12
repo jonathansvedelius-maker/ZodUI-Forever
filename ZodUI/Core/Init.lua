@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.92.2"
+ns.version = "0.93.0"
 
 -- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
 function ns.Waypoint(map, x, y)
@@ -463,7 +463,7 @@ end
 
 local GENERAL = { font = 1, minimap = true, minimapAngle = 215, welcome = true, accent = "gold", scale = 100, combatClose = true,
     toasts = true, greet = true, hideOff = true, remember = true, alpha = 100, toastHold = 5, toastSound = false, nextUp = true, speak = false,
-    motion = true, skin = "auto" }
+    motion = true, shadow = true, skin = "auto" }
 
 local function LoadData()
     ZodUIDB = ZodUIDB or {}
