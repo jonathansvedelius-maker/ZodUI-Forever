@@ -72,6 +72,8 @@ foreach ($name in $Addon) {
             $entry = "$name/" + ($f -replace '\\', '/')
             [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $src $f), $entry) | Out-Null
         }
+        # The MIT licence follows every copy; the companions are under ZodUI's.
+        [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, (Join-Path $Root 'ZodUI\LICENSE'), "$name/LICENSE") | Out-Null
     } finally { $archive.Dispose() }
     Write-Host ("{0} {1}: {2} files -> {3}" -f $name, $version, $files.Count, $zip) -ForegroundColor Green
 }

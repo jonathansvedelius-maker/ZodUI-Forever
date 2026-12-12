@@ -64,6 +64,8 @@ foreach ($name in $addons) {
     if (Test-Path (Join-Path $dest 'Generated.lua')) { throw "${name}: Generated.lua is committed; it must not be published." }
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'public-README.md') -Destination (Join-Path $work 'README.md') -Force
+# The licence at the top of the repo too, where GitHub looks for it.
+Copy-Item -LiteralPath (Join-Path $work 'ZodUI\LICENSE') -Destination (Join-Path $work 'LICENSE') -Force
 
 $versions = foreach ($name in $addons) {
     $v = (Select-String -Path (Join-Path $Root "$name\$name.toc") -Pattern '^## Version:\s*(.+)$').Matches.Groups[1].Value.Trim()

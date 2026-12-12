@@ -35,3 +35,7 @@ Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack i
 ## Undead Route is retired
 
 Undead Route, the leveling route that used to ship here, ends with ZodUI 0.77.0. Questie and the quest tracker already show where to go; what was its own (which dungeons are worth running, and where their quests start) is now `/zod dungeons` in ZodUI. You can delete `AddOns\UndeadRoute`.
+
+## License
+
+[MIT](LICENSE), for ZodUI's own code and art. World of Warcraft and its names, maps and game data belong to Blizzard Entertainment; ZodUI is a fan project and is not affiliated with Blizzard. EllesmereUI and the other addons named here have licenses of their own.
