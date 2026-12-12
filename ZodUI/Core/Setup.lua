@@ -63,6 +63,13 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.94.0", {
+        "For EllesmereUI (ZodUI_Ellesmere 0.18.0), fixed: choosing a look, or Switch to it, now always gives that look. A look with its own EllesmereUI profile switches to it, and that profile always comes with its look. Before, a look picked while in another look's profile was kept with that profile and came back in place of the one you asked for.",
+        "For EllesmereUI: the Signal and Linear looks are gone. If you were on one, you are on Halo now; their EllesmereUI profiles stay until you delete them. ZodUI's own Linear look is gone too, and its flat, square look is now called TWW.",
+        "For EllesmereUI: TWW's nameplates no longer have an orange glow round the target's plate. /zodeui profile tww (or Reapply look) puts it on your TWW profile.",
+        "For EllesmereUI: a size for the nameplates (Nameplates in /zodeui, 50 to 150%), on whichever style you use: the bar, cast bar, texts, auras and icons together. 80 makes them four fifths.",
+        "For EllesmereUI: Halo's own nameplates are back in the nameplate gallery as Halo (original): Halo Smooth bars, round corners, a dark outline. Halo (saved) keeps the larger Halo plates too.",
+    } },
     { "0.93.0", {
         "Buttons say what they did: a tick and Done, Cleared or Restored for a moment after Clear, Start over, Reset or Defaults, and Failed in red when something went wrong. A second click meanwhile does nothing. Take all in the mailbox says Taking... while it works.",
         "Removed a reminder or a goal, or hid a card from Home, by mistake? The notice that says so puts it back with a click.",

@@ -36,7 +36,7 @@ function T.Backdrop(kind)
 end
 
 ---------------------------------------------------------------------------
--- Looks: Ashen Light, Halo, Signal, Linear and Enamel
+-- Looks: Ashen Light, Halo, TWW (key "signal") and Enamel
 ---------------------------------------------------------------------------
 
 -- ZodUI wears one of three looks, to go with ZodUI_Ellesmere's looks for EllesmereUI: Ashen Light, gold frames on dark slate;
@@ -48,12 +48,10 @@ local HALO = "Interface\\AddOns\\ZodUI\\Media\\Halo\\" -- drawn by tools/halo.py
 T.HALO = HALO
 local SIGNAL = "Interface\\AddOns\\ZodUI\\Media\\Signal\\" -- drawn by tools/signal.py
 T.SIGNAL = SIGNAL
-local LINEAR = "Interface\\AddOns\\ZodUI\\Media\\Linear\\" -- drawn by tools/linear.py
-T.LINEAR = LINEAR
 local ENAMEL = "Interface\\AddOns\\ZodUI\\Media\\Enamel\\" -- drawn by tools/enamel.py
 T.ENAMEL = ENAMEL
-T.SKINS = { { "auto", "Follow EllesmereUI's look" }, { "ashen", "Ashen Light" }, { "halo", "Halo" }, { "signal", "Signal" }, { "linear", "Linear" },
-    { "enamel", "Enamel" } }
+T.SKINS = { { "auto", "Follow EllesmereUI's look" }, { "ashen", "Ashen Light" }, { "halo", "Halo" }, { "enamel", "Enamel" },
+    { "signal", "TWW" } } -- flat and square; drawn for the Signal look (gone in 0.94.0), worn by TWW, so its key stays
 T.skin = "ashen"
 
 local function HaloEdged(bg)
@@ -101,28 +99,6 @@ local SIGNAL_CLOSE = {
     pressed = { { 0.22, 0.06, 0.05 }, { 0.165, 0.176, 0.20 } },
 }
 
--- Linear: quiet and flat. Near-black, one hairline edge a little lighter than the ground (#23252A), small round corners.
-local function LinearEdged(bg)
-    return { bgFile = bg, edgeFile = LINEAR .. "EdgePanel", edgeSize = 8, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
-end
-local LINEAR_KINDS = { panel = LinearEdged(T.WHITE), button = LinearEdged(LINEAR .. "Fill"), box = LinearEdged(T.WHITE), bar = { bgFile = T.WHITE } }
-local LINEAR_WINDOW = { bgFile = T.WHITE, edgeFile = LINEAR .. "EdgeWindow", edgeSize = 16, insets = { left = 1, right = 1, top = 1, bottom = 1 } }
-local LINEAR_PALETTE = {
-    WINDOW = { 0.059, 0.063, 0.067 }, PANEL = { 0.078, 0.082, 0.086 }, SURFACE = { 0.11, 0.114, 0.125 },
-    HOVER = { 0.16, 0.17, 0.19 }, BORDER = { 0.137, 0.145, 0.165 }, -- the hairline: #23252A
-    TEXT = { 0.969, 0.973, 0.973 }, DIM = { 0.541, 0.561, 0.596 }, MUTED = { 0.384, 0.40, 0.427 },
-}
-local LINEAR_STATES = {
-    normal = { { 0.11, 0.114, 0.125 }, { 0.17, 0.18, 0.20 }, { 0.969, 0.973, 0.973 } },
-    hover = { { 0.16, 0.17, 0.19 }, { 0.369, 0.416, 0.824 }, { 1, 1, 1 } }, -- the indigo accent on what the mouse is on
-    pressed = { { 0.08, 0.085, 0.095 }, { 0.369, 0.416, 0.824 }, { 0.88, 0.89, 0.90 } },
-}
-local LINEAR_CLOSE = {
-    normal = { { 0.11, 0.114, 0.125 }, { 0.17, 0.18, 0.20 } },
-    hover = { { 0.72, 0.22, 0.22 }, { 0.922, 0.341, 0.341 } },
-    pressed = { { 0.45, 0.12, 0.12 }, { 0.17, 0.18, 0.20 } },
-}
-
 -- Enamel (Graphite): raised graphite, lit from the top left. A near-black edge with small round corners, buttons lit at the top and
 -- shaded at the bottom, ivory text, one electric blue on what the mouse is on.
 local function EnamelEdged(bg)
@@ -150,7 +126,6 @@ local ENAMEL_CLOSE = {
 local LOOKS = {
     halo = { palette = HALO_PALETTE, states = HALO_STATES, close = HALO_CLOSE, kinds = HALO_KINDS, window = T.HALO_WINDOW, dir = HALO },
     signal = { palette = SIGNAL_PALETTE, states = SIGNAL_STATES, close = SIGNAL_CLOSE, kinds = SIGNAL_KINDS, window = SIGNAL_WINDOW, dir = SIGNAL },
-    linear = { palette = LINEAR_PALETTE, states = LINEAR_STATES, close = LINEAR_CLOSE, kinds = LINEAR_KINDS, window = LINEAR_WINDOW, dir = LINEAR },
     enamel = { palette = ENAMEL_PALETTE, states = ENAMEL_STATES, close = ENAMEL_CLOSE, kinds = ENAMEL_KINDS, window = ENAMEL_WINDOW, dir = ENAMEL },
 }
 

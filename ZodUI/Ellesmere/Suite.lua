@@ -7,7 +7,7 @@ local ADDON, ns = ...
 local M = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
 ns.METALS = { { "ashen", "Ashen Throne" }, { "moonwell", "Moonwell" }, { "gravebound", "Gravebound" }, { "sunforged", "Sunforged" },
-    { "scarlet", "Scarlet Hex" }, { "halo", "Halo (thin lines)" }, { "signal", "Signal (square lines)" }, { "linear", "Linear (round hairlines)" },
+    { "scarlet", "Scarlet Hex" }, { "halo", "Halo (thin lines)" }, { "signal", "TWW (square lines)" },
     { "enamel", "Enamel (graphite)" } }
 ns.GEMS = { { "class", "Class colour" }, { "ruby", "Ruby" }, { "sapphire", "Sapphire" }, { "emerald", "Emerald" }, { "amethyst", "Amethyst" },
     { "amber", "Amber" }, { "diamond", "Diamond" } }
@@ -25,7 +25,8 @@ ns.ART.halo = {
     small = { file = "SuiteHaloSmall", w = 64, h = 64, W = 64, H = 64, gem = { 4, 4, 12, 12 }, inset = 0.12 },
 }
 
--- Signal's (tools/signal.py): a square L in each corner, no glow and no gems; otherwise as Halo's. color: the hairline (#2A2D33), so
+-- TWW's square lines, kept under the key of the Signal look they were drawn for (tools/signal.py): a square L in each corner, no
+-- glow and no gems; otherwise as Halo's. color: the hairline (#2A2D33), so
 -- the minimap, chat and ZodUI's panels on the screen get the same quiet edge (a near-white one stood out in game).
 ns.ART.signal = {
     color = { 0.165, 0.176, 0.20 },
@@ -34,16 +35,7 @@ ns.ART.signal = {
     small = { file = "SuiteSignalSmall", w = 64, h = 64, W = 64, H = 64, gem = { 4, 4, 12, 12 }, inset = 0.12 },
 }
 
--- Linear's (tools/linear.py): a rounded L in each corner, no glow and no gems; otherwise as Signal's. color: the hairline (#23252A), so
--- the minimap, chat and ZodUI's panels get the concept's quiet edge (near-white stood out in game).
-ns.ART.linear = {
-    color = { 0.137, 0.145, 0.165 },
-    noGems = true,
-    corner = { file = "SuiteLinearCorner", w = 128, h = 128, W = 128, H = 128, gem = { 7, 7, 24, 24 }, inset = 0.12 },
-    small = { file = "SuiteLinearSmall", w = 64, h = 64, W = 64, H = 64, gem = { 4, 4, 12, 12 }, inset = 0.12 },
-}
-
--- Enamel's: Linear's rounded L in each corner (tinted), no glow and no gems, in a graphite a little lighter than Enamel's tiles.
+-- Enamel's: a rounded L (tools/linear.py, drawn for the Linear look that is gone) in each corner (tinted), no glow and no gems, in a graphite a little lighter than Enamel's tiles.
 ns.ART.enamel = {
     color = { 0.235, 0.243, 0.263 },
     noGems = true,

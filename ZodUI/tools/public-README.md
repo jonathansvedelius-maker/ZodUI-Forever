@@ -6,7 +6,7 @@
 
 ### Six looks for EllesmereUI
 
-An optional extra, **ZodUI_Ellesmere**: six looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines; Signal is flat and numbers first, with no portraits, grey party and raid bars that turn red, and the missing health shown; Linear is quiet and near-black, with hairline edges and a status ring by each frame; Enamel is raised graphite tiles lit from the top; TWW is the flat green of The War Within, green bars on dark grey with gold on the frame under the mouse. ZodUI's own window follows the same look by default (Settings > General > Look). See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines; Enamel is raised graphite tiles lit from the top; TWW is the flat green of The War Within, green bars on dark grey with gold on the frame under the mouse. ZodUI's own window follows the same look by default (Settings > General > Look). See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 
 ![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](ZodUI/Ellesmere/docs/showcase.png)
 
@@ -22,7 +22,7 @@ An optional extra, **ZodUI_Ellesmere**: six looks for EllesmereUI's unit frames 
    - **Rekommenderas:** Questie med QuestieDB, som visar ZodUI:s questöverblick var uppdragen lämnas in och görs (`/zod quests`).
    - **Valfritt:** Forever Leveling BiS (ZodUI:s Hand-me-downs och uppgraderingar i Loot shout) och Codex Forever (Alt-klick på föremål).
    - **Valfritt:** `ZodUILoad-….zip` från samma release, om du vill se vilka addons som laddar långsammast (`/zod load`). Packa upp den bredvid ZodUI; mappen heter `!!!ZodUILoad` så att spelet laddar den först.
-   - **Valfritt:** `ZodUI_Ellesmere-….zip` från samma release, om du använder EllesmereUI: sex utseenden för dina unit frames, de målade Ashen Light, mjuka Halo, platta Signal, stilla Linear, upphöjda Enamel och gröna TWW, med en egen EllesmereUI-profil för varje (`/zodeui`). ZodUI:s eget fönster följer med i samma utseende (Settings > General > Look). Se [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+   - **Valfritt:** `ZodUI_Ellesmere-….zip` från samma release, om du använder EllesmereUI: fyra utseenden för dina unit frames, de målade Ashen Light, mjuka Halo, upphöjda Enamel och gröna TWW, med en egen EllesmereUI-profil för varje (`/zodeui`). ZodUI:s eget fönster följer med i samma utseende (Settings > General > Look). Se [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 4. Starta spelet. Klicka på **AddOns** vid karaktärsvalet och kolla att allt är påslaget.
 5. I spelet: `/zod` öppnar ZodUI.
 

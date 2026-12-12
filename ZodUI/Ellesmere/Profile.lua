@@ -130,6 +130,19 @@ local function Outline(t, c, depth)
 end
 ns.Outline = Outline
 
+-- What a look does to the nameplates alone (`t`, a profile's EllesmereUINameplates settings): its round corners, its bar, its
+-- target and hover line, its outline. For a gallery style that is a look's plates (Plates.lua: Halo (original)).
+function ns.LookPlates(t, key)
+    local theme = ns.themes[key]
+    local look = theme and theme.profile
+    if not look then return t end
+    if look.soft then SOFTEN.EllesmereUINameplates(t, look) end
+    if look.everyBar then EVERY_BAR.EllesmereUINameplates(t, look.bar) end
+    if look.highlight then Highlight({ EllesmereUINameplates = t }, look.highlight) end
+    if look.outline and look.borderColor then Outline(t, look.borderColor, 0) end
+    return t
+end
+
 -- cast (Halo): the player's cast bar: the look's fill, a gradient from fill to to (Themes.lua), the spell and the time on the bar,
 -- not over it, as the game's.
 local function CastBar(cb, cast)
@@ -384,6 +397,14 @@ function ns.BuildProfile(key)
         if type(rb) == "table" then rb.classColored = true end -- the player's cast bar in class colour
     end
     if look.highlight then Highlight(addons, look.highlight) end
+    if look.tww and type(addons.EllesmereUINameplates) == "table" then
+        -- TWW's nameplates wear a soft "shadow" border: in the gold accent it showed as an orange glow round the target's plate,
+        -- brightest at the bar's ends. The old profile marked the target with its arrows alone, so the plate's border stays black
+        -- whether it is the target or under the mouse; the gold stays on the unit frames.
+        local t = addons.EllesmereUINameplates
+        t.targetBorderColor, t.hoverBorderColor = { r = 0, g = 0, b = 0 }, { r = 0, g = 0, b = 0 }
+        t.targetGlowBorderColor, t.hoverGlowBorderColor = false, false
+    end
     if look.outline and look.borderColor then -- after the unit frames are themed: their outline is the look's already
         for folder in pairs(OUTLINE) do
             if type(addons[folder]) == "table" then Outline(addons[folder], look.borderColor, 0) end
@@ -489,10 +510,24 @@ ns.ImportBuilt = Import
 function ns.UseLookProfile(key)
     key = ns.themes[key] and key or ns.db.theme
     local name = ns.OurProfile(key)
-    if name then return ns.SwitchTo(name) end
+    if name then return ns.ChooseLook(key) end
     Import(function() return ns.BuildProfile(key) end, ns.FreeName(ns.themes[key].name), key)
 end
 function ns.ImportProfile() ns.UseLookProfile(ns.db.theme) end
+
+-- Choosing a look (a card, the dropdown, "Switch to it", /zodeui look): the look, and its own profile when it has one, so the frames
+-- and the ornaments are the same look. EUI goes to that profile first and ours follows it (ns.CheckProfile takes up the look the
+-- profile was made for). Already in it, or no profile made yet: the look alone, in the profile in use.
+function ns.ChooseLook(key)
+    if not (ns.themes[key] and ns.db) then return end
+    local EUI, name = ns.EUI, ns.OurProfile(key)
+    if name and EUI.GetActiveProfileName and EUI.GetActiveProfileName() ~= name then
+        ns.SwitchTo(name) -- says why when it can't (in combat, an old EUI)
+        if EUI.GetActiveProfileName() ~= name then return end
+    end
+    ns.UseTheme(key) -- done already after a switch; in the profile in use, the look asked for
+    ns.Apply()
+end
 
 -- A look's profile made again from itself, with the look's latest bars, borders and corners; the rest of it as you left it. Only our
 -- own profile, under its own name: EUI's import writes it over, as it does for the addon that asks for that name. EUI fills what the

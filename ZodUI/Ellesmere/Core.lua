@@ -23,7 +23,6 @@ ns.DEFAULTS = {
     -- another style on one kind of frame: "same" as style, or "who" (Themes.lua)
     styles = { target = "same", focus = "same", pet = "same", targettarget = "same", focustarget = "same", boss = "same", party = "same" },
     castbars = true,
-    statusRing = true, -- Linear's ring before each name (Status.lua); only in a look that has one
     shadows = true, -- Enamel's shadow under each frame (Shadow.lua); only in a look that has one
     -- the metal round the rest of the screen (Suite.lua)
     suite = { on = true, only = false, metal = "ashen", gem = "class", bars = true, slimBars = false, minimap = true, chat = true, meters = true, raid = true, tooltips = true, castbars = true,
@@ -47,7 +46,7 @@ ns.DEFAULTS = {
     made = {}, -- the EllesmereUI profiles we made: a look's key (or "suite") -> the profile's name
     -- The nameplate gallery (Plates.lua), the same in every profile: the style ("look": the look's own), the level in front of
     -- the name, the elite and rare marks. platesBackup: each EUI profile's nameplates from before the gallery first changed them.
-    plates = { style = "look", level = true, elite = true },
+    plates = { style = "look", level = true, elite = true, scale = 100 }, -- scale: the enemy plates' size in percent
     platesBackup = {},
 }
 -- What a profile's copy leaves out: the copies themselves, and the profiles we made, which are everyone's.
@@ -82,6 +81,23 @@ end
 -- The styles that were 0.11.0's Halo by default: a glow in a class's colour.
 local HALO_GLOW = { glow = true, myclass = true, prism = true, who = true }
 local HALO_FIX = 2 -- which of the changes below a save has had
+
+-- 0.18.0: the Signal and Linear looks are gone. A save on one of them goes to Halo (as Halo was left in it, or Halo's own the first
+-- time), what was kept for them goes, and so does Linear's status ring. Linear's round suite lines were Enamel's too: Enamel's.
+local GONE = { signal = "halo", linear = "halo" }
+local function Gone(t)
+    if type(t) ~= "table" then return end
+    if GONE[t.theme] then
+        if type(t.looks) == "table" and type(t.styles) == "table" and type(t.suite) == "table" then
+            ns.UseTheme(GONE[t.theme], t)
+        else
+            t.theme = GONE[t.theme]
+        end
+    end
+    if type(t.looks) == "table" then t.looks.signal, t.looks.linear = nil, nil end
+    if type(t.suite) == "table" and t.suite.metal == "linear" then t.suite.metal = "enamel" end
+    t.statusRing = nil
+end
 
 -- 0.1.0 kept its defaults in the save: those the player left alone follow the new ones.
 local OLD = { portraitSize = 58, portraitX = 4 }
@@ -124,6 +140,9 @@ function ns.LoadDB()
     ZodUIEllesmereDB = Fill(type(ZodUIEllesmereDB) == "table" and ZodUIEllesmereDB or {}, ns.DEFAULTS)
     ns.db = ZodUIEllesmereDB
     ns.db.haloOutline = HALO_FIX -- a new save has nothing to change
+    Gone(ns.db)
+    for _, t in pairs(ns.db.byProfile) do Gone(t) end
+    ns.db.made.signal, ns.db.made.linear = nil, nil -- their EllesmereUI profiles stay, as any profile of yours, until you delete them
 end
 
 -- A copy of the settings, without what is kept for other profiles.
@@ -153,12 +172,24 @@ function ns.CheckProfile()
         Fill(db, ns.DEFAULTS)
     end
     db.profile = name
-    if old and type(saved) ~= "table" then -- the first time in a profile we made for a look: that look
-        for key, made in pairs(db.made) do
-            if made == name and ns.themes[key] then ns.UseTheme(key) end
+    -- A profile we made for a look always comes with that look, not only the first time. Before 0.18.0 the look last chosen in it
+    -- came back instead (a card picked while in another look's profile was saved with that profile): "Switch to it" then showed
+    -- some other look than the one asked for.
+    local key = ns.LookOfProfile(name)
+    if key then ns.UseTheme(key) end
+    return old ~= nil and old ~= false
+end
+
+-- The look whose own profile `name` is (db.made), or nil. Two looks never share one; if an old save says so, neither wins.
+function ns.LookOfProfile(name)
+    local found
+    for key, made in pairs(ns.db and ns.db.made or {}) do
+        if made == name and key ~= "suite" and ns.themes[key] then
+            if found then return nil end
+            found = key
         end
     end
-    return old ~= nil and old ~= false
+    return found
 end
 
 -- This profile's settings back to the defaults; the other profiles' stay.
@@ -267,16 +298,15 @@ SlashCmdList.ZODUIELLESMERE = function(msg)
     if msg == "effects" then return ns.ShowEffects() end
     local look = msg:match("^look%s*(%a*)$") or (ns.themes[msg] and msg) or (msg == "ashen light" and "ashen")
     if look then
-        if look == "" then look = ({ ashen = "halo", halo = "signal", signal = "linear", linear = "enamel", enamel = "tww" })[ns.db.theme] or "ashen" end -- the next one
-        if not ns.themes[look] then return ns.Print("looks: ashen, halo, signal, linear, enamel, tww.") end
-        ns.UseTheme(look)
-        ns.Apply()
-        return ns.Print("the look is " .. ns.themes[look].name .. ". /zodeui look switches back.")
+        if look == "" then look = ({ ashen = "halo", halo = "enamel", enamel = "tww" })[ns.db.theme] or "ashen" end -- the next one
+        if not ns.themes[look] then return ns.Print("looks: ashen, halo, enamel, tww.") end
+        ns.ChooseLook(look)
+        return ns.Print("the look is " .. ns.Theme().name .. ". /zodeui look switches to the next.")
     end
-    local made = msg:match("^profile%s+(%a+)$") -- /zodeui profile linear: the look's own EllesmereUI profile, made, or made again
+    local made = msg:match("^profile%s+(%a+)$") -- /zodeui profile enamel: the look's own EllesmereUI profile, made, or made again
     -- from itself with the look's latest settings (Profile.lua, UpdateLookProfile)
     if made then
-        if not ns.themes[made] then return ns.Print("looks: ashen, halo, signal, linear, enamel, tww.") end
+        if not ns.themes[made] then return ns.Print("looks: ashen, halo, enamel, tww.") end
         if InCombatLockdown() then return ns.Print("not in combat.") end
         return ns.UpdateLookProfile(made)
     end

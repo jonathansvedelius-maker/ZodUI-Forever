@@ -2,7 +2,8 @@ local _, ns = ...
 
 -- The nameplate gallery: a style for EllesmereUI's nameplates, chosen apart from the look. Each style is EUI's own nameplate
 -- settings and nothing else: the profile's nameplates go back to EUI's defaults (what is the player's own stays: friendly
--- plates, stacking, the click area) and the style's settings go on. Three come from the account's own EUI profiles
+-- plates, stacking, the click area) and the style's settings go on. Five come from the account's own EUI profiles (Halo's two: as the player had it, and the original, which is the profile
+-- the looks were made from with Halo's touches put on)
 -- (PlatesData.lua); the rest are Plater and Platynator profiles redrawn in EUI's settings: their sizes, where the texts sit,
 -- the colours, the target arrows. Plater's mods and scripts are code of their own: EUI has no place for them, so they are not here.
 -- Two choices go on every style and on every look's profile: the level in front of the name, and the elite and rare marks.
@@ -43,7 +44,7 @@ local function Plater(o)
     return s
 end
 
-ns.PLATE_ORDER = { "look", "zodshock", "zodshock3", "jundies", "platynator", "jaywi", "quazii", "n8", "ayyui", "kretea", "kwertty",
+ns.PLATE_ORDER = { "look", "halooriginal", "halo", "zodshock", "zodshock3", "jundies", "platynator", "jaywi", "quazii", "n8", "ayyui", "kretea", "kwertty",
     "puzzlebox", "okidoki", "bert", "pixel" }
 
 -- preview: how the card draws it. fill and bg: the bar; name, health, level: where each text sits (top, topleft, left, center,
@@ -52,6 +53,14 @@ ns.PLATES = {
     look = { name = "The look's own", from = "Each look's nameplates",
         blurb = "The nameplates the look gives them, or the profile's own from before the gallery.",
         preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.12, 0.12, 0.12), name = "top", health = "right", level = "left" } },
+    halooriginal = { name = "Halo (original)", from = "Halo's nameplates from before the gallery: your profile \"Claude UX V2\" with Halo's touches",
+        blurb = "Halo Smooth bars with rounded corners and a dark outline, level and name above, percent in the bar, a light line on the target.",
+        set = ns.PLATE_DATA.claudeux, exact = true, look = "halo",
+        preview = { fill = C(1, 0.095, 0.095), bg = C(0.067, 0.067, 0.067), name = "topleft", level = "topleft", health = "right", h = 18 } },
+    halo = { name = "Halo (saved)", from = "Your Halo profile's nameplates as they were on 12 December 2026",
+        blurb = "Halo's soft bar with rounded corners, level and name in it, percent on the right, a green cast bar, bracket arrows.",
+        set = ns.PLATE_DATA.halo, exact = true,
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.408, 0.404, 0.392), name = "left", level = "left", health = "right", arrows = true, h = 22 } },
     zodshock = { name = "Zodshock", from = "Your EllesmereUI profile \"Zodshock UX with Claude\" (retail)",
         blurb = "Level and name above the bar, health in it, an elite mark, crystal arrows, the target larger.",
         set = ns.PLATE_DATA.zodshock,
@@ -162,6 +171,34 @@ end
 
 local MIN_W, MIN_H, MIN_CAST, WIDER = 200, 24, 14, 35
 
+-- The size choice (db.plates.scale, in percent). EUI has no one scale for its plates (targetScale is the target's alone), so every
+-- size of an enemy plate the table holds is multiplied: the bar, the cast bar, the texts, the auras, the icons, the arrows. A size
+-- the table leaves out stays at EUI's default (its defaults are EUI's own and not copied here). Friendly plates are the player's
+-- own and stay. zodScale: the scale already on the table, kept in it (EUI keeps a key it does not know), so it is never put on twice.
+local PIXELS = { "healthBarHeight", "castBarHeight", "auraDurationTextSize", "auraStackTextSize", "bottomSlotSize", "buffIconSize",
+    "buffTextSize", "castNameSize", "castTargetSize", "castTimerSize", "ccIconSize", "ccTextSize", "debuffIconSize", "enemyNameTextSize",
+    "focusLetterSize", "leftSlotSize", "rightSlotSize", "topSlotSize", "topleftSlotSize", "toprightSlotSize", "nameRaidMarkerSize",
+    "raidMarkerSize", "rareEliteIconSize", "questObjectiveTextSize", "rangeTextSize", "threatPctSize", "textSlotTopSize",
+    "textSlotTopLeftSize", "textSlotTopRightSize", "textSlotLeftSize", "textSlotCenterSize", "textSlotRightSize",
+    "textSlotBottomLeftSize", "textSlotBottomRightSize" }
+local FACTORS = { "targetArrowScale", "castIconScale" }
+local EUI_W = 150 -- EUI's bar is 150 wide plus healthBarWidth
+
+local function Scale(t, want)
+    local f = want / (tonumber(t.zodScale) or 1)
+    if math.abs(f - 1) > 0.001 then
+        for _, k in ipairs(PIXELS) do
+            if type(t[k]) == "number" then t[k] = math.max(4, math.floor(t[k] * f + 0.5)) end
+        end
+        for _, k in ipairs(FACTORS) do
+            t[k] = math.floor((tonumber(t[k]) or 1) * f * 100 + 0.5) / 100 -- 1: as EUI draws it
+        end
+        if type(t.healthBarWidth) == "number" then t.healthBarWidth = math.max(20, math.floor((EUI_W + t.healthBarWidth) * f + 0.5)) - EUI_W end
+    end
+    t.zodScale = want ~= 1 and want or nil
+end
+ns.ScalePlates = Scale
+
 -- Puts the style `key` and the two choices on `t`, a profile's EllesmereUINameplates settings.
 function ns.ApplyPlates(t, key)
     local style = ns.PLATES[key]
@@ -170,14 +207,19 @@ function ns.ApplyPlates(t, key)
             if not Own(k) then t[k] = nil end -- back to EUI's default
         end
         for k, v in pairs(style.set) do t[k] = Copy(v) end
-        -- No bar smaller than JaywiUI's 200x24, which looked right in game, and every one WIDER still; the texts keep their size
-        t.healthBarWidth = math.max(t.healthBarWidth or 6, MIN_W - 150) + WIDER
-        t.healthBarHeight = math.max(t.healthBarHeight or 17, MIN_H)
-        t.castBarHeight = math.max(t.castBarHeight or 17, MIN_CAST)
+        -- No bar smaller than JaywiUI's 200x24, which looked right in game, and every one WIDER still; the texts keep their size.
+        if style.look then ns.LookPlates(t, style.look) end -- the look's corners, bar, lines and outline on them
+        -- exact: a style saved from plates already in game, which had all this put on when they were made
+        if not style.exact then
+            t.healthBarWidth = math.max(t.healthBarWidth or 6, MIN_W - 150) + WIDER
+            t.healthBarHeight = math.max(t.healthBarHeight or 17, MIN_H)
+            t.castBarHeight = math.max(t.castBarHeight or 17, MIN_CAST)
+        end
     end
     local o = ns.db.plates
     if o.level then Level(t) end
     if o.elite then Elite(t) end
+    Scale(t, math.min(math.max(tonumber(o.scale) or 100, 50), 150) / 100) -- a style's own sizes start unscaled: its keys were wiped above
     -- EUI's one-time WoW Forever seeds would take the level and the marks off again
     t.foreverLevelSlotSeeded, t.foreverRareSeeded = true, true
     return t

@@ -672,7 +672,7 @@ local function Back() -- some lists end on a look or a metal the next rows can't
     ns.db.enabled, ns.db.suite.on = true, true
     ns.Apply()
 end
-for _, look in ipairs({ "ashen", "halo", "signal" }) do
+for _, look in ipairs({ "ashen", "halo", "enamel", "tww" }) do
     for _, module in ipairs(cfg.modules) do
         ok(#module.title <= 48 and module.description and module.onReset, "module " .. module.key)
         for _, page in ipairs(module.pages) do
@@ -740,9 +740,9 @@ ns.Apply()
 ok(Row(2, "Frames", "Slim frames").disabled(), "no slim frames in Halo")
 ok(Row(3, "Suite", "Gems").disabled() and Row(3, "Suite", "Metal").disabled(), "Halo's lines: no gems, its own metal")
 ok(not Row(2, "Portraits", "Player portrait").disabled(), "portraits in Halo")
-ns.UseTheme("signal")
+ns.UseTheme("enamel")
 ns.Apply()
-ok(Row(2, "Portraits", "Player portrait").disabled(), "no portraits in Signal")
+ok(Row(2, "Portraits", "Player portrait").disabled(), "no portraits in Enamel")
 Back()
 ns.db.enabled = false
 ok(Row(2, "Frames", "Player").disabled() and Row(4, "Effects", "Low health").disabled(), "ornaments off: their rows greyed")
@@ -807,7 +807,7 @@ for _, h in ipairs(ns.HEROES) do
 end
 for i = 1, #ns.PRESETS do
     ns.UsePreset(i)
-    ok(ns.Style() or ns.db.style == "none" and (ns.db.theme == "halo" or ns.db.theme == "signal"), "preset " .. i)
+    ok(ns.Style() or ns.db.style == "none" and (ns.db.theme == "halo"), "preset " .. i)
 end
 ns.db.portraits.player = false
 for i, p in ipairs(ns.PRESETS) do if p[1] == "Grand" then ns.UsePreset(i) end end
@@ -929,35 +929,30 @@ do
     e.profiles["Soft"], e.profileName = { font = true }, "Soft"
     e.import.callback(true)
     ok(ns.db.made.halo == "Soft", "the name it got")
-    do -- Signal: built from the same export, its own settings on top
-        local made, imp = ns.db.made, e.import
-        Quiet(function() ns.UseLookProfile("signal") end)
-        local sx, sd = e.exportArgs[2], e.encoded.data.addons
-        local su, sr, srb = sd.EllesmereUIUnitFrames, sd.EllesmereUIRaidFrames, sd.EllesmereUIResourceBars
-        local sp, st = su.player, su.target
-        ok(sx.EllesmereUIRaidFrames and sx.EllesmereUIResourceBars and e.import.profileName == "Signal", "Signal: the raid and resource bars too, its own name")
-        ok(sp.healthBarTexture == "sm:Signal Flat" and sp.cornerRadius == 0 and sp.borderSize == 1 and sp.borderColor.r < 0.1, "flat bars, square, a 1 px dark outline")
-        ok(sp.healthClassColored == true and sp.healthColorMode == "classReactive" and st.healthColorMode == "classReactive"
-            and sp.customFillColor ~= st.customFillColor, "your own frames and the target in class or reaction colour, a table each")
-        ok(sp.leftTextClassColor == true and sp.portraitStyle == "none" and su.portraitStyle == "none" and sp.healPrediction == true, "class-coloured names, no portrait, heals")
-        ok(sp.customBgColor.r < 0.12 and sp.bgClassColored == false, "a dark ground for what is missing")
-        ok(sr.healthColorMode == "customDynamic" and sr.nameColorMode == "class" and sr.healthTextMode == "missing" and sr.dynamicLow == 20 and sr.healthTextSize == 10 and sr.healthTextPosition == "bottomright",
-            "raid: grey, class names, the missing health")
-        ok(sr.dispelCustomBorder == true and sr.dispelOverlay == "none" and sr.healPrediction == true and sr.cornerRadius == 0, "raid: dispels as a border, heals, square")
-        ok(sr.party_healthBarTexture == "sm:Signal Flat" and (sr.party_healthColorMode == nil or sr.party_healthColorMode == "customDynamic"), "the party's own, where it has one")
-        ok(srb.castBar.fillR == 0.80 and srb.castBar.gradientEnabled == false, "a quiet grey cast bar")
-        local snp = sd.EllesmereUINameplates
-        ok(sx.EllesmereUINameplates and snp and snp.targetBorderColor.r < 0.4 and snp.targetBorderColor.r > 0.25
-            and math.abs(snp.targetBorderColor.r - snp.targetBorderColor.b) < 0.07 and snp.hoverBorderColor.b < 0.45 and sp.highlightColor.b < 0.45,
-            "Signal: no gold and no white round the target or a hovered frame, a quiet grey")
-        ok(ns.ART.signal.color[1] < 0.25 and ns.ART.signal.color[3] < 0.25, "Signal's suite and panel lines: the dark hairline, not white")
-        ns.db.made, e.import = made, imp
-    end
     ns.Apply()
     ok(ns.db.theme == "halo" and ns.db.profile == "Soft", "in it, the first time: its look")
     e.profileName = "Ashen Light 2"
     ns.Apply()
     ok(ns.db.theme == "ashen", "and back in Ashen Light's: that look")
+    -- 0.93.0's bug: a look picked while in another look's profile was kept with that profile, and choosing the first look again
+    -- brought that one back. A look's own profile now always comes with its look.
+    e.profileName = "Soft"
+    ns.Apply()
+    ns.UseTheme("enamel") -- picked in Halo's profile, Enamel having none
+    ns.Apply()
+    e.profileName = "Ashen Light 2"
+    ns.Apply()
+    Quiet(function() ns.ChooseLook("halo") end)
+    ok(e.profileName == "Soft" and ns.db.theme == "halo", "Halo chosen: its profile, and Halo, not the look last picked in it")
+    ns.UseTheme("tww")
+    ns.Apply()
+    Quiet(function() ns.ChooseLook("halo") end)
+    ok(e.profileName == "Soft" and ns.db.theme == "halo", "in its profile under another look: Halo again, the profile stays")
+    Quiet(function() ns.ChooseLook("enamel") end)
+    ok(e.profileName == "Soft" and ns.db.theme == "enamel", "a look with no profile: the look alone, in the profile in use")
+    e.profileName = "Ashen Light 2"
+    ns.Apply()
+    ok(ns.db.theme == "ashen", "and Ashen Light's profile still Ashen Light")
     combat = true
     Quiet(function() ns.UseLookProfile("halo") end)
     ok(e.profileName == "Ashen Light 2", "no switch in a fight")
@@ -1003,14 +998,14 @@ do
         local n = e.invalidated or 0
         Quiet(row.cfg.onClick)
         ok(e.profileName == "Soft" and (e.invalidated or 0) > n, "switched, and the page drawn again")
-        ns.db.made.linear, e.import = nil, nil
-        ns.UseTheme("linear")
+        ns.db.made.tww, e.import = nil, nil
+        ns.UseTheme("tww")
         e.rows = {}
         page("Look", Widget(), -6)
-        row = e.rows["No Linear profile yet"]
+        row = e.rows["No TWW profile yet"]
         n = e.invalidated or 0
         Quiet(row.cfg.onClick)
-        ok(e.import and e.import.profileName == "Linear" and (e.invalidated or 0) == n, "an import: the page left alone")
+        ok(e.import and e.import.profileName == "TWW" and (e.invalidated or 0) == n, "an import: the page left alone")
         e.import = nil
     end
     ns.Reset()
@@ -1177,17 +1172,11 @@ do
     Slash("look")
     ok(ns.db.theme == "halo" and printed[#printed]:find("Halo", 1, true), "/zodeui look: the other look")
     Slash("look")
-    ok(ns.db.theme == "signal" and printed[#printed]:find("Signal", 1, true), "/zodeui look: the next, Signal")
-    ok(ns.db.portraits.player == false and ns.db.suite.metal == "signal", "Signal the first time: no portraits, its square lines")
-    Slash("look")
-    ok(ns.db.theme == "linear" and printed[#printed]:find("Linear", 1, true), "/zodeui look: the next, Linear")
-    ok(ns.db.portraits.player == false and ns.db.suite.metal == "linear", "Linear the first time: no portraits, its round hairlines")
-    Slash("look")
     ok(ns.db.theme == "enamel" and printed[#printed]:find("Enamel", 1, true), "/zodeui look: the next, Enamel")
     ok(ns.db.portraits.player == false and ns.db.suite.metal == "enamel", "Enamel the first time: no portraits, its graphite lines")
     Slash("look")
     ok(ns.db.theme == "tww" and printed[#printed]:find("TWW", 1, true), "/zodeui look: the next, TWW")
-    ok(ns.db.portraits.player == false and ns.db.suite.metal == "signal", "TWW the first time: no portraits, Signal's square lines")
+    ok(ns.db.portraits.player == false and ns.db.suite.metal == "signal", "TWW the first time: no portraits, its square lines")
     Slash("look")
     ok(ns.db.theme == "ashen", "and back round")
     Slash("halo")
@@ -1216,7 +1205,7 @@ ns = Load(EUIMock())
 for name in pairs(MEDIA) do MEDIA[name] = true end
 for metal, kinds in pairs(ns.ART) do
     for kind, a in pairs(kinds) do ok(type(a) ~= "table" or kind == "color" or MEDIA[a.file] and MEDIA[a.file .. "Gem"] and a.w <= a.W and a.h <= a.H and a.gem[4], "art " .. metal .. " " .. kind) end
-    for kind in pairs((metal == "halo" or metal == "signal" or metal == "linear" or metal == "enamel") and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo and Signal are lines only
+    for kind in pairs((metal == "halo" or metal == "signal" or metal == "enamel") and { corner = true, small = true } or ns.ART.ashen) do ok(kinds[kind], metal .. " has a " .. kind) end -- Halo and Signal are lines only
 end
 for _, m in ipairs(ns.METALS) do ok(ns.ART[m[1]], "metal " .. m[1]) end
 do -- Halo's lines are dark, as the profile's outline; the painted metals take your tint as it is
@@ -1514,82 +1503,6 @@ IsInRaid = nil
 for _, n in ipairs({ "EABBar_MainBar", "Minimap", "ChatFrame1", "EllesmereUIDMFrame1", "EllesmereUIDMFrame2", "GameTooltip", "EllesmereUIRaidFrameContainer",
     "ERFGroupHeader1", "ERFGroupHeader2", "ERFGroupHeader3" }) do _G[n] = nil end
 
--- Linear's status ring (Status.lua)
-ns = Load(EUIMock())
-ok(not next(ns.statusRings), "no status ring in Ashen Light")
-Slash("linear")
-local rp, rt, r2 = ns.statusRings.EllesmereUIUnitFrames_Player, ns.statusRings.EllesmereUIUnitFrames_Target, ns.statusRings.ERFPartyHeaderUnitButton2
-ok(ns.db.theme == "linear" and ns.db.suite.metal == "linear" and ns.db.portraits.player == false, "/zodeui linear: no portraits, its round hairlines")
-ok(rp and rp.shown and rt and r2 and r2.unit == "party1" and rp.unit == "player" and rp.events.UNIT_HEALTH, "a ring by the player, the target and each party member")
-local function Col(r, key) local t = r.pieces[key] return t.shown and t.color or { 0, 0, 0 } end
-local function Is(c, want) return math.abs(c[1] - want[1]) < 0.01 and math.abs(c[2] - want[2]) < 0.01 and math.abs(c[3] - want[3]) < 0.01 end
-local GREEN, AMBER, RED, BLACK = { 0.298, 0.718, 0.51 }, { 0.949, 0.788, 0.298 }, { 0.922, 0.341, 0.341 }, { 0, 0, 0 }
-life = 1
-Fire("UNIT_HEALTH", "player")
-ok(Is(Col(rp, "check"), GREEN) and Is(Col(rp, "ring"), GREEN) and Is(Col(rp, "slice8"), BLACK) and Is(Col(rp, "dead"), BLACK), "full: the green tick alone")
-life = 0.5
-Fire("UNIT_HEALTH", "player")
-ok(Is(Col(rp, "ring"), AMBER) and Is(Col(rp, "slice4"), AMBER) and Is(Col(rp, "slice5"), BLACK) and Is(Col(rp, "check"), BLACK), "half: four eighths, amber")
-life = 0.1
-Fire("UNIT_HEALTH", "player")
-ok(Is(Col(rp, "ring"), RED) and Is(Col(rp, "slice1"), BLACK) and Is(Col(rp, "check"), BLACK), "under an eighth: a red ring, no slice yet")
-life = 0.26
-Fire("UNIT_HEALTH", "player")
-ok(Is(Col(rp, "slice2"), RED) and Is(Col(rp, "slice3"), BLACK), "a quarter: two red eighths")
-life = 0.85
-Fire("UNIT_HEALTH", "player")
-ok(Col(rp, "ring")[1] < 0.6 and Is(Col(rp, "slice6"), Col(rp, "ring")) and Is(Col(rp, "slice7"), BLACK), "fine: grey, six eighths")
-life = 0
-Fire("UNIT_HEALTH", "player")
-ok(Col(rp, "dead")[1] > 0.3 and Is(Col(rp, "ring"), Col(rp, "dead")) and Is(Col(rp, "slice1"), BLACK), "dead: the grey cross")
-life, offline.party1 = 1, true
-Fire("UNIT_CONNECTION", "party1")
-ok(r2.offline.shown and not r2.pieces.ring.shown, "offline: the dashed ring")
-offline.party1 = nil
-issecretvalue = function(v) return type(v) == "number" end
-life = 0.5
-Fire("UNIT_HEALTH", "party1")
-ok(Is(Col(r2, "ring"), AMBER) and not r2.offline.shown, "secret health still paints")
-issecretvalue, life = nil, 1
-ok(ns.Theme().statusRing and ns.Theme().blurb and ns.Theme().noPortraits, "the theme says it has the ring, its blurb, no portraits")
-ns.db.statusRing = false
-ns.Apply()
-ok(not rp.shown and not r2.shown and not next(rp.events), "off with its setting")
-ns.db.statusRing = true
-ns.Apply()
-ok(rp.shown, "and on")
-Slash("ashen")
-ok(not rp.shown and not r2.shown, "only in Linear")
--- The Linear profile: Signal's settings in Linear's colours, round corners, an indigo highlight
-do
-    local e = ns.EUI
-    function e.DecodeImportString()
-        return { data = { addons = {
-            EllesmereUIUnitFrames = { player = { healthBarTexture = "x", healthHeight = 46, powerHeight = 6, highlightColor = { r = 0.863, g = 0.655, b = 0.498 } }, target = {} },
-            EllesmereUIRaidFrames = { cornerRadius = 0, borderTexture = "pixels" },
-            EllesmereUINameplates = { cornerRadius = 0, targetBorderColor = { r = 0.863, g = 0.655, b = 0.498 }, hoverBorderColor = { r = 0.863, g = 0.655, b = 0.498 } },
-            EllesmereUIResourceBars = { castBar = { fillR = 1, fillG = 1, fillB = 1 } } } } }
-    end
-    Slash("linear")
-    Quiet(function() Slash("profile linear") end)
-    local sd = e.encoded and e.encoded.data.addons
-    local sp = sd and sd.EllesmereUIUnitFrames.player
-    local sr = sd and sd.EllesmereUIRaidFrames
-    ok(sp and sp.healthBarTexture == "sm:Linear Flat" and sp.cornerRadius == 6 and sp.borderSize == 1 and math.abs(sp.borderColor.r - 0.137) < 0.01,
-        "Linear: flat bars, round corners, a hairline a little lighter than the frame")
-    ok(sp and sp.healthClassColored == false and sp.healthColorMode == "customDynamic" and math.abs(sp.customFillColor.r - 0.29) < 0.01 and sp.dynamicColor0.r > 0.9,
-        "own frames: a dark card #4A4E56 turning red, not class colour or white")
-    ok(sp and sp.healthHeight == 24 and sp.powerHeight == 4 and sd.EllesmereUIUnitFrames.target.healthHeight == 24, "own frames and target: a thinner bar, also where the export left the key out")
-    ok(sr.healthColorMode == "customDynamic" and sr.dynamicColor0.r > 0.9 and math.abs(sr.dynamicColor100.r - 0.227) < 0.01 and math.abs(sr.customBgColor.r - 0.078) < 0.01,
-        "raid: a dark card #3A3D43 turning red on #141516")
-    ok(sr.bgDarkness == 100 and sr.party_bgDarkness == 100 and math.abs(sr.party_customBgColor.r - 0.078) < 0.01, "raid and party: an opaque ground behind the missing health, not the world showing through")
-    ok(ns.ART.linear.color[1] < 0.2 and ns.ART.linear.color[3] < 0.2, "Linear's suite and panel lines: the dark hairline, not white")
-    ok(sr and sr.cornerRadius == 6 and sr.healthTextMode == "missing" and sr.dispelCustomBorder == true, "raid: round, the missing health, dispels as a border")
-    ok(sp and sp.highlightColor.b > 0.85 and sp.highlightColor.r < 0.55 and sd.EllesmereUINameplates.targetBorderColor.b > 0.85, "an indigo highlight, not EUI's gold")
-    ok(sd and sd.EllesmereUIResourceBars.castBar.fillR < 0.6 and sd.EllesmereUIResourceBars.castBar.gradientEnabled == false, "a quiet grey cast bar")
-    ok(e.import and e.import.profileName == "Linear", "under its own name")
-end
-
 -- Enamel's shadows (Shadow.lua) and its profile
 ns = Load(EUIMock())
 ok(not next(ns.shadows), "no shadows in Ashen Light")
@@ -1604,7 +1517,7 @@ do
     ns.Apply()
     ok(not sp.shown and not s2.shown, "off with the setting")
     ns.db.shadows = true
-    Slash("linear")
+    Slash("halo")
     ok(not sp.shown and not s2.shown, "only in Enamel")
     Slash("enamel")
     ok(sp.shown, "and back")
@@ -1668,7 +1581,8 @@ do
     ok(np and np.textSlotTopLeft == "levelName" and np.textSlotTopLeftLevelDiffOn == true and np.textSlotLeft == "none" and np.textSlotRight == "healthPercentNoSign",
         "nameplates: level and name above the bar as in the other looks, the health percent in it")
     ok(np and np.caster.b > 0.99 and np.caster.r < 0.01 and np.questMobColorEnabled and np.questMobColor.r > 0.8 and np.castBar.g > 0.9, "nameplates by the kind of mob")
-    ok(np and np.targetBorderColor.r == 1 and np.targetBorderColor.b == 0, "a gold highlight on the target's nameplate")
+    ok(np and np.targetBorderColor.r == 0 and np.hoverBorderColor.r == 0 and np.targetGlowBorderColor == false and np.hoverGlowBorderColor == false,
+        "no gold on the nameplates' shadow border: it glowed orange round the target's plate")
     ok(sr and sr.hoverBorderEnabled and sr.hoverBorderColor.g > 0.6 and sr.hoverBorderColor.b == 0 and sr.party_hoverBorderColor.b == 0, "raid and party: gold on hover")
     ok(sr and sr.statusColorDead.r > 0.7 and sr.statusColorDead.g < 0.2, "a dead member red")
     ok(sr and sr.absorbStyle == "striped" and sr.party_absorbStyle == "striped", "absorbs striped, raid and party")
@@ -1723,6 +1637,29 @@ do
     ok(t.textSlotCenter == "levelName", "the name in the middle gets its level")
     t = ns.ApplyPlates({ classificationSlot = "none" }, "jaywi")
     ok(t.classificationSlot == "none" or t.classificationSlot == "topleft", "Jaywi's mark")
+    t = ns.ApplyPlates({ cornerRadius = 8 }, "halo")
+    ok(ns.PLATE_ORDER[3] == "halo" and t.healthBarWidth == 135 and t.healthBarHeight == 32 and t.castBarHeight == 26 and t.cornerRadius == 4
+        and t.healthBarTexture == "sm:Halo Smooth" and t.targetArrowStyle == "bracket" and t.zodScale == nil,
+        "Halo (saved): the plates as they were in game, not made wider again")
+    t = ns.ApplyPlates({}, "halooriginal")
+    ok(t.healthBarTexture == "sm:Halo Smooth" and t.castBarTexture == "sm:Halo Smooth" and t.cornerRadius == 4 and t.healthBarWidth == 10
+        and t.healthBarHeight == 20 and t.customBorderEnabled == true and t.customBorderColor.r < 0.1 and t.targetBorderColor.r > 0.9
+        and t.hoverBorderColor.b > 0.9 and t.wrapBorderCastbar == false, "Halo (original): the looks' own plates with Halo's bar, corners, outline and light")
+    -- The size: every enemy plate's sizes times it, once only, the friendly plates left alone
+    ns.db.plates.scale = 80
+    t = ns.ApplyPlates({ friendlyHealthBarHeight = 17 }, "jundies")
+    ok(t.healthBarHeight == 19 and t.healthBarWidth == math.floor((150 + 87) * 0.8 + 0.5) - 150 and t.castBarHeight == 11 and t.zodScale == 0.8,
+        "80%: the bar and the cast bar four fifths")
+    ok(t.textSlotLeftSize == 10 and t.castNameSize == 10 and t.targetArrowScale == 0.8 and t.debuffIconSize == nil and t.friendlyHealthBarHeight == 17,
+        "the texts and arrows too; a size the style leaves to EUI stays EUI's; friendly plates not")
+    local h = t.healthBarHeight
+    ns.ApplyPlates(t, "look")
+    ok(t.healthBarHeight == h and t.zodScale == 0.8, "put on again: not twice")
+    ns.db.plates.scale = 100
+    ns.ApplyPlates(t, "look")
+    ok(t.healthBarHeight == 24 and t.zodScale == nil, "back to 100: the sizes as they were")
+    t = ns.ApplyPlates({}, "jundies")
+    ok(t.healthBarHeight == 24 and t.zodScale == nil and t.debuffIconSize == nil, "at 100 nothing is added")
 
     -- Put on the profile in use: only the nameplates, under its own name; its own nameplates kept the first time
     local e = ns.EUI
@@ -1787,5 +1724,20 @@ do
     e.rows["Show the level"].cfg.setValue(true)
 end
 
+-- 0.18.0: Signal and Linear are gone; saves on them move to Halo, in every profile
+do
+    local saved = { version = 4, theme = "signal", haloOutline = 2, looks = { halo = { style = "line", size = 13, suite = { metal = "halo" } }, linear = { size = 9 } },
+        suite = { metal = "signal" }, styles = {}, statusRing = true, profile = "Mine", made = { signal = "Signal", linear = "Linear", halo = "Halo" },
+        byProfile = { Linear = { theme = "linear", looks = {}, styles = {}, suite = { metal = "linear" } }, Old = { theme = "linear" } } }
+    ns = Load(EUIMock(), saved)
+    local db = ns.db
+    ok(db.theme == "halo" and db.style == "line" and db.size == 13 and db.suite.metal == "halo", "Signal in use: Halo, as Halo was left")
+    ok(db.looks.signal == nil and db.looks.linear == nil and db.statusRing == nil, "nothing kept for the looks that are gone")
+    ok(db.made.signal == nil and db.made.linear == nil and db.made.halo == "Halo", "their profiles forgotten, Halo's kept")
+    ok(db.byProfile.Linear.theme == "halo" and db.byProfile.Linear.suite.metal == "halo" and db.byProfile.Old.theme == "halo", "another profile on Linear: Halo too")
+    ok(ns.themes.signal == nil and ns.themes.linear == nil and ns.Theme().name == "Halo", "no Signal or Linear to choose")
+end
+
 print(("%d checks, %d failed"):format(checks, fails))
 return fails
+

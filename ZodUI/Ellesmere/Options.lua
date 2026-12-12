@@ -19,13 +19,8 @@ end
 local HALO = { theme = "halo", enabled = true, style = "none", size = 12, outset = 4, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
     portraits = { player = true, target = true }, styles = { target = "same", focus = "same", boss = "same" }, suite = { gem = "class" } }
 
--- Signal: the flat look (Themes.lua); no portraits.
-local SIGNAL = { theme = "signal", enabled = true, style = "none", size = 12, outset = 3, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
-    portraits = { player = false, target = false }, styles = { target = "same", focus = "same", boss = "same" }, suite = { gem = "class" } }
-
 local PRESETS = {
     { header = "LOOKS", "Halo: soft dark outlines", HALO },
-    { "Signal: flat, numbers first", SIGNAL },
     { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
         portraits = { player = true, target = true } } },
     { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
@@ -233,13 +228,11 @@ local function Rebuild()
 end
 
 -- The looks, in the order they came; a look added later (ns.AddTheme) comes after them.
-local LOOK_ORDER = { "ashen", "halo", "signal", "linear", "enamel", "tww" }
+local LOOK_ORDER = { "ashen", "halo", "enamel", "tww" }
 local BLURB = {
     ashen = "Painted metal, a style for every class, the suite round the screen.",
     halo = "Soft dark outlines with round corners, thin rings, no metal.",
-    signal = "Flat, no portraits, missing health in numbers, grey until it matters.",
 }
-local NO_PORTRAITS = { signal = true }
 local function LookKeys()
     local keys, seen = {}, {}
     for _, k in ipairs(LOOK_ORDER) do
@@ -267,9 +260,9 @@ local function SwitchOrMake(key, fn)
     if had then Rebuild() end
 end
 
+-- A card, the dropdown or "Switch to it": the look and, when it has one, its own profile (Profile.lua, ns.ChooseLook).
 local function UseLook(key)
-    ns.UseTheme(key)
-    ns.Apply()
+    ns.ChooseLook(key)
     Rebuild()
 end
 
@@ -283,7 +276,7 @@ local function NoSlim()
 end
 local function NoPortraits()
     local theme = ns.Theme()
-    return theme.noPortraits or NO_PORTRAITS[ns.db.theme] or false
+    return theme.noPortraits or false
 end
 local function SuiteOff() return not (ns.db.enabled and ns.db.suite.on) end
 local SUITE_TIP = "This option needs the suite on: Suite, Show the suite."
@@ -651,11 +644,6 @@ function PAGES.Frames(p)
     list = {}
     for _, u in ipairs(ns.UNITS) do list[#list + 1] = Toggle(u[2], Units, u[1], nil, Off, OFF_TIP) end
     list[#list + 1] = Toggle("Cast bars", DB, "castbars", "A thin frame on the cast bars of the frames above.", Off, OFF_TIP)
-    if ns.themes.linear then
-        list[#list + 1] = Toggle("Status ring", DB, "statusRing",
-            "A small ring before the player's, the target's, the focus's and each party member's frame: a green tick at full health, a grey ring that fills in eighths, amber under 70%, red under 35%. Linear only.",
-            function() return Off() or ns.db.theme ~= "linear" end, "This option is for Linear only.")
-    end
     if ns.themes.enamel then
         list[#list + 1] = Toggle("Shadows", DB, "shadows",
             "A soft shadow under the player's, the target's, the focus's and each party member's frame, as if each were a raised tile. Enamel only.",
@@ -854,8 +842,11 @@ function PAGES.Nameplates(p)
             getValue = function() return ns.db.plates.level end, setValue = function(v) ns.db.plates.level = v and true or false Refresh() end }),
         Half("toggle", "Elite and rare marks", { tooltip = "The elite and rare marks beside the plate. Also on every look's profile.",
             getValue = function() return ns.db.plates.elite end, setValue = function(v) ns.db.plates.elite = v and true or false Refresh() end }))
-    p.Dual(Button("These two on \"" .. name .. "\"", "Put them on", function() ns.UsePlates() end,
-        "The style in use again, with the level and the marks as set above. EllesmereUI asks to confirm, then to reload."))
+    p.Dual(Half("slider", "Size (%)", { min = 50, max = 150, step = 5,
+            tooltip = "Every enemy nameplate larger or smaller, whatever the style: the bar, the cast bar, the texts, the auras and the icons. 80 for four fifths. Also on every look's profile. Put on with the button beside it.",
+            getValue = function() return ns.db.plates.scale end, setValue = function(v) ns.db.plates.scale = v end }),
+        Button("These on \"" .. name .. "\"", "Put them on", function() ns.UsePlates() end,
+        "The style in use again, with the level, the marks and the size as set here. EllesmereUI asks to confirm, then to reload."))
     p.Header("CHOOSE NAMEPLATES")
     PlateCards(p)
 end

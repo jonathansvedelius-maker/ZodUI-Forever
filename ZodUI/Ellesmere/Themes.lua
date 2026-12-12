@@ -199,117 +199,6 @@ for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunt
     theme.styleOrder[#theme.styleOrder + 1] = c[1]
 end
 
--- Signal: the flat look. No portraits, no glow, square corners, bars plain grey until something matters (tools/signal.py).
--- Its frame lines are optional and hard: a hairline, not a glow.
-local function Line(name, extra)
-    local s = { name = name, kind = "edge", file = M .. "SignalEdge", band = 0.2,
-        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
-    for k, v in pairs(extra or {}) do s[k] = v end
-    return s
-end
-
-local SIGNAL_GREY = { r = 0.27, g = 0.29, b = 0.32 } -- a healthy bar
-ns.AddTheme("signal", {
-    name = "Signal",
-    defaultStyle = "none",
-    metal = "signal",
-    -- Our portrait medallion is off with it; the profile hides EUI's own too
-    sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
-    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
-    colors = { back = { 0.071, 0.075, 0.086 }, text = { 0.906, 0.914, 0.925 } },
-    color = { 0.03, 0.03, 0.035 },
-    styles = {
-        line = Line("Hairline", { color = { 0.33, 0.35, 0.39 } }),
-        crimson = Line("Red", { color = { 1, 0.29, 0.24 } }),
-        amber = Line("Amber", { color = { 1, 0.69, 0.13 } }),
-        glow = Line("Class line", { class = true }),
-        prism = Line("Class line", { class = true }), -- "By who it is", for a class it has no style for
-    },
-    styleOrder = { "line", "crimson", "amber", "glow" },
-    ringHole = 0.86,
-    ringWidth = 1.03,
-    ringScale = 1.5,
-    bars = { ["Signal Flat"] = M .. "BarSignal" },
-    borders = { ["Signal Line"] = M .. "SignalEdge" },
-    previewBar = M .. "BarSignal",
-    -- A 1 px near-black outline, square (radius 0), the same round the action buttons, icons, auras, nameplates, buff reminders and
-    -- cast bar where EUI had its light grey or gold (outline, as Halo's). highlight: the target's and the hovered frame's line in
-    -- Signal's light (its text colour), not EUI's gold. cast: the player's cast bar one quiet light grey, no gradient.
-    -- signal: what makes it Signal, set by Profile.lua's Signal(): the
-    -- own frames and target in class colour, party and raid bars grey and turning red, the missing health on them small, no portrait,
-    -- an enemy cast amber when you can interrupt it and grey when no one can, raid dispels as a border in the debuff's colour.
-    profile = { bar = "sm:Signal Flat", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0.03, g = 0.03, b = 0.035 }, borderAlpha = 1,
-        soft = { frames = 0, auras = 0, plates = 0, raid = 0 },
-        outline = true, highlight = { r = 0.33, g = 0.35, b = 0.39 }, cast = { fill = { r = 0.80, g = 0.82, b = 0.85 } },
-        signal = { grey = SIGNAL_GREY, red = { r = 0.86, g = 0.20, b = 0.16 }, bg = { r = 0.09, g = 0.098, b = 0.11 },
-            missing = { r = 1, g = 0.42, b = 0.37 }, heal = { r = 0.37, g = 0.83, b = 0.54 },
-            interrupt = { r = 1, g = 0.69, b = 0.13 }, locked = { r = 0.42, g = 0.44, b = 0.47 }, castFill = { r = 0.80, g = 0.82, b = 0.85 } } },
-})
-for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
-    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
-    local theme = ns.themes.signal
-    theme.styles[c[1]] = Line(c[2], { classOf = c[1]:upper() })
-    theme.styleOrder[#theme.styleOrder + 1] = c[1]
-end
-
--- Linear: the quiet flat look. Near-black, hairline edges with round corners, party and raid bars a soft grey that turns red,
--- one indigo accent for what you can act on (a cast to interrupt, the target's line), and a status ring by each name (Status.lua).
--- No portraits and no glow; its frame lines are optional: a hairline with round corners.
-local function Hair(name, extra)
-    local s = { name = name, kind = "edge", file = M .. "LinearEdge", band = 0.2,
-        ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
-    for k, v in pairs(extra or {}) do s[k] = v end
-    return s
-end
-
-local LINEAR_INDIGO = { r = 0.369, g = 0.416, b = 0.824 } -- #5E6AD2
-ns.AddTheme("linear", {
-    name = "Linear",
-    blurb = "Flat and quiet: near-black, hairline edges, round corners, one indigo accent, a status ring by each name",
-    noPortraits = true,
-    statusRing = true, -- Status.lua draws the ring in this look only
-    defaultStyle = "none",
-    metal = "linear",
-    sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
-    media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
-    colors = { back = { 0.059, 0.063, 0.067 }, text = { 0.969, 0.973, 0.973 } },
-    color = { 0.137, 0.145, 0.165 },
-    styles = {
-        line = Hair("Hairline", { color = { 0.137, 0.145, 0.165 } }),
-        indigo = Hair("Indigo", { color = { LINEAR_INDIGO.r, LINEAR_INDIGO.g, LINEAR_INDIGO.b } }),
-        crimson = Hair("Red", { color = { 0.922, 0.341, 0.341 } }),
-        glow = Hair("Class line", { class = true }),
-        prism = Hair("Class line", { class = true }),
-    },
-    styleOrder = { "line", "indigo", "crimson", "glow" },
-    ringHole = 0.86,
-    ringWidth = 1.03,
-    ringScale = 1.5,
-    bars = { ["Linear Flat"] = M .. "BarSignal" }, -- the same plain white bar as Signal's, under Linear's name
-    borders = { ["Linear Line"] = M .. "LinearEdge" },
-    previewBar = M .. "BarSignal",
-    -- A 1 px border a little lighter than the frame (#23252A), round corners, the same round the action buttons, icons, auras,
-    -- nameplates, buff reminders and cast bar (outline). highlight: the target's and the hovered frame's line in indigo, the one
-    -- accent. cast: the player's cast bar a quiet grey. signal: the same settings as Signal's (Profile.lua) in Linear's colours:
-    -- own frames and target a mid grey bar (unit: near-white glared in game; Signal's grey on grey read as empty in game), party and raid a dark card that
-    -- turns red (grey: the fill just lighter than the ground, so a tile reads as a card, not a grey block), the missing health in grey, heals in green, an enemy cast
-    -- indigo when you can interrupt it, dispels as a border in the debuff's colour.
-    profile = { bar = "sm:Linear Flat", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0.137, g = 0.145, b = 0.165 }, borderAlpha = 1,
-        soft = { frames = 6, auras = 4, plates = 4, raid = 6 },
-        outline = true, highlight = { r = 0.486, g = 0.525, b = 0.902 }, cast = { fill = { r = 0.541, g = 0.561, b = 0.596 } },
-        signal = { unit = { r = 0.29, g = 0.306, b = 0.337 }, thin = { health = 24, power = 4 }, grey = { r = 0.227, g = 0.239, b = 0.263 }, red = { r = 0.922, g = 0.341, b = 0.341 },
-            bg = { r = 0.078, g = 0.082, b = 0.086 }, bgAlpha = 100, -- the concept's #D0D3D8 and #C5C8CE read as white blocks at EUI's full-tile size: own
-            -- bars a card a step lighter (#4A4E56), raid and party #3A3D43 on #141516 (the concept's card), red #EB5757
-            missing = { r = 0.541, g = 0.561, b = 0.596 }, heal = { r = 0.298, g = 0.718, b = 0.51 },
-            interrupt = LINEAR_INDIGO, locked = { r = 0.384, g = 0.40, b = 0.427 }, castFill = { r = 0.541, g = 0.561, b = 0.596 } } },
-})
-for _, c in ipairs({ { "warrior", "Warrior" }, { "paladin", "Paladin" }, { "hunter", "Hunter" }, { "rogue", "Rogue" }, { "priest", "Priest" },
-    { "shaman", "Shaman" }, { "mage", "Mage" }, { "warlock", "Warlock" }, { "druid", "Druid" } }) do
-    local theme = ns.themes.linear
-    theme.styles[c[1]] = Hair(c[2], { classOf = c[1]:upper() })
-    theme.styleOrder[#theme.styleOrder + 1] = c[1]
-end
-
 -- Enamel (Graphite): raised graphite tiles lit from the top left, a soft shadow under each frame (Shadow.lua), the bars lit at the
 -- top and shaded at the bottom, small round corners. Ivory health turning red, coral and one electric blue for what you can act on.
 local function Glaze(name, extra)
@@ -347,7 +236,7 @@ ns.AddTheme("enamel", {
     previewBar = M .. "BarEnamel",
     -- A 1 px near-black edge with small round corners (3), the same round the action buttons, icons, auras, nameplates, buff
     -- reminders and cast bar (outline). Every bar Enamel Bevel: lit at the top, shaded at the bottom. highlight: the target's and the
-    -- hovered frame's line in electric blue. signal: Signal's settings (Profile.lua) in Enamel's colours: own frames, target and
+    -- hovered frame's line in electric blue. signal: the flat settings (Profile.lua, once the Signal look's) in Enamel's colours: own frames, target and
     -- focus an ivory bar turning red, party and raid a warm sand bar turning red over a near-black opaque ground, the missing health
     -- in grey, an enemy cast electric blue when you can interrupt it.
     profile = { bar = "sm:Enamel Bevel", everyBar = true, border = "solid", borderSize = 1, borderColor = { r = 0.039, g = 0.039, b = 0.043 }, borderAlpha = 1,
@@ -367,7 +256,7 @@ end
 
 -- TWW: the player's own UI from The War Within, from their EUI profile "Zodshock v2" (2026-12-11). Flat green bars on a dark warm
 -- grey, a 1 px black outline, square corners, names in class colour, no portraits; nameplates coloured by the kind of mob. Its suite
--- lines and ZodUI's own windows are Signal's: flat and square (follows).
+-- lines and ZodUI's own windows flat and square (follows: ZodUI's skin of that kind, still called "signal" there).
 local function Black(name, extra)
     local s = { name = name, kind = "edge", file = M .. "SignalEdge", band = 0.2,
         ring = M .. "HaloRing", ringHole = 0.86, ringScale = 1.5, ringWidth = 1.03 }
@@ -382,7 +271,7 @@ ns.AddTheme("tww", {
     noPortraits = true,
     defaultStyle = "none",
     metal = "signal",
-    follows = "signal", -- ZodUI's own windows (api.FollowLook): Signal's flat, square skin
+    follows = "signal", -- ZodUI's own windows (api.FollowLook): its flat, square skin (once Signal's, kept by that key)
     sizes = { size = 12, outset = 3, portraitSize = 50, portraits = { player = false, target = false, focus = false } },
     media = { ring = M .. "HaloRing", mask = M .. "Mask", glint = M .. "Glint", ringGlint = M .. "RingGlint" },
     colors = { back = { 0.196, 0.149, 0.137 }, text = { 1, 1, 1 } },
@@ -437,8 +326,10 @@ end
 
 -- Switches the look. The one left is kept as it is; one chosen before comes back as you left it. The first time, styles it
 -- lacks fall back to its own, and its metal and sizes come with it.
-function ns.UseTheme(key)
-    local theme, db = ns.themes[key], ns.db
+-- db: another profile's saved settings (ns.LoadDB's move off a look that is gone); the ones in use when nil.
+function ns.UseTheme(key, db)
+    local theme = ns.themes[key]
+    db = db or ns.db
     if not (theme and db) or key == db.theme then return end
     local keep = { suite = {} }
     for _, k in ipairs(LOOK) do keep[k] = Copy(db[k]) end
@@ -460,7 +351,7 @@ function ns.UseTheme(key)
     for unit, s in pairs(db.styles) do
         if not Fits(s) then db.styles[unit] = "same" end
     end
-    db.suite.metal = theme.metal or ((db.suite.metal == "halo" or db.suite.metal == "signal" or db.suite.metal == "linear" or db.suite.metal == "enamel") and "ashen") or db.suite.metal
+    db.suite.metal = theme.metal or ((db.suite.metal == "halo" or db.suite.metal == "signal" or db.suite.metal == "enamel") and "ashen") or db.suite.metal
     for k, v in pairs(theme.sizes or {}) do db[k] = Copy(v) end
 end
 
@@ -472,6 +363,12 @@ if LSM then
         for name, file in pairs(theme.bars) do LSM:Register("statusbar", name, file .. ".tga") end
         for name, file in pairs(theme.borders) do LSM:Register("border", name, file .. ".tga") end
     end
+    -- The Signal and Linear looks are gone (0.18.0), but an EllesmereUI profile made with them still names their textures: those
+    -- names stay, on the same files, so such a profile keeps its bars and borders until it is deleted.
+    LSM:Register("statusbar", "Signal Flat", M .. "BarSignal.tga")
+    LSM:Register("statusbar", "Linear Flat", M .. "BarSignal.tga")
+    LSM:Register("border", "Signal Line", M .. "SignalEdge.tga")
+    LSM:Register("border", "Linear Line", M .. "SignalEdge.tga")
 end
 
 -- What the library took, and what it turned away.

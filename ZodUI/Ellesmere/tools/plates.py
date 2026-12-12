@@ -143,6 +143,8 @@ STYLES = [
     ('zodshock', 'retail', 'Zodshock UX with Claude'),
     ('zodshock3', 'forever', 'Zodshock v3'),
     ('jaywi', 'forever', 'JaywiUI'),
+    ('halo', 'forever', 'Halo'),
+    ('claudeux', 'forever', 'Claude UX V2'),  # the profile the looks were made from: Halo (original) is it with Halo's touches  # the Halo profile's nameplates as they were on 2026-12-12, which the player wanted kept
 ]
 
 
