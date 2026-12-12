@@ -1,0 +1,221 @@
+local _, ns = ...
+
+-- The nameplate gallery: a style for EllesmereUI's nameplates, chosen apart from the look. Each style is EUI's own nameplate
+-- settings and nothing else: the profile's nameplates go back to EUI's defaults (what is the player's own stays: friendly
+-- plates, stacking, the click area) and the style's settings go on. Three come from the account's own EUI profiles
+-- (PlatesData.lua); the rest are Plater and Platynator profiles redrawn in EUI's settings: their sizes, where the texts sit,
+-- the colours, the target arrows. Plater's mods and scripts are code of their own: EUI has no place for them, so they are not here.
+-- Two choices go on every style and on every look's profile: the level in front of the name, and the elite and rare marks.
+
+local function C(r, g, b) return { r = r, g = g, b = b } end
+local function Copy(v) return ns.Copy(v) end
+local EXPRESSWAY = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.TTF"
+local BLACK = C(0, 0, 0)
+
+-- A Plater profile in EUI's terms. o: width and height of the health bar and the cast bar's height (Plater's sizes, a fifth
+-- times SCALE), text size, where the name and the health go, colours.
+-- All of it a third larger again (SCALE): drawn at Plater's own sizes they came out small next to JaywiUI's 200x24, which
+-- looked right in game.
+local SCALE = 1.3
+local function Up(v, most) return math.min(math.floor(v * SCALE + 0.5), most or math.huge) end
+local function Plater(o)
+    o.size = Up(o.size, 16)
+    local s = {
+        healthBarWidth = Up(o.w, 250) - 150, -- EUI's width is 150 and this
+        healthBarHeight = Up(o.h, 32),
+        castBarHeight = Up(o.cast, 26),
+        textSlotTop = "none", textSlotLeft = "none", textSlotRight = "none", textSlotCenter = "none", textSlotTopLeft = "none",
+        textSlotTopRight = "none", textSlotBottomLeft = "none", textSlotBottomRight = "none",
+        castNameSize = o.size, castTargetSize = o.size, castTimerSize = o.size,
+        castTargetSide = o.castTarget and "right" or "none",
+        showTargetArrows = o.arrows ~= nil, targetArrowStyle = o.arrows,
+        bgColor = o.bg, bgAlpha = o.bgAlpha or 1,
+        showBorder = true, borderSize = o.border or 1, borderColor = o.borderColor or BLACK,
+        castBar = o.castColor, castBarUninterruptible = o.locked,
+        font = o.font,
+        nonTargetAlpha = o.dim,
+    }
+    for slot, el in pairs(o.text) do
+        s["textSlot" .. slot] = el
+        s["textSlot" .. slot .. "Size"] = o.size
+    end
+    for k, v in pairs(o.more or {}) do s[k] = v end
+    return s
+end
+
+ns.PLATE_ORDER = { "look", "zodshock", "zodshock3", "jundies", "platynator", "jaywi", "quazii", "n8", "ayyui", "kretea", "kwertty",
+    "puzzlebox", "okidoki", "bert", "pixel" }
+
+-- preview: how the card draws it. fill and bg: the bar; name, health, level: where each text sits (top, topleft, left, center,
+-- right, bottomright); arrows: the target arrows.
+ns.PLATES = {
+    look = { name = "The look's own", from = "Each look's nameplates",
+        blurb = "The nameplates the look gives them, or the profile's own from before the gallery.",
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.12, 0.12, 0.12), name = "top", health = "right", level = "left" } },
+    zodshock = { name = "Zodshock", from = "Your EllesmereUI profile \"Zodshock UX with Claude\" (retail)",
+        blurb = "Level and name above the bar, health in it, an elite mark, crystal arrows, the target larger.",
+        set = ns.PLATE_DATA.zodshock,
+        preview = { fill = C(1, 0.095, 0.095), bg = C(0.067, 0.067, 0.067), name = "topleft", level = "topleft", health = "right", arrows = true, h = 20 } },
+    zodshock3 = { name = "Zodshock v3", from = "Your EllesmereUI profile \"Zodshock v3\"",
+        blurb = "Name in the bar, larger text, colours by the kind of mob, double arrows.",
+        set = ns.PLATE_DATA.zodshock3,
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.12, 0.12, 0.12), name = "left", health = "right", arrows = true, h = 20 } },
+    jundies = { name = "Jundies", from = "Your Plater profile \"Zodshock version of Jundies Plater\"",
+        blurb = "Thin and wide: name and percent in the bar in small text, the spell's target by the cast bar, double arrows.",
+        set = Plater({ w = 155, h = 18, cast = 8, size = 10, text = { Left = "enemyName", Right = "healthPercentNoSign" }, castTarget = true,
+            arrows = "double", bg = C(0.212, 0.212, 0.212), castColor = C(1, 1, 0), locked = C(0.8, 0.302, 0.302), dim = 70 }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.212, 0.212, 0.212), name = "left", health = "right", arrows = true, h = 15 } },
+    platynator = { name = "Platynator", from = "Your Platynator design",
+        blurb = "Name above, the health as a number in the middle, elite mark beside, a purple line on hover.",
+        set = Plater({ w = 150, h = 16, cast = 12, size = 12, text = { Top = "enemyName", Center = "healthNumber" }, castTarget = true,
+            arrows = "simple", bg = C(0.30, 0.30, 0.30), castColor = C(0.988, 0.549, 0), locked = C(0.514, 0.753, 0.765),
+            borderColor = C(0.161, 0.243, 0.227),
+            more = { classificationSlot = "left", hoverGlowBorderColor = true, hoverBorderColor = C(0.694, 0.373, 0.922) } }),
+        preview = { fill = C(1, 0, 0), bg = C(0.30, 0.30, 0.30), name = "top", health = "center", arrows = true, h = 16 } },
+    jaywi = { name = "JaywiUI / ZerbyUI", from = "The EllesmereUI profiles \"JaywiUI\" and \"ZerbyUI\" (the same nameplates)",
+        blurb = "A tall bar with the name and percent in it, simple arrows.",
+        set = ns.PLATE_DATA.jaywi,
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.12, 0.12, 0.12), name = "left", health = "right", arrows = true, h = 24 } },
+    quazii = { name = "Quazii", from = "Plater profile \"Quazii S3\"",
+        blurb = "Near-black ground, name and percent in the bar, gold cast bar, thin arrows.",
+        set = Plater({ w = 138, h = 17, cast = 10, size = 13, text = { Left = "enemyName", Right = "healthPercentNoSign" }, castTarget = true,
+            arrows = "simple", bg = C(0.043, 0.043, 0.043), castColor = C(1, 0.859, 0), locked = C(0.494, 0.498, 0.502) }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.043, 0.043, 0.043), name = "left", health = "right", arrows = true, h = 17 } },
+    n8 = { name = "N8Plates", from = "Plater profile \"N8Plates 3.6\"",
+        blurb = "Large and wide, name and percent in the bar, a tall green cast bar, brackets on the target.",
+        set = Plater({ w = 210, h = 26, cast = 22, size = 11, text = { Left = "enemyName", Right = "healthPercentNoSign" },
+            arrows = "bracket", bg = C(0.408, 0.404, 0.392), bgAlpha = 0.8, castColor = C(0, 1, 0.118), locked = C(0.761, 0.71, 0.698), dim = 70 }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.408, 0.404, 0.392), name = "left", health = "right", arrows = true, h = 24, w = 1.25 } },
+    ayyui = { name = "AyyUI", from = "Plater profile \"AyyUI - Plater S3\"",
+        blurb = "Small and see-through, name and percent in the bar.",
+        set = Plater({ w = 124, h = 14, cast = 10, size = 11, text = { Left = "enemyName", Right = "healthPercentNoSign" },
+            bg = C(0.212, 0.212, 0.212), bgAlpha = 0.49, castColor = C(1, 1, 0), locked = C(0.8, 0.302, 0.302), font = EXPRESSWAY, dim = 70 }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.212, 0.212, 0.212), name = "left", health = "right", h = 14, w = 0.85 } },
+    kretea = { name = "Kretea", from = "Plater profile \"Kretea S3\"",
+        blurb = "Flat and dark, name and percent in the bar, the spell's target by the cast bar.",
+        set = Plater({ w = 138, h = 13, cast = 10, size = 12, text = { Left = "enemyName", Right = "healthPercentNoSign" }, castTarget = true,
+            bg = C(0.043, 0.043, 0.043), castColor = C(1, 0.859, 0), locked = C(0.494, 0.498, 0.502), font = EXPRESSWAY }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.043, 0.043, 0.043), name = "left", health = "right", h = 13 } },
+    kwertty = { name = "KwerTTY", from = "Plater profile \"KwerTTY\"",
+        blurb = "Wide, name and percent in the bar, the level under it, a red cast bar.",
+        set = Plater({ w = 172, h = 17, cast = 17, size = 13, text = { Left = "enemyName", Right = "healthPercentNoSign", BottomRight = "level" },
+            castTarget = true, bg = C(0.114, 0.114, 0.114), castColor = C(0.875, 0.227, 0.176), locked = C(0.765, 0.765, 0.765) }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.114, 0.114, 0.114), name = "left", health = "right", level = "bottomright", h = 17, w = 1.1 } },
+    puzzlebox = { name = "Puzzlebox", from = "Plater profile \"Puzzlebox - Illidan\"",
+        blurb = "Compact, the name alone in the middle of the bar, a tall cast bar.",
+        set = Plater({ w = 126, h = 17, cast = 19, size = 11, text = { Center = "enemyName" }, bg = C(0.118, 0.118, 0.118), border = 2 }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.118, 0.118, 0.118), name = "center", h = 17, w = 0.85 } },
+    okidoki = { name = "Okidoki", from = "Plater profile \"Okidoki Plates\"",
+        blurb = "Level and name together in the bar, percent right, a tall green cast bar.",
+        set = Plater({ w = 132, h = 13, cast = 18, size = 11, text = { Left = "levelName", Right = "healthPercentNoSign" },
+            bg = BLACK, castColor = C(0, 1, 0.063), locked = C(0.761, 0.761, 0.761), more = { textSlotLeftLevelDiffOn = true } }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = BLACK, name = "left", level = "left", health = "right", h = 13, w = 0.9 } },
+    bert = { name = "Bert", from = "Plater profile \"Bert Plater Profile\"",
+        blurb = "Jundies' shape in larger text, double arrows.",
+        set = Plater({ w = 155, h = 18, cast = 8, size = 12, text = { Left = "enemyName", Right = "healthPercentNoSign" },
+            arrows = "double", bg = C(0.212, 0.212, 0.212), castColor = C(1, 1, 0), locked = C(0.8, 0.302, 0.302), font = EXPRESSWAY, dim = 70 }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.212, 0.212, 0.212), name = "left", health = "right", arrows = true, h = 15 } },
+    pixel = { name = "Better Pixel Perfect", from = "Plater profile \"Better Pixel Perfect\"",
+        blurb = "The name above the bar's left edge, the percent in it, a see-through ground.",
+        set = Plater({ w = 154, h = 20, cast = 12, size = 12, text = { TopLeft = "enemyName", Left = "healthPercentNoSign" }, castTarget = true,
+            bg = C(0.043, 0.043, 0.043), bgAlpha = 0.5, castColor = C(1, 0.859, 0), locked = C(0.494, 0.498, 0.502), dim = 70 }),
+        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.043, 0.043, 0.043), name = "topleft", health = "left", h = 17 } },
+}
+
+-- What a style leaves alone: the player's own (friendly plates, stacking, click area, debuff colours) and EUI's bookkeeping.
+local OWN_PREFIX = { "_", "friendly", "nameOnly", "showFriendly", "debuffColors", "stacking", "hitbox" }
+local OWN = { nameplateSize = true, showNPCTitles = true, showNPCRaidMarker = true, showFriendlyPlayers = true, useForeverStyle = true }
+local function Own(k)
+    if type(k) ~= "string" or OWN[k] or k:find("Seeded$") then return true end
+    for _, p in ipairs(OWN_PREFIX) do
+        if k:sub(1, #p) == p then return true end
+    end
+    return false
+end
+ns.PlateOwn = Own
+
+-- The text slots and what an empty one holds on WoW Forever (EUI's defaults).
+local SLOTS = { textSlotTop = "enemyName", textSlotLeft = "level", textSlotRight = "healthPercent", textSlotCenter = "none",
+    textSlotTopLeft = "none", textSlotTopRight = "none", textSlotBottomLeft = "none", textSlotBottomRight = "none" }
+local SLOT_ORDER = { "textSlotTop", "textSlotTopLeft", "textSlotLeft", "textSlotCenter", "textSlotTopRight", "textSlotRight",
+    "textSlotBottomLeft", "textSlotBottomRight" }
+local LEVEL = { level = true, levelName = true, nameLevel = true }
+
+-- The level in front of the name, in its difficulty colour, unless the plate shows it already.
+local function Level(t)
+    for _, slot in ipairs(SLOT_ORDER) do
+        if LEVEL[t[slot] or SLOTS[slot]] then return end
+    end
+    for _, slot in ipairs(SLOT_ORDER) do
+        if (t[slot] or SLOTS[slot]) == "enemyName" then
+            t[slot], t[slot .. "LevelDiffOn"] = "levelName", true
+            return
+        end
+    end
+end
+
+-- The elite and rare marks on (WoW Forever's EUI starts its own style with them off), in their corner if they had none.
+local function Elite(t)
+    t.classificationHideRare = false
+    if (t.classificationSlot or "topleft") == "none" then t.classificationSlot = "topleft" end
+end
+
+local MIN_W, MIN_H, MIN_CAST, WIDER = 200, 24, 14, 35
+
+-- Puts the style `key` and the two choices on `t`, a profile's EllesmereUINameplates settings.
+function ns.ApplyPlates(t, key)
+    local style = ns.PLATES[key]
+    if style and style.set then
+        for k in pairs(t) do
+            if not Own(k) then t[k] = nil end -- back to EUI's default
+        end
+        for k, v in pairs(style.set) do t[k] = Copy(v) end
+        -- No bar smaller than JaywiUI's 200x24, which looked right in game, and every one WIDER still; the texts keep their size
+        t.healthBarWidth = math.max(t.healthBarWidth or 6, MIN_W - 150) + WIDER
+        t.healthBarHeight = math.max(t.healthBarHeight or 17, MIN_H)
+        t.castBarHeight = math.max(t.castBarHeight or 17, MIN_CAST)
+    end
+    local o = ns.db.plates
+    if o.level then Level(t) end
+    if o.elite then Elite(t) end
+    -- EUI's one-time WoW Forever seeds would take the level and the marks off again
+    t.foreverLevelSlotSeeded, t.foreverRareSeeded = true, true
+    return t
+end
+
+-- The import string for the profile in use with the chosen nameplates, or nil and why not. The first time, the profile's own
+-- nameplates are kept (db.platesBackup): "The look's own" puts them back.
+function ns.BuildPlatesProfile()
+    local EUI = ns.EUI
+    if not (EUI and EUI.GetActiveProfileName and EUI.ExportProfile and EUI.DecodeImportString and EUI.EncodePayload) then
+        return nil, "this EllesmereUI can't hand out its profile"
+    end
+    local name = EUI.GetActiveProfileName()
+    local exported = EUI.ExportProfile(name, { EllesmereUINameplates = true }, false, false, nil, false, false, false)
+    local payload = exported and EUI.DecodeImportString(exported)
+    local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
+    local t = type(addons) == "table" and addons.EllesmereUINameplates
+    if type(t) ~= "table" then return nil, "the Nameplates module is off" end
+    local backups, key = ns.db.platesBackup, ns.db.plates.style
+    if backups[name] == nil then backups[name] = Copy(t) end
+    if key == "look" then
+        wipe(t)
+        for k, v in pairs(backups[name]) do t[k] = Copy(v) end
+    end
+    ns.ApplyPlates(t, key)
+    local str = EUI.EncodePayload(payload)
+    if not str then return nil, "EllesmereUI could not encode the profile" end
+    return str
+end
+
+-- The style `key` on the profile in use (EUI asks to confirm the import, then to reload). nil: the chosen one again, with the
+-- level and the marks as they are set now.
+function ns.UsePlates(key)
+    if key and not ns.PLATES[key] then return end
+    if InCombatLockdown() then return ns.Print("not in combat.") end
+    local EUI = ns.EUI
+    local name = EUI and EUI.GetActiveProfileName and EUI.GetActiveProfileName()
+    if type(name) ~= "string" then return ns.Print("this EllesmereUI can't hand out its profile.") end
+    if key then ns.db.plates.style = key end
+    ns.ImportBuilt(ns.BuildPlatesProfile, name)
+end

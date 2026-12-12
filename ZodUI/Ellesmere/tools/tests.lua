@@ -64,7 +64,7 @@ local function Widget(parent)
     function api:UnregisterEvent(e) self.events[e] = nil end
     function api:UnregisterAllEvents() self.events = {} end
     function api:SetScript(s, fn) self.scripts[s] = fn end
-    for _, m in ipairs({ "EnableMouse", "SetAllPoints", "AddMaskTexture", "SetColorTexture", "SetText", "SetTextColor", "SetFrameStrata", "SetClipsChildren", "SetBlendMode", "SetTextureSliceMargins" }) do
+    for _, m in ipairs({ "EnableMouse", "SetAllPoints", "AddMaskTexture", "SetColorTexture", "SetText", "SetTextColor", "SetFrameStrata", "SetClipsChildren", "SetBlendMode", "SetTextureSliceMargins", "SetJustifyH" }) do
         api[m] = noop
     end
     return setmetatable(w, { __index = api })
@@ -665,7 +665,7 @@ local cfg = eui.plugin.cfg
 ok(eui.plugin.id == "ZodUI_Ellesmere" and #cfg.label <= 32 and not cfg.label:find("^E[lU]"), "plugin id and label")
 ns = Load(eui)
 cfg = eui.plugin.cfg
-ok(#cfg.modules == 4 and cfg.modules[1].key == "Look", "four modules, Look first")
+ok(#cfg.modules == 5 and cfg.modules[1].key == "Look" and cfg.modules[5].key == "Plates", "five modules, Look first, Nameplates last")
 local function Back() -- some lists end on a look or a metal the next rows can't use: back to where the rest begins
     ns.UseTheme("ashen")
     ns.db.suite.metal = "scarlet"
@@ -979,10 +979,40 @@ do
     e.import = nil
     ns.UseLookProfile("halo")
     ok(e.import and e.import.profileName == "Halo", "one deleted in EUI is made again")
+    do -- EUI takes one import at a time: one left open holds the next, and is named
+        local real = e.ImportProfileInteractive
+        e.ImportProfileInteractive = function() return false, "an interactive import is already pending" end
+        Quiet(function() ns.UseLookProfile("halo") end)
+        ok(printed[#printed]:find("import open already", 1, true), "an import still open in EUI: says what to do")
+        e.ImportProfileInteractive = real
+    end
     e.profiles["ZodUI Suite"] = {}
     ok(ns.FreeName("ZodUI Suite") == "ZodUI Suite 2", "the suite's too")
     ns.db.made.suite = "ZodUI Suite"
     ok(ns.OurProfile("suite") == "ZodUI Suite", "and one already made is found")
+    do -- the Look page's button: a switch draws the page again, so the cards show that profile's look; a first import does not,
+        -- for EUI's window is on its import page then
+        local page = e.plugin.cfg.modules[1].buildPage
+        e.profiles.Soft, ns.db.made.halo, e.profileName = {}, "Soft", "Ashen Light 2"
+        ns.Apply()
+        ns.UseTheme("halo")
+        e.rows = {}
+        page("Look", Widget(), -6)
+        local row = e.rows['Profile "Soft"']
+        ok(row and row.cfg.buttonText == "Switch to it", "a look with its profile: switch to it")
+        local n = e.invalidated or 0
+        Quiet(row.cfg.onClick)
+        ok(e.profileName == "Soft" and (e.invalidated or 0) > n, "switched, and the page drawn again")
+        ns.db.made.linear, e.import = nil, nil
+        ns.UseTheme("linear")
+        e.rows = {}
+        page("Look", Widget(), -6)
+        row = e.rows["No Linear profile yet"]
+        n = e.invalidated or 0
+        Quiet(row.cfg.onClick)
+        ok(e.import and e.import.profileName == "Linear" and (e.invalidated or 0) == n, "an import: the page left alone")
+        e.import = nil
+    end
     ns.Reset()
     ok(ns.db.made.halo == "Soft", "a reset forgets no profile")
 end
@@ -1106,6 +1136,26 @@ do
     ns.Apply()
     ok(ns.db.profile == "Mine" and ns.db.theme == "halo" and ns.db.alpha == 100 and ns.medallions.player.ring.texture:find("HaloRing$"), "back in the first: its look")
     ok(ns.db.byProfile.Raid.theme == "ashen" and ns.db.byProfile.Raid.byProfile == nil, "the other's is kept, once")
+    do -- ZodUI hears the look of the profile EUI is in now, in the same draw: not the one left behind, then the new one at some later
+        -- draw (a hearthstone, a quest), with a reload asked for out of nowhere
+        local said = {}
+        ZodUI = { api = { FollowLook = function(k) said[#said + 1] = k end } }
+        e.profileName = "Raid"
+        ns.Apply()
+        e.profileName = "Mine"
+        ns.Apply()
+        ok(said[1] == "ashen" and said[2] == "halo" and #said == 2, "ZodUI follows the profile switched to at once: " .. table.concat(said, ", "))
+        combat, said = true, {}
+        e.profileName = "Raid"
+        ns.Apply()
+        ok(#said == 0, "not told in a fight, before the profile is taken up")
+        combat = false
+        Fire("PLAYER_REGEN_ENABLED")
+        ok(said[1] == "ashen" and #said == 1, "but after it, the new profile's look")
+        e.profileName = "Mine"
+        ns.Apply()
+        ZodUI = nil
+    end
     -- EUI switches by itself: for a spec, after a fight
     e.profileName = "Raid"
     timers = {}
@@ -1606,10 +1656,14 @@ do
     ok(uf and uf.centerTextContent == "name" and uf.leftTextContent == "none" and uf.centerTextY == 0, "the focus: its name centred inside")
     ok(up and up.highlightColor.r == 1 and up.highlightColor.g > 0.6 and up.highlightColor.b == 0, "a gold highlight on the unit frames")
     ok(sr and sr.customFillColor.g > 0.5 and sr.party_customFillColor.g > 0.5 and sr.party_customFillColor.r < 0.01 and sr.bgDarkness == 70
-        and sr.party_bgDarkness == 70 and sr.nameColorMode == "class" and sr.healthTextMode == "none", "raid and party: green tiles, class names, no health text")
+        and sr.party_bgDarkness == 70 and sr.nameColorMode == "class" and sr.party_nameColorMode == "class", "raid and party: green tiles, class names")
     ok(sr and sr.frameWidth == 100 and sr.frameHeight == 48 and sr.partyFrameWidth == 170 and sr.partyFrameHeight == 66, "raid and party in the old sizes")
     ok(sr.powerShowForDPS == true and sr.powerShowForHealer == true and sr.powerHeight == 4 and sr.party_powerShowForDPS == false and sr.party_powerShowForTank == false,
         "a thin power bar on every raid member, none in the party")
+    ok(sr.party_namePosition == "top" and sr.party_healthTextMode == "percent" and sr.party_healthTextPosition == "center"
+        and sr.party_healthTextCustomColor.r == 1 and sr.party_healthTextCustomColor.b < 0.2 and sr.healthTextMode == "percent" and sr.healthTextPosition == "center" and sr.healthTextCustomColor.b < 0.2 and sr.customText1Position == "top" and sr.party_customText1Position == "none" and sr.namePosition == "none",
+        "party: the name at the top, the health percent orange in the middle, no \"1-\" text; raid \"1-Name\" at the top and the orange percent in the middle")
+    ok(sr.customText1Size == 14 and sr.healthTextSize == 14 and sr.party_nameSize == 14 and sr.party_healthTextSize == 14, "raid and party names and health percent at 14")
     local np = sd.EllesmereUINameplates
     ok(np and np.textSlotTopLeft == "levelName" and np.textSlotTopLeftLevelDiffOn == true and np.textSlotLeft == "none" and np.textSlotRight == "healthPercentNoSign",
         "nameplates: level and name above the bar as in the other looks, the health percent in it")
@@ -1619,9 +1673,118 @@ do
     ok(sr and sr.statusColorDead.r > 0.7 and sr.statusColorDead.g < 0.2, "a dead member red")
     ok(sr and sr.absorbStyle == "striped" and sr.party_absorbStyle == "striped", "absorbs striped, raid and party")
     ok(sr and sr.namePosition == "none" and sr.customText1Format == "[group]-[name]" and sr.customText1ColorMode == "class"
-        and sr.party_namePosition == nil, "the raid's names as 1-Lamb; the party keeps its own")
+        and sr.party_customText1Position == "none", "the raid's names as 1-Lamb; not in the party")
     ok(sd and sd.EllesmereUIResourceBars.castBar.classColored == true, "the player's own cast bar in class colour")
     ok(e.import and e.import.profileName == "TWW", "under its own name")
+end
+
+-- The nameplate gallery (Plates.lua): a style apart from the look, the level and the elite marks on every one
+ns = Load(EUIMock())
+do
+    for i, key in ipairs(ns.PLATE_ORDER) do
+        local s = ns.PLATES[key]
+        ok(s and type(s.name) == "string" and type(s.from) == "string" and type(s.blurb) == "string" and type(s.preview) == "table", "plate style " .. key)
+        ok(key == "look" or type(s.set) == "table" and next(s.set), "plate style " .. key .. " has settings")
+        for k in pairs(s.set or {}) do ok(type(k) == "string" and not ns.PlateOwn(k), key .. ": " .. tostring(k) .. " is the nameplates' look, not the player's own") end
+    end
+    local n = 0
+    for _ in pairs(ns.PLATES) do n = n + 1 end
+    ok(n == #ns.PLATE_ORDER and ns.PLATE_ORDER[1] == "look", "every style in the gallery, the look's own first")
+    ok(ns.PLATES.jundies.set.healthBarWidth == 52 and ns.PLATES.jundies.set.healthBarHeight == 23 and ns.PLATES.jundies.set.textSlotLeftSize == 13 and ns.PLATES.jundies.set.textSlotLeft == "enemyName" and ns.PLATES.jundies.set.textSlotTop == "none"
+        and ns.PLATES.jundies.set.targetArrowStyle == "double" and ns.PLATES.jundies.set.castTargetSide == "right", "Jundies in EUI's terms")
+    ok(ns.PLATES.zodshock.set.textSlotTopLeft == "levelName" and ns.PLATES.zodshock.set.classificationSlot == "left"
+        and ns.PLATES.zodshock.set.textSlotLeft == "none", "Zodshock: the retail profile's level and name above, its elite mark")
+    ok(ns.db.plates.style == "look" and ns.db.plates.level == true and ns.db.plates.elite == true, "the gallery's defaults")
+
+    -- A style: the nameplates back to EUI's defaults, the player's own kept, the style on, the level in front of the name
+    local t = { healthBarHeight = 30, cornerRadius = 4, friendlyNameOnly = false, stackingEnabled = false, _styleSlots = { x = 1 },
+        textSlotTop = "enemyName", classificationHideRare = true }
+    ns.ApplyPlates(t, "jundies")
+    ok(t.cornerRadius == nil and t.healthBarHeight == 24 and t.healthBarWidth == 87 and t.castBarHeight == 14 and t.friendlyNameOnly == false and t.stackingEnabled == false and t._styleSlots.x == 1,
+        "a style starts from EUI's defaults; friendly plates, stacking and EUI's own keys stay")
+    ok(t.textSlotLeft == "levelName" and t.textSlotLeftLevelDiffOn == true and t.textSlotTop == "none", "the level in front of the name, in the bar")
+    ok(t.classificationHideRare == false and t.classificationSlot == nil and t.foreverRareSeeded and t.foreverLevelSlotSeeded,
+        "the elite marks on, in EUI's corner; EUI's seeds don't take them off")
+    ns.db.plates.level, ns.db.plates.elite = false, false
+    t = ns.ApplyPlates({ classificationHideRare = true }, "jundies")
+    ok(t.textSlotLeft == "enemyName" and t.classificationHideRare == nil, "both off: the style as it came")
+    t = ns.ApplyPlates({ textSlotTop = "enemyName", cornerRadius = 4 }, "look")
+    ok(t.textSlotTop == "enemyName" and t.cornerRadius == 4, "the look's own: nothing changed")
+    ns.db.plates.level, ns.db.plates.elite = true, true
+    t = ns.ApplyPlates({ cornerRadius = 4 }, "look")
+    ok(t.textSlotTop == nil, "EUI's own: the level on the left already")
+    t = ns.ApplyPlates({ cornerRadius = 4, textSlotLeft = "none" }, "look")
+    ok(t.textSlotTop == "levelName" and t.cornerRadius == 4 and t.classificationHideRare == false, "the look's own, with the level and the marks")
+    t = ns.ApplyPlates({ textSlotTopLeft = "levelName", textSlotLeft = "none" }, "look")
+    ok(t.textSlotTop == nil and t.textSlotTopLeft == "levelName", "a level already shown is not shown twice")
+    t = ns.ApplyPlates({}, "kwertty")
+    ok(t.textSlotBottomRight == "level" and t.textSlotLeft == "enemyName", "KwerTTY has its own level")
+    t = ns.ApplyPlates({}, "puzzlebox")
+    ok(t.textSlotCenter == "levelName", "the name in the middle gets its level")
+    t = ns.ApplyPlates({ classificationSlot = "none" }, "jaywi")
+    ok(t.classificationSlot == "none" or t.classificationSlot == "topleft", "Jaywi's mark")
+
+    -- Put on the profile in use: only the nameplates, under its own name; its own nameplates kept the first time
+    local e = ns.EUI
+    local np = { healthBarHeight = 30, textSlotTop = "enemyName", textSlotLeft = "none", friendlyNameOnly = false }
+    function e.DecodeImportString() return { data = { addons = { EllesmereUINameplates = ns.Copy(np) } } } end
+    ns.UsePlates("okidoki")
+    local x = e.exportArgs
+    ok(x[1] == "Mine" and x[2].EllesmereUINameplates and x[2].EllesmereUIUnitFrames == nil, "only the nameplates")
+    local got = e.encoded.data.addons.EllesmereUINameplates
+    ok(e.import.profileName == "Mine" and got.textSlotLeft == "levelName" and got.healthBarHeight == 24 and got.healthBarWidth == 85 and got.friendlyNameOnly == false,
+        "Okidoki on the profile in use, the friendly plates as they were")
+    ok(ns.db.plates.style == "okidoki" and ns.db.platesBackup.Mine.healthBarHeight == 30, "chosen; the profile's own nameplates kept")
+    function e.DecodeImportString() return { data = { addons = { EllesmereUINameplates = ns.Copy(got) } } } end
+    ns.UsePlates("look")
+    got = e.encoded.data.addons.EllesmereUINameplates
+    ok(got.healthBarHeight == 30 and got.textSlotTop == "levelName" and ns.db.platesBackup.Mine.healthBarHeight == 30, "the look's own: the profile's own back")
+    ns.UsePlates("nothing")
+    ok(ns.db.plates.style == "look", "an unknown style changes nothing")
+    function e.DecodeImportString() return { data = { addons = {} } } end
+    printed = {}
+    Quiet(function() ns.UsePlates("bert") end)
+    ok(printed[1] and printed[1]:find("Nameplates module is off"), "no nameplates module: says so")
+
+    -- A look's profile wears the chosen nameplates too, whatever the look gives them
+    ns.db.plates.style = "quazii"
+    Slash("tww")
+    function e.DecodeImportString()
+        return { data = { addons = { EllesmereUIUnitFrames = { player = {}, target = {} }, EllesmereUIRaidFrames = {},
+            EllesmereUINameplates = { cornerRadius = 0, targetBorderColor = { r = 1, g = 1, b = 1 }, hoverBorderColor = { r = 1, g = 1, b = 1 } } } } }
+    end
+    Quiet(function() Slash("profile tww") end)
+    got = e.encoded.data.addons.EllesmereUINameplates
+    ok(e.exportArgs[2].EllesmereUINameplates and got.healthBarHeight == 24 and got.bgColor.r < 0.05 and got.caster == nil
+        and got.textSlotLeft == "levelName", "TWW's profile with Quazii's nameplates")
+    ns.db.plates.style = "look"
+    Slash("ashen")
+    function e.DecodeImportString()
+        return { data = { addons = { EllesmereUIUnitFrames = { player = {}, target = {} }, EllesmereUINameplates = { textSlotTop = "enemyName", textSlotLeft = "none" } } } }
+    end
+    Quiet(function() Slash("profile ashen") end)
+    got = e.encoded.data.addons.EllesmereUINameplates
+    ok(got.textSlotTop == "levelName" and got.classificationHideRare == false, "every look: the level and the marks")
+
+    -- Kept apart from the profiles: a reset and a profile switch leave them
+    ns.db.plates.style = "bert"
+    ns.Reset()
+    ok(ns.db.plates.style == "bert" and ns.db.platesBackup.Mine, "a reset keeps the gallery")
+    e.profileName = "Other"
+    ns.CheckProfile()
+    ok(ns.db.plates.style == "bert", "the same nameplates in another profile")
+    e.profileName = nil
+
+    -- The page: two choices, a button and a card for each style
+    local cfg = e.plugin.cfg
+    e.rows = {}
+    for _, m in ipairs(cfg.modules) do
+        if m.key == "Plates" then m.buildPage(m.pages[1], Widget(), 0) end
+    end
+    ok(e.rows["Show the level"] and e.rows["Elite and rare marks"], "the two choices")
+    e.rows["Show the level"].cfg.setValue(false)
+    ok(ns.db.plates.level == false and e.rows["Show the level"].cfg.getValue() == false, "the level off")
+    e.rows["Show the level"].cfg.setValue(true)
 end
 
 print(("%d checks, %d failed"):format(checks, fails))

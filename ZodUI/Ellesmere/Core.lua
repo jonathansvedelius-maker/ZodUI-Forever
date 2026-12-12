@@ -45,9 +45,13 @@ ns.DEFAULTS = {
     byProfile = {},
     profile = false,
     made = {}, -- the EllesmereUI profiles we made: a look's key (or "suite") -> the profile's name
+    -- The nameplate gallery (Plates.lua), the same in every profile: the style ("look": the look's own), the level in front of
+    -- the name, the elite and rare marks. platesBackup: each EUI profile's nameplates from before the gallery first changed them.
+    plates = { style = "look", level = true, elite = true },
+    platesBackup = {},
 }
 -- What a profile's copy leaves out: the copies themselves, and the profiles we made, which are everyone's.
-local KEPT = { byProfile = true, profile = true, version = true, made = true, haloOutline = true }
+local KEPT = { byProfile = true, profile = true, version = true, made = true, haloOutline = true, plates = true, platesBackup = true }
 
 -- A value the game keeps to itself counts as not known.
 function ns.Known(v)
@@ -159,10 +163,12 @@ end
 
 -- This profile's settings back to the defaults; the other profiles' stay.
 function ns.Reset()
-    local byProfile, profile, made = ns.db.byProfile, ns.db.profile, ns.db.made
+    local kept = {}
+    for k in pairs(KEPT) do kept[k] = ns.db[k] end
     wipe(ns.db)
+    for k, v in pairs(kept) do ns.db[k] = v end
     Fill(ns.db, ns.DEFAULTS)
-    ns.db.byProfile, ns.db.profile, ns.db.made, ns.db.haloOutline = byProfile, profile, made, HALO_FIX
+    ns.db.haloOutline = HALO_FIX
     ns.Apply()
 end
 
@@ -184,11 +190,13 @@ end
 -- Shows the settings everywhere. Safe at any time and any number of times.
 function ns.Apply()
     if not ns.db then return end
-    -- ZodUI's own windows and panels in the same look, when it is set to follow ours (an older ZodUI has no FollowLook)
-    local Z = type(ZodUI) == "table" and type(ZodUI.api) == "table" and ZodUI.api
-    if Z and type(Z.FollowLook) == "function" then Z.FollowLook(ns.Theme().follows or ns.db.theme) end -- a look may wear another's skin
     ns.OutOfCombat("apply", function()
+        -- EUI's profile first: a switch there brings this profile's own look. ZodUI told the look before it would hear the one
+        -- left behind, then the new one at the next draw, and ask for a reload then (after a hearthstone, a quest).
         ns.CheckProfile()
+        -- ZodUI's own windows and panels in the same look, when it is set to follow ours (an older ZodUI has no FollowLook)
+        local Z = type(ZodUI) == "table" and type(ZodUI.api) == "table" and ZodUI.api
+        if Z and type(Z.FollowLook) == "function" then Z.FollowLook(ns.Theme().follows or ns.db.theme) end -- a look may wear another's skin
         ns.ApplyDecor()
         ns.ApplySuite()
     end)

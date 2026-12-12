@@ -297,10 +297,20 @@ function ns.TwwRaidFrames(t, tw)
     -- The raid's names as "1-Lamb": EUI's own name hidden, a custom text of the group and the name in its place, class coloured.
     -- The raid only: in a party there is no group number.
     t.namePosition = "none"
-    t.customText1Format, t.customText1Position = "[group]-[name]", "center"
-    t.customText1ColorMode, t.customText1Size = "class", t.nameSize or 12
+    t.customText1Format, t.customText1Position = "[group]-[name]", "top"
+    t.customText1ColorMode, t.customText1Size = "class", 14
     t.customText1OffsetX, t.customText1OffsetY = 0, 0
     t.nameMaxLength = 4
+    -- The raid's health percent in orange in the middle, under the name
+    t.healthTextMode, t.healthTextPosition, t.healthTextSize = "percent", "center", 14
+    t.healthTextColorMode, t.healthTextCustomColor = "custom", C(tw.hpText)
+    -- The party: its own name inside in class colour, no group number (EUI copies the raid's texts to the party
+    -- unless the party has its own)
+    -- The name at the top, the health percent in orange in the middle
+    t.party_namePosition, t.party_nameOffsetX, t.party_nameOffsetY, t.party_nameSize = "top", 0, 0, 14
+    t.party_healthTextMode, t.party_healthTextPosition, t.party_healthTextSize = "percent", "center", 14
+    t.party_healthTextColorMode, t.party_healthTextCustomColor = "custom", C(tw.hpText)
+    t.party_customText1Position, t.party_customText1Format = "none", ""
     t.frameWidth, t.frameHeight = tw.raid.width, tw.raid.height
     -- A thin power bar under every raid member, every role, as in the old screenshots; none in the party
     t.powerShowForHealer, t.powerShowForTank, t.powerShowForDPS = true, true, true
@@ -343,6 +353,7 @@ function ns.BuildProfile(key)
     if look.signal then want.EllesmereUIRaidFrames, want.EllesmereUIResourceBars = true, true end
     if look.highlight then want.EllesmereUINameplates = true end
     if look.tww then want.EllesmereUIRaidFrames, want.EllesmereUINameplates = true, true end
+    want.EllesmereUINameplates = true -- the gallery's nameplates (Plates.lua), or at least the level and the elite marks
     local exported = EUI.ExportProfile(EUI.GetActiveProfileName(), want, false, false, nil, false, false, false)
     local payload = exported and EUI.DecodeImportString(exported)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
@@ -378,6 +389,8 @@ function ns.BuildProfile(key)
             if type(addons[folder]) == "table" then Outline(addons[folder], look.borderColor, 0) end
         end
     end
+    -- Last: the nameplate style chosen in the gallery, whatever the look (Plates.lua)
+    if type(addons.EllesmereUINameplates) == "table" then ns.ApplyPlates(addons.EllesmereUINameplates, ns.db.plates.style) end
     local str = EUI.EncodePayload(payload)
     if not str then return nil, "EllesmereUI could not encode the profile" end
     return str
@@ -462,8 +475,15 @@ local function Import(build, name, key)
             StaticPopup_Show("ZODUI_ELLESMERE_RELOAD")
         end,
     })
-    if started == false then ns.Print("EllesmereUI did not start the import: " .. tostring(reason) .. ".") end
+    if started == false and tostring(reason):find("pending") then
+        -- One import at a time in EUI: one left open (its page in EUI's window, or the window closed in a fight) holds the next
+        ns.Print("EllesmereUI has an import open already. Finish it or close EllesmereUI's window, then try again.")
+    elseif started == false then
+        ns.Print("EllesmereUI did not start the import: " .. tostring(reason) .. ".")
+    end
+    return started ~= false
 end
+ns.ImportBuilt = Import
 
 -- A look's own profile: made the first time, from the profile in use, under a name no profile has; after that, switched to.
 function ns.UseLookProfile(key)

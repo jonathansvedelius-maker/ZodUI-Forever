@@ -210,6 +210,14 @@ local function Looks()
     return values, order
 end
 
+-- A profile switched to: the page is drawn again, so the cards show the look that profile has. Not after an import: EUI's window
+-- is on its own import page then, and a rebuild there would lose it.
+local function SwitchOrMake(key, fn)
+    local had = ns.OurProfile(key)
+    fn()
+    if had then Rebuild() end
+end
+
 local function UseLook(key)
     ns.UseTheme(key)
     ns.Apply()
@@ -448,7 +456,7 @@ function PAGES.Look(p)
     p.Header(theme.name:upper() .. "'S ELLESMEREUI PROFILE")
     p.Dual(
         Button(have and ("Profile \"" .. have .. "\"") or ("No " .. theme.name .. " profile yet"), have and "Switch to it" or "Make one",
-            function() ns.UseLookProfile(key) end,
+            function() SwitchOrMake(key, function() ns.UseLookProfile(key) end) end,
             "Made from the profile in use the first time (EllesmereUI asks you to confirm), under a name no profile has. Then a click switches to it. No profile is written over."),
         have and Button("Colours, bars and borders", "Reapply look", function() ns.UpdateLookProfile(key) end,
             "Puts the look's latest colours, bars, borders and corners back on its profile. Your layout, sizes and everything else stay as you left them.") or nil)
@@ -630,7 +638,7 @@ function PAGES.Suite(p)
         Setting("Gems", Suite, "gem", gems, gemOrder, nil, Either(SuiteOff, NoGems), GemWhy))
     local have = ns.OurProfile("suite")
     p.Dual(Button(have and ("Profile \"" .. have .. "\"") or ("A " .. ns.SUITE_PROFILE .. " profile"), have and "Switch to it" or "Make one",
-        function() ns.ImportSuiteProfile() end,
+        function() SwitchOrMake("suite", ns.ImportSuiteProfile) end,
         "A copy of your EllesmereUI profile with room for the metal: bars, chat, minimap and meters come in from the screen's edge. The profile you have is not changed."))
     p.Header("WHERE")
     local list = {}
@@ -664,6 +672,123 @@ function PAGES.Effects(p)
 end
 
 ---------------------------------------------------------------------------
+-- Nameplates: the gallery (Plates.lua). A card for each style with a small plate drawn in it; a click puts the style on the
+-- profile in use (EllesmereUI asks to confirm, then to reload).
+---------------------------------------------------------------------------
+
+local PLATE_H = 118
+
+-- Where a text sits on the small plate: its point on the bar, and how it is aligned.
+local AT = {
+    top = { "BOTTOM", "TOP", 0, 3 }, topleft = { "BOTTOMLEFT", "TOPLEFT", 0, 3 }, left = { "LEFT", "LEFT", 4, 0 },
+    center = { "CENTER", "CENTER", 0, 0 }, right = { "RIGHT", "RIGHT", -4, 0 }, bottomright = { "TOPRIGHT", "BOTTOMRIGHT", 0, -2 },
+}
+
+local function PlateText(c, bar, where, text, r, g, b)
+    local at = AT[where]
+    if not at then return end
+    local fs = Font(c, 11, r or 1, g or 1, b or 1, 1)
+    fs:SetPoint(at[1], bar, at[2], at[3], at[4])
+    fs:SetText(text)
+    return fs
+end
+
+local function PlateCard(parent, key, x, y, w)
+    local style, active = ns.PLATES[key], ns.db.plates.style == key
+    local v = style.preview
+    local c = CreateFrame("Button", nil, parent)
+    c:SetSize(w, PLATE_H)
+    c:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    c.bg = c:CreateTexture(nil, "BACKGROUND")
+    c.bg:SetAllPoints(c)
+    c.bg:SetColorTexture(0, 0, 0, active and 0.35 or 0.22)
+    local PP = EllesmereUI.PanelPP
+    local ar, ag, ab = Accent()
+    if PP and PP.CreateBorder then
+        PP.CreateBorder(c, active and ar or 1, active and ag or 1, active and ab or 1, active and 0.9 or 0.12)
+    end
+    -- The small plate: its ground, the health in it, the texts where the style puts them
+    local bw, bh = math.min(w - 40, math.floor((w - 70) * (v.w or 1))), math.min(v.h or 17, 24)
+    local bar = CreateFrame("Frame", nil, c)
+    bar:SetSize(bw, bh)
+    bar:SetPoint("TOP", c, "TOP", 0, -30)
+    bar.back = bar:CreateTexture(nil, "ARTWORK")
+    bar.back:SetAllPoints(bar)
+    bar.back:SetColorTexture(v.bg.r, v.bg.g, v.bg.b, 1)
+    bar.fill = bar:CreateTexture(nil, "ARTWORK", nil, 1)
+    bar.fill:SetPoint("TOPLEFT")
+    bar.fill:SetSize(bw * 0.64, bh)
+    bar.fill:SetColorTexture(v.fill.r, v.fill.g, v.fill.b, 1)
+    -- the level: where the style has it, or in front of the name when "Show the level" puts it there
+    local combo = v.level == v.name or (not v.level and ns.db.plates.level)
+    PlateText(c, bar, v.name, combo and "60 | Mob" or "Mob")
+    if v.level and v.level ~= v.name then PlateText(c, bar, v.level, "60", 1, 0.82, 0) end
+    if v.health then PlateText(c, bar, v.health, v.health == "center" and "4 210" or "64%") end
+    if v.arrows then
+        local l, r = Font(c, 14, 1, 1, 1, 1), Font(c, 14, 1, 1, 1, 1)
+        l:SetPoint("RIGHT", bar, "LEFT", -4, 0) l:SetText(">")
+        r:SetPoint("LEFT", bar, "RIGHT", 4, 0) r:SetText("<")
+    end
+    c.name = Font(c, 14, 1, 1, 1, 1)
+    c.name:SetPoint("TOPLEFT", c, "TOPLEFT", 12, -66)
+    c.name:SetText(style.name)
+    c.blurb = Font(c, 11, 1, 1, 1, 0.53)
+    c.blurb:SetPoint("TOPLEFT", c.name, "BOTTOMLEFT", 0, -4)
+    c.blurb:SetPoint("RIGHT", c, "RIGHT", -12, 0)
+    c.blurb:SetJustifyH("LEFT")
+    c.blurb:SetText(style.blurb)
+    if active then
+        c.used = Font(c, 11, ar, ag, ab, 1)
+        c.used:SetPoint("TOPRIGHT", c, "TOPRIGHT", -10, -8)
+        c.used:SetText("In use")
+    end
+    c:SetScript("OnEnter", function()
+        if not active and PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.3) end
+        GameTooltip:SetOwner(c, "ANCHOR_TOP")
+        GameTooltip:SetText(style.name, 1, 1, 1)
+        GameTooltip:AddLine(style.from, 1, 1, 1, true)
+        GameTooltip:AddLine(active and "In use. A click puts it on again." or "A click puts it on this profile. EllesmereUI asks to confirm, then to reload.", 0.7, 0.7, 0.7, true)
+        GameTooltip:Show()
+    end)
+    c:SetScript("OnLeave", function()
+        if not active and PP and PP.SetBorderColor then PP.SetBorderColor(c, 1, 1, 1, 0.12) end
+        GameTooltip:Hide()
+    end)
+    c:SetScript("OnClick", function() ns.UsePlates(key) end)
+    return c
+end
+
+local function PlateCards(p)
+    if EUI().IsSearchPrebuild and EUI().IsSearchPrebuild() then return end
+    local keys = ns.PLATE_ORDER
+    local parent = p.Parent()
+    local pad = EllesmereUI.CONTENT_PAD or PAD
+    local total = (parent:GetWidth() or 0) - pad * 2
+    if total < 300 then total = 900 end
+    local perRow = total >= 860 and 4 or 3
+    local w = math.floor((total - CARD_GAP * (perRow - 1)) / perRow)
+    local y0 = p.Y() - 6
+    for i, key in ipairs(keys) do
+        local col, line = (i - 1) % perRow, math.floor((i - 1) / perRow)
+        PlateCard(parent, key, pad + col * (w + CARD_GAP), y0 - line * (PLATE_H + CARD_GAP), w)
+    end
+    p.Space(6 + math.ceil(#keys / perRow) * (PLATE_H + CARD_GAP))
+end
+
+function PAGES.Nameplates(p)
+    local name = EUI().GetActiveProfileName and EUI().GetActiveProfileName() or "this profile"
+    p.Header("ON EVERY STYLE")
+    p.Dual(Half("toggle", "Show the level", { tooltip = "The level in front of the name, in its difficulty colour, where a style shows none. Also on every look's profile.",
+            getValue = function() return ns.db.plates.level end, setValue = function(v) ns.db.plates.level = v and true or false Refresh() end }),
+        Half("toggle", "Elite and rare marks", { tooltip = "The elite and rare marks beside the plate. Also on every look's profile.",
+            getValue = function() return ns.db.plates.elite end, setValue = function(v) ns.db.plates.elite = v and true or false Refresh() end }))
+    p.Dual(Button("These two on \"" .. name .. "\"", "Put them on", function() ns.UsePlates() end,
+        "The style in use again, with the level and the marks as set above. EllesmereUI asks to confirm, then to reload."))
+    p.Header("CHOOSE NAMEPLATES")
+    PlateCards(p)
+end
+
+---------------------------------------------------------------------------
 -- Registration
 ---------------------------------------------------------------------------
 
@@ -676,6 +801,8 @@ ns.MODULES = {
         description = "Metal or lines round the rest of the screen: action bars, minimap, chat, meters, raid." },
     { key = "Effects", title = "Effects", pages = { "Effects" },
         description = "Light that tells you something: low health, aggro, a target nearly dead." },
+    { key = "Plates", title = "Nameplates", pages = { "Nameplates" },
+        description = "A style for EllesmereUI's nameplates, apart from the look: your old profiles and others' from Plater." },
 }
 
 function ns.RegisterOptions()

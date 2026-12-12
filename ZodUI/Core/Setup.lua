@@ -63,6 +63,11 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.92.2", {
+        "For EllesmereUI: a nameplate gallery (ZodUI_Ellesmere 0.16.1). 15 nameplate styles to choose from apart from the look, under Nameplates in /zodeui, with the level and the elite and rare marks on any of them. Your profile's own nameplates are kept: \"The look's own\" brings them back.",
+        "For EllesmereUI: TWW's party and raid names and health percent are easier to read: the name at the top, the percent in orange in the middle. /zodeui profile tww to make its profile again.",
+        "Fixed: switching to another EllesmereUI profile brings its look along at once, in ZodUI too. Before, it could take a second try, or ask for a reload later, after a hearthstone or a quest.",
+    } },
     { "0.92.1", {
         "For EllesmereUI: TWW's nameplates show the level in its difficulty colour and the name above the bar, and the health percent in it, as in the other looks (ZodUI_Ellesmere 0.15.1). /zodeui profile tww to make its profile again.",
     } },

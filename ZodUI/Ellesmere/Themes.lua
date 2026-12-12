@@ -407,7 +407,7 @@ ns.AddTheme("tww", {
         outline = true, highlight = RGB("ffa800"), cast = { fill = RGB("dcd1a3") },
         tww = {
             fill = RGB("028345"), bg = RGB("322623"), bgAlpha = 60, raidBgAlpha = 70, heal = RGB("0bff00"), accent = RGB("ffa800"),
-            dead = RGB("c81d1d"), offline = RGB("666666"),
+            dead = RGB("c81d1d"), offline = RGB("666666"), hpText = RGB("ff9a1f"), -- the party's health percent
             -- Proportions measured in the old screenshots (ElvUI "Zodshock green"): player 260x44 px, party 158x63, raid 93x45
             own = { width = 245, health = 41 }, small = { width = 112, health = 24 }, -- player and target; target of target and focus
             party = { width = 170, height = 66 }, raid = { width = 100, height = 48, power = 4 },
