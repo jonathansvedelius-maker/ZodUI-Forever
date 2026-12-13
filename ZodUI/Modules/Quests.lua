@@ -2,8 +2,9 @@ local ADDON, ns = ...
 local T = ns.T
 
 -- Quest overview: your quest log as a plan. How many quests are ready and where they are handed in, then where
--- the rest are done, each in a short walking order from where you stand. It follows your own log only; it is
--- no leveling guide and never says which quests to take. A widget on the screen, /zod quests in chat.
+-- the rest are done, each in a short walking order from where you stand. The plan follows your own log only and
+-- never says which quests to take. Above it, when on, Next steps (Modules\Route.lua) says where to level now.
+-- A widget on the screen, /zod quests in chat.
 --
 -- Where things are comes from QuestieDB when it is there (its public LibQuestieDB; nothing of it ships here),
 -- else from the game's own quest marks. It is another addon's data: a shape this does not know is a quest
@@ -533,9 +534,19 @@ local function StopRow(left, stop, from)
     return { left = left, right = right, tip = Tip(stop), click = function() M:Pin(stop) end }
 end
 
-function M:Rows(most, objectives)
+-- Next steps (Modules\Route.lua) above the plan, under a heading of their own.
+local function Next(rows)
+    local route = ns.modules.route
+    local lines = route and route.enabled and route.Rows and route:Rows() or {}
+    if #lines == 0 then return end
+    rows[#rows + 1] = { left = T.Paint("Next steps", T.GOLD) }
+    for _, r in ipairs(lines) do rows[#rows + 1] = r end
+end
+
+function M:Rows(most, objectives, route)
     local p, from = self:Plan(), Here()
     local rows = {}
+    if route then Next(rows) end
     if p.total == 0 then return rows end
     local lostReady, lostTodo = {}, {}
     for _, q in ipairs(p.lost) do table.insert(q.ready and lostReady or lostTodo, q) end
@@ -578,11 +589,12 @@ end
 
 ns.AddWidget({
     key = "questplan", title = "Quests", module = "questplan", empty = "No quests in your log.", every = 2,
-    defaults = { on = true, width = 270, rows = 14, combat = "fade", objectives = true },
+    defaults = { on = true, width = 270, rows = 14, combat = "fade", objectives = true, route = true },
     options = {
         { type = "check", key = "objectives", label = "What is left to do at the first place" },
+        { type = "check", key = "route", label = "Next steps: zone, dungeon, talent and class quest" },
     },
-    Rows = function(_, db, most) return M:Rows(most, db.objectives) end,
+    Rows = function(_, db, most) return M:Rows(most, db.objectives, db.route) end,
 })
 
 -- /zod quests: the plan in chat; /zod quests panel: the widget on or off.

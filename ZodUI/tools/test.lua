@@ -165,7 +165,7 @@ check(ns.modules.chat.db.conflict == nil, "chat has no conflict here")
 check(ns.modules.vendor.db.conflict == "NaowhForever_QoL" and ns.modules.vendor.db.recheck == 1, "vendor is off because NaowhForever_QoL sells grey items too")
 check(ZodUIMinimapButton and ZodUIMinimapButton:IsShown(), "minimap button shown")
 check(ZodUIMinimapButton.icon.texture == "Interface\\AddOns\\ZodUI\\Media\\" .. "Ashen\\Logo", "the minimap button shows the logo")
-check(#ns.order == 61, "61 modules, got " .. #ns.order)
+check(#ns.order == 62, "62 modules, got " .. #ns.order)
 do
     -- A setup from before a module gained a conflict: it was on, and recheck asks once more.
     ns.db.modules.recheckdemo = { enabled = true }
@@ -8292,6 +8292,133 @@ do
 
     C_Map.GetMapChildrenInfo, C_Map.OpenWorldMap, LibQuestieDB, UnitFactionGroup, W.questLog = saved.children, saved.open, saved.lib, saved.faction, saved.log
     S.Forget()
+    Q.Forget()
+end
+
+---------------------------------------------------------------------------
+say("--- next steps")
+do
+    local R, Q = ns.modules.route, ns.modules.questplan
+    local errorsBefore = #ns.errors
+    local saved = { lib = LibQuestieDB, faction = UnitFactionGroup, level = W.level, done = W.doneQuests, log = W.questLog,
+        info = C_Map.GetMapInfo, open = C_Map.OpenWorldMap, rank = ns.modules.dungeons.Rank, data = ZodUI_RouteData,
+        tabs = GetNumTalentTabs, talents = GetNumTalents, talent = GetTalentInfo, points = UnitCharacterPoints }
+    W.level, W.doneQuests, W.questLog = 24, {}, {}
+    ns.chardb.coach = ns.chardb.coach or { zones = {} }
+    local coachZones = ns.chardb.coach.zones
+    ns.chardb.coach.zones = {} -- your own pace from other tests aside
+    UnitFactionGroup = function() return "Horde", "Horde" end
+    C_Map.GetMapInfo = function(map)
+        return ({ [1] = { name = "Hillsbrad Foothills", mapType = 3 }, [2] = { name = "Stonetalon Mountains", mapType = 3 },
+            [3] = { name = "Shadowfang Keep", mapType = 4 }, [4] = { name = "Ashenvale", mapType = 3 } })[map]
+    end
+    ZodUI_RouteData, GetNumTalentTabs = nil, nil
+
+    -- [id] = { requiredLevel, questLevel, zone area, races, classes, name, preQuestSingle }
+    local q = {
+        [1] = { 22, 24, 10 }, [2] = { 23, 25, 10 }, [3] = { 20, 22, 10 }, [4] = { 22, 24, 20 }, [5] = { 23, 26, 20 },
+        [6] = { 22, 24, 20 }, [7] = { 24, 27, 20 },
+        [8] = { 22, 24, 30 }, [9] = { 22, 24, 30 }, [10] = { 22, 24, 30 }, [11] = { 22, 24, 30 }, -- a dungeon: not a zone
+        [12] = { 22, 24, 40, 77 }, [13] = { 22, 24, 40, 77 }, [14] = { 22, 24, 40, 77 }, [15] = { 22, 24, 40, 77 }, -- Alliance only
+        [16] = { 10, 12, 20 }, [17] = { 30, 32, 20 }, -- too low, too high
+        [18] = { 20, 20, -81, nil, 2, "Paladin Trial" }, [19] = { 22, 22, -81, nil, 1, "Warrior Thing" },
+        [20] = { 30, 30, -81, nil, 2, "Paladin Charger" }, [21] = { 24, 24, -81, nil, 2, "Paladin Follow-up", { 99 } },
+    }
+    local function get(i) return function(id) return q[id] and q[id][i] end end
+    LibQuestieDB = {
+        Quest = { GetAllIds = function() local t = {} for id in pairs(q) do t[#t + 1] = id end table.sort(t) return t end,
+            requiredLevel = get(1), questLevel = get(2), zoneOrSort = get(3), requiredRaces = get(4), requiredClasses = get(5), name = get(6),
+            preQuestSingle = get(7), specialFlags = function(id) return id == 6 and 1 or 0 end },
+        Npc = {}, Item = {}, Object = {},
+        Enum = { factionRaceMasks = { Horde = 178, Alliance = 77 }, classKeys = { PALADIN = 2, WARRIOR = 1 } },
+        Support = { Get = function(name)
+            return name == "ZoneDB" and { private = { areaIdToUiMapId = "return { [10] = 1, [20] = 2, [30] = 3, [40] = 4 }" } }
+        end },
+    }
+    Q.Forget()
+    R.Forget()
+    local c = R:Counted()
+    check(c and c.zones[1].name == "Stonetalon Mountains" and c.zones[1].quests == 3 and c.zones[2].name == "Hillsbrad Foothills",
+        "the zone with the most quests left at your level first; repeatable, done, too low and too high ones aside")
+    check(#c.zones == 2, "a dungeon and the other faction's quests are no zone of yours: " .. #c.zones)
+    check(c.class.now and c.class.now.name == "Paladin Trial" and c.class.soon and c.class.soon.name == "Paladin Charger",
+        "your class quest, not another class's, and not one whose quest before it is not done")
+    W.doneQuests = { [4] = true, [5] = true }
+    check(R:Counted() == c, "the count stands until a while after quests are done")
+    W.uptime = W.uptime + 100
+    fire("QUEST_TURNED_IN")
+    W.uptime = W.uptime + 100
+    check(R:Counted().zones[1].name == "Hillsbrad Foothills", "then done quests move the zone on")
+
+    -- Your own pace in a zone weighs in.
+    ns.chardb.coach.zones["Stonetalon Mountains"] = { xp = 30000, time = 3600 }
+    local pace = ns.modules.coach.Pace
+    ns.modules.coach.Pace = function() return 10000 end
+    W.doneQuests = {}
+    R.Forget()
+    check(R:Counted().zones[1].pace == 1.5, "a zone you level fast in counts for more, up to half again")
+    ns.modules.coach.Pace = pace
+    ns.chardb.coach.zones["Stonetalon Mountains"] = nil
+
+    -- The rows, without a guide.
+    local rows = R:Rows()
+    check(rows[1].left == "Zone: Stonetalon Mountains" and rows[1].right == "3 quests" and rows[1].tip:find("Hillsbrad Foothills: 3 quests", 1, true),
+        "the zone line, the next best in its tooltip: " .. tostring(rows[1].left))
+    W.calls = {}
+    local opened
+    C_Map.OpenWorldMap = function(map) opened = map end
+    rows[1].click()
+    check(opened == 2, "a click opens the map to it")
+    local classRow = rows[#rows]
+    check(classRow.left == "Class quest: Paladin Trial" and classRow.right == "take it now", "the class quest line, last")
+    for _, r in ipairs(rows) do check(not r.left:find("Talent", 1, true), "no talent without a guide") end
+
+    -- With a guide.
+    ZodUI_RouteData = {
+        talents = { PALADIN = { guide = "A Guide", author = "Someone", specs = {
+            { name = "Holy", levels = { [10] = "Divine Strength", [24] = "Healing Light", [25] = "Illumination" } },
+            { name = "Retribution", levels = { [10] = "Benediction", [24] = "Seal of Command", [25] = "Vengeance" } },
+        } } },
+        dungeons = { Horde = { { level = 22, name = "Shadowfang Keep" }, { level = 26, name = "Blackfathom Deeps" }, { level = 13, name = "Ragefire Chasm", must = true }, "odd" } },
+    }
+    GetNumTalentTabs = function() return 2 end
+    GetNumTalents = function() return 1 end
+    GetTalentInfo = function(tab) return tab == 1 and "Divine Strength" or "Benediction", nil, 1, 1, tab == 2 and 1 or 0 end
+    UnitCharacterPoints = function() return 0 end
+    local t = R:Talent()
+    check(t and t.spec == "Retribution" and t.name == "Vengeance" and t.level == 25 and not t.now, "the next talent, in the spec your points follow")
+    UnitCharacterPoints = function() return 1 end
+    t = R:Talent()
+    check(t.name == "Seal of Command" and t.now, "a point to spend is the one for this level")
+    check(R.GuidePick(24).name == "Shadowfang Keep" and R.GuidePick(13).name == "Ragefire Chasm" and R.GuidePick(40) == nil, "the guide's dungeon for your level")
+    ns.modules.dungeons.Rank = function()
+        return { { dungeon = { name = "Wailing Caverns", min = 17, max = 24 }, left = { 1, 2 }, blues = {} },
+                 { dungeon = { name = "Shadowfang Keep", min = 22, max = 30 }, left = { 1 }, blues = { "Seal of Sylvanas" } } }
+    end
+    local d = R:Dungeon()
+    check(d.name == "Shadowfang Keep" and d.quests == 1 and d.pick, "the guide's pick goes before the journal's first")
+    ZodUI_RouteData.dungeons = nil
+    check(R:Dungeon().name == "Wailing Caverns", "without a pick the journal's first")
+    ns.modules.dungeons.Rank = saved.rank
+    ZodUI_RouteData = { talents = "odd", dungeons = { Horde = { { level = "x" } } } }
+    check(R:Talent() == nil and R.GuidePick(24) == nil, "data it does not know is no talent and no pick")
+
+    -- In the quest overview.
+    local qrows = Q:Rows(20, true, true)
+    check(plain(qrows[1].left) == "Next steps" and qrows[2].left == "Zone: Stonetalon Mountains", "the overview shows them on top, even with an empty log")
+    check(#Q:Rows(20, true, false) == 0, "and not when the line is off")
+    slash("route off")
+    check(#Q:Rows(20, true, true) == 0, "nor with the module off")
+    slash("route on")
+    W.level = 60
+    check(#R:Rows() == 0, "at 60 there is nothing to say")
+
+    check(#ns.errors == errorsBefore, "none of it failed: " .. tostring(ns.errors[#ns.errors]))
+    ns.chardb.coach.zones = coachZones
+    LibQuestieDB, UnitFactionGroup, W.level, W.doneQuests, W.questLog = saved.lib, saved.faction, saved.level, saved.done, saved.log
+    C_Map.GetMapInfo, C_Map.OpenWorldMap, ns.modules.dungeons.Rank, ZodUI_RouteData = saved.info, saved.open, saved.rank, saved.data
+    GetNumTalentTabs, GetNumTalents, GetTalentInfo, UnitCharacterPoints = saved.tabs, saved.talents, saved.talent, saved.points
+    R.Forget()
     Q.Forget()
 end
 

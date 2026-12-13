@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.95.0", {
+        "Next steps at the top of the Quests panel: the zone with the most quests left at your level (with QuestieDB), weighed by how fast you level there; the dungeon to run now; and your next class quest. A click on the zone opens the map. Built from open sources, weighed against each other and tuned to our own taste. The panel's right-click menu switches it off, and /zod route off turns it off altogether.",
+    } },
     { "0.94.0", {
         "For EllesmereUI (ZodUI_Ellesmere 0.18.0), fixed: choosing a look, or Switch to it, now always gives that look. A look with its own EllesmereUI profile switches to it, and that profile always comes with its look. Before, a look picked while in another look's profile was kept with that profile and came back in place of the one you asked for.",
         "For EllesmereUI: the Signal and Linear looks are gone. If you were on one, you are on Halo now; their EllesmereUI profiles stay until you delete them. ZodUI's own Linear look is gone too, and its flat, square look is now called TWW.",
