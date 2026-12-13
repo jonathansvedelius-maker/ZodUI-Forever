@@ -2,11 +2,11 @@
 
 ![A hooded adventurer follows a golden trail towards a castle](ZodUI/tools/art/banner.jpg)
 
-**ZodUI** is a companion suite for WoW Forever in one window (`/zod`), sixty-one small modules each with its own switch: session and XP stats, loot log and rolls, gold, your characters, reputation turn-ins, a map search, a dungeon guide, the dungeons worth running for their quests, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
+**ZodUI** is a companion suite for WoW Forever in one window (`/zod`), sixty-two small modules each with its own switch: session and XP stats, loot log and rolls, gold, your characters, reputation turn-ins, a map search, a dungeon guide, the dungeons worth running for their quests, a quest plan with the next zone and dungeon to level in, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
 
-### Six looks for EllesmereUI
+### Four looks for EllesmereUI
 
-An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines; Enamel is raised graphite tiles lit from the top; TWW is the flat green of The War Within, green bars on dark grey with gold on the frame under the mouse. ZodUI's own window follows the same look by default (Settings > General > Look). See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
+An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines; Enamel is raised graphite tiles lit from the top; TWW is the flat green of The War Within, green bars on dark grey with gold on the frame under the mouse. ZodUI's own window follows the same look by default (Settings > General > Look). A nameplate gallery, apart from the look, puts one of 15 nameplate styles on your EllesmereUI profile. See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
 
 ![Ashen Light: ornate unit frames for EllesmereUI, with a frame for every class, effects and more painted styles](ZodUI/Ellesmere/docs/showcase.png)
 
@@ -30,7 +30,7 @@ An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames
 
 ## Install (English)
 
-Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal (dungeon maps and `/zod dungeons`) and Questie with QuestieDB (where your quests are, `/zod quests`) are recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` gives your unit frames six looks, painted Ashen Light, soft Halo, flat Signal, quiet Linear, raised Enamel and green TWW, each with an EllesmereUI profile of its own (`/zodeui`), and ZodUI's own window follows the look (Settings > General > Look).
+Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal (dungeon maps and `/zod dungeons`) and Questie with QuestieDB (where your quests are, `/zod quests`) are recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` gives your unit frames four looks, painted Ashen Light, soft Halo, raised Enamel and green TWW, each with an EllesmereUI profile of its own (`/zodeui`), and ZodUI's own window follows the look (Settings > General > Look).
 
 ## Undead Route is retired
 

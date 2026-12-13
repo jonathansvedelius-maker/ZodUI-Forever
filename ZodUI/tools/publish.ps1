@@ -96,6 +96,6 @@ $extraVersions = foreach ($name in $extras.Keys) {
     $zips += Join-Path $Root "releases\$name-$v.zip"
     "$name $v (optional)"
 }
-$notes = "Download the ZodUI zip and unpack it into ``World of Warcraft\_forever_\Interface\AddOns``. !!!ZodUILoad is optional: it times how long each addon loads, for /zod load. ZodUI_Ellesmere is optional too: the Ashen Light theme for EllesmereUI's unit frames (needs EllesmereUI; /zodeui). See the README for what else to install.`n`n" + (@($versions) + @($extraVersions) -join "`n")
+$notes = "Download the ZodUI zip and unpack it into ``World of Warcraft\_forever_\Interface\AddOns``. !!!ZodUILoad is optional: it times how long each addon loads, for /zod load. ZodUI_Ellesmere is optional too: four looks for EllesmereUI's unit frames, Ashen Light, Halo, Enamel and TWW (needs EllesmereUI; /zodeui). See the README for what else to install.`n`n" + (@($versions) + @($extraVersions) -join "`n")
 gh release create $tag @zips --repo "$login/$Repo" --title $label --notes $notes --target main | Out-Null
 Write-Host "released $tag" -ForegroundColor Green

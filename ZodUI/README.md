@@ -1,6 +1,6 @@
 # ZodUI
 
-A companion suite for WoW Forever. One window, opened with `/zod`, and sixty-one small modules behind it. Each module has its own switch and settings under **Settings**.
+A companion suite for WoW Forever. One window, opened with `/zod`, and sixty-two small modules behind it. Each module has its own switch and settings under **Settings**.
 
 ZodUI leaves action bars, unit frames, bags and nameplates to the addons that already do them. It covers what you check and do between fights while leveling.
 
@@ -50,7 +50,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Hand-me-downs | A Bind on Equip item that is no upgrade for you but is one for another of your characters is said, and named again at the mailbox (with Forever Leveling BiS). `/zod handouts` | on |
 | Milestones | Small achievements of your own from what ZodUI keeps: levels, quests, dungeons, finds, gold, zones, levels without dying. `/zod milestones` | on |
 | Guild leaderboard | This week's levels, quests, dungeons and purple finds of everyone in your guild who runs ZodUI. `/zod top` | on |
-| Quest overview | Your quest log as a plan on the screen: how many quests are ready and where to hand them in, and where to do the rest, in a short walking order from where you stand. A click sets a waypoint. Places come from QuestieDB, else the game's own map. `/zod quests`, `/zod quests panel` | on |
+| Quest overview | Your quest log as a plan on the screen: how many quests are ready and where to hand them in, and where to do the rest, in a short walking order from where you stand. A click sets a waypoint. Places come from QuestieDB, else the game's own map. Above the plan, Next steps: the zone with the most quests left at your level (with QuestieDB), weighed by how fast you level there, the dungeon to run now (with ForeverDungeonJournal) and your next class quest; built from open sources, weighed against each other and tuned to our own taste. `/zod quests`, `/zod quests panel`, `/zod route off` | on |
 | Map search | Search the map for a place, a service (`@bank`, `@trainer mage`, `@inn`, `@flight`, `@vendor`, `@repair`, `@auction`), an NPC, a quest in your log, or coordinates (`42 65`, `Elwynn 42 65`), nearest first; a click sets a waypoint. NPCs and services need QuestieDB. `/zod map <what>` | on |
 | Dungeon quests | The dungeons worth running at your level for the quests you have left there, the ones with blue rewards first, and where each quest starts; it says so when you stand in a zone where one starts. Reads ForeverDungeonJournal's quest lists. Also a panel on the screen; a click on a quest sets a waypoint. `/zod dungeons`, `/zod dungeons sfk`, `/zod dungeons panel` | on |
 | Dungeon prep | Entering a dungeon lists your quests for it, and with others in your group who run ZodUI, which they have too and which of theirs you lack. `/zod prep`, `/zod prep share` | on |
