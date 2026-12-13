@@ -4,6 +4,10 @@
 
 ![Halo: soft, clean unit frames for EllesmereUI, with a dark round outline, the party, the raid and the glows to choose](docs/halo-showcase.png)
 
+![Enamel in the game: raised graphite frames with ivory bars, the raid frames, ZodUI's quest plan and widgets in graphite](docs/enamel.jpg)
+
+![TWW in the game: flat green bars on dark grey with a black edge, ZodUI's quest plan, gold and bags widgets, all in the same flat look](docs/tww.jpg)
+
 The Ashen Light, Halo, Enamel and TWW looks for EllesmereUI on WoW Forever. `/zodeui` opens the settings in EllesmereUI's panel;
 `/zodeui on`, `off` and `status` work without it.
 The settings are five entries in the sidebar, two settings to a row: Look (a card for each look, its presets and its profile),
