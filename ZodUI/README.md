@@ -4,6 +4,8 @@ A companion suite for WoW Forever. One window, opened with `/zod`, and sixty-two
 
 ZodUI leaves action bars, unit frames, bags and nameplates to the addons that already do them. It covers what you check and do between fights while leveling.
 
+![ZodUI's window: Home with a card for every module, in Ashen Light, and the same window in Halo, Enamel and TWW](docs/zodui-showcase.png)
+
 ## Addons it needs
 
 ZodUI runs on its own. Two parts need another addon and do nothing without it; two more get better with one. The module's settings and **Settings > General** say whether each one is installed:
@@ -89,6 +91,8 @@ Under **Settings > General**: an accent colour (gold, your class colour or one o
 The search box in the title bar (or `/zod find linen`) looks through everything at once: pages, settings, items, to-dos, reminders, goals and characters. Click a result to go there.
 
 ## Widgets on the screen
+
+![ZodUI's widgets on the screen: to-dos, reminders, goals, session, the quest plan with Next steps, dungeons worth running, gold, characters and the leveling coach](docs/widgets-showcase.png)
 
 What a module knows can sit on the screen itself, so you do not have to open the window for it. To do, Reminders and Goals start there, one under the other down the left, and show only while they have something to say:
 

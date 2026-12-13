@@ -4,6 +4,10 @@
 
 **ZodUI** is a companion suite for WoW Forever in one window (`/zod`), sixty-two small modules each with its own switch: session and XP stats, loot log and rolls, gold, your characters, reputation turn-ins, a map search, a dungeon guide, the dungeons worth running for their quests, a quest plan with the next zone and dungeon to level in, alerts and more. See [ZodUI/README.md](ZodUI/README.md).
 
+![ZodUI's window: Home with a card for every module, in Ashen Light, and the same window in Halo, Enamel and TWW](ZodUI/docs/zodui-showcase.png)
+
+![ZodUI's widgets on the screen: to-dos, reminders, goals, session, the quest plan with Next steps, dungeons worth running, gold, characters and the leveling coach](ZodUI/docs/widgets-showcase.png)
+
 ### Four looks for EllesmereUI
 
 An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames (`/zodeui`). Ashen Light has painted frames, portrait rings, effects and bar textures; Halo is soft and clean, with a dark round outline and thin lines; Enamel is raised graphite tiles lit from the top; TWW is the flat green of The War Within, green bars on dark grey with gold on the frame under the mouse. ZodUI's own window follows the same look by default (Settings > General > Look). A nameplate gallery, apart from the look, puts one of 15 nameplate styles on your EllesmereUI profile. See [ZodUI/Ellesmere/README.md](ZodUI/Ellesmere/README.md).
