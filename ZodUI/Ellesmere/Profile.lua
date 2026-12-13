@@ -104,7 +104,7 @@ end
 -- highlight (Halo): the line round the target's nameplate, the hovered one and a hovered unit frame: the look's light, not EUI's gold.
 local function Highlight(addons, c)
     local function Light(t, key)
-        if type(t) == "table" and type(t[key]) == "table" then t[key] = { r = c.r, g = c.g, b = c.b } end
+        if type(t) == "table" and type(t[key]) == "table" then t[key].r, t[key].g, t[key].b = c.r, c.g, c.b end -- its alpha stays
     end
     Light(addons.EllesmereUINameplates, "targetBorderColor")
     Light(addons.EllesmereUINameplates, "hoverBorderColor")
@@ -119,7 +119,7 @@ local function Outline(t, c, depth)
             if type(v) == "table" then Outline(v, c, depth + 1) end -- a list's entries
         elseif k:sub(1, 1) == "_" or k:find("Presets$") then -- stored styles and presets stay as they are
         elseif type(v) == "table" and k:find("[bB]orderColor$") and Grey(v.r, v.g, v.b) then
-            t[k] = { r = c.r, g = c.g, b = c.b }
+            v.r, v.g, v.b = c.r, c.g, c.b -- in place: an alpha or anything else the colour holds stays
         elseif type(v) == "table" then
             Outline(v, c, depth + 1)
         elseif k:find("[bB]orderR$") then
@@ -343,10 +343,10 @@ function ns.TwwNameplates(t, tw)
     t.textSlotLeft, t.textSlotRight = "none", "healthPercentNoSign"
 end
 
--- The import string for a look's profile, made from the profile in use, or nil and why not.
-function ns.BuildProfile(key)
+-- A look's settings on a copy of the profile in use (EUI's export, decoded), or nil and why not.
+function ns.BuildProfilePayload(key)
     local EUI = ns.EUI
-    if not (EUI and EUI.GetActiveProfileName and EUI.ExportProfile and EUI.DecodeImportString and EUI.EncodePayload) then
+    if not (EUI and EUI.GetActiveProfileName and EUI.ExportProfile and EUI.DecodeImportString) then
         return nil, "this EllesmereUI can't hand out its profile"
     end
     local look = (ns.themes[key] or ns.Theme()).profile
@@ -412,7 +412,14 @@ function ns.BuildProfile(key)
     end
     -- Last: the nameplate style chosen in the gallery, whatever the look (Plates.lua)
     if type(addons.EllesmereUINameplates) == "table" then ns.ApplyPlates(addons.EllesmereUINameplates, ns.db.plates.style) end
-    local str = EUI.EncodePayload(payload)
+    return payload
+end
+
+-- The import string for a look's profile, made from the profile in use, or nil and why not.
+function ns.BuildProfile(key)
+    local payload, why = ns.BuildProfilePayload(key)
+    if not payload then return nil, why end
+    local str = ns.EUI.EncodePayload and ns.EUI.EncodePayload(payload)
     if not str then return nil, "EllesmereUI could not encode the profile" end
     return str
 end
@@ -468,6 +475,7 @@ function ns.SwitchTo(name)
             reload = reload or (ok and changes and true) or false
         end
     end
+    if ns.db.preview then ns.LiveKeep() end -- a change on trial stays with the profile it was made in
     local ok = pcall(EUI.SwitchProfile, name)
     if not ok or EUI.GetActiveProfileName() ~= name then return ns.Print("EllesmereUI did not switch to " .. name .. ".") end
     if EUI.RefreshAllAddons then pcall(EUI.RefreshAllAddons, true) end
@@ -530,14 +538,20 @@ function ns.ChooseLook(key)
 end
 
 -- A look's profile made again from itself, with the look's latest bars, borders and corners; the rest of it as you left it. Only our
--- own profile, under its own name: EUI's import writes it over, as it does for the addon that asks for that name. EUI fills what the
--- import leaves out from the profile in use, so it is switched to first.
+-- own profile, under its own name, so it is switched to first. Live where EUI takes it (Live.lua: on trial until kept); else EUI's
+-- import writes it over, as it does for the addon that asks for that name, and asks to reload.
 function ns.UpdateLookProfile(key)
     local name, EUI = ns.OurProfile(key), ns.EUI
     if not name then return ns.UseLookProfile(key) end
     if EUI.GetActiveProfileName() ~= name then
         ns.SwitchTo(name)
         if EUI.GetActiveProfileName() ~= name then return end
+    end
+    if ns.CanLive() then
+        return ns.Live(ns.themes[key].name .. "'s colours, bars and borders again", function()
+            local payload, why = ns.BuildProfilePayload(key)
+            return payload and payload.data.addons, why
+        end)
     end
     Import(function() return ns.BuildProfile(key) end, name, key)
 end

@@ -12,9 +12,9 @@ An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames
 
 ![Halo: soft, clean unit frames for EllesmereUI, with a dark round outline, the party, the raid and the glows to choose](ZodUI/Ellesmere/docs/halo-showcase.png)
 
-![Enamel in the game: raised graphite frames with ivory bars, the raid frames, ZodUI's quest plan and widgets in graphite](ZodUI/Ellesmere/docs/enamel.jpg)
+![Enamel: raised graphite unit frames for EllesmereUI, ivory bars lit from above, the party, the raid and the lines to choose](ZodUI/Ellesmere/docs/enamel-showcase.png)
 
-![TWW in the game: flat green bars on dark grey with a black edge, ZodUI's quest plan, gold and bags widgets, all in the same flat look](ZodUI/Ellesmere/docs/tww.jpg)
+![TWW: flat green unit frames for EllesmereUI, the party, the raid and nameplates coloured by the kind of enemy](ZodUI/Ellesmere/docs/tww-showcase.png)
 
 ## Installera (svenska)
 

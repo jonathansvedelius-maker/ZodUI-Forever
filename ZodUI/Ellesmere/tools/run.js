@@ -49,7 +49,7 @@ else {
     const need = (text, re, what) => { n++; if (!re.test(text)) fail("EllesmereUI no longer has " + what); };
     for (const fn of ["RegisterPlugin", "OpenPlugin", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide",
         "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive",
-        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "InvalidatePageCache", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
+        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "InvalidatePageCache", "ApplyProfileData", "GetActiveProfileData", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
         need(core + opts, new RegExp("EllesmereUI[.:]" + fn + "\\b"), fn);
     for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton", "DualRow"])
         need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);

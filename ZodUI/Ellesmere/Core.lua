@@ -2,7 +2,8 @@ local ADDON, ns = ...
 
 -- ZodUI Ellesmere Extension: themes for EllesmereUI (EUI). See docs/FEASIBILITY.md for what it may touch and why.
 -- The rules every file keeps:
---   * nothing of EUI's is replaced, hooked or written to; only its public functions are called, each tested for first
+--   * nothing of EUI's is replaced or hooked; only its public functions are called, each tested for first. EUI's settings change
+--     only through them: an import, or live through EllesmereUI.ApplyProfileData and RefreshAllAddons (Live.lua)
 --   * an EUI frame is only ever a parent and an anchor for frames of our own
 --   * frames are made and placed out of combat (ns.OutOfCombat)
 
@@ -50,7 +51,8 @@ ns.DEFAULTS = {
     platesBackup = {},
 }
 -- What a profile's copy leaves out: the copies themselves, and the profiles we made, which are everyone's.
-local KEPT = { byProfile = true, profile = true, version = true, made = true, haloOutline = true, plates = true, platesBackup = true }
+local KEPT = { byProfile = true, profile = true, version = true, made = true, haloOutline = true, plates = true, platesBackup = true,
+    preview = true }
 
 -- A value the game keeps to itself counts as not known.
 function ns.Known(v)

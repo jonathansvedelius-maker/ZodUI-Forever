@@ -133,7 +133,9 @@ ns.PLATES = {
 
 -- What a style leaves alone: the player's own (friendly plates, stacking, click area, debuff colours) and EUI's bookkeeping.
 local OWN_PREFIX = { "_", "friendly", "nameOnly", "showFriendly", "debuffColors", "stacking", "hitbox" }
-local OWN = { nameplateSize = true, showNPCTitles = true, showNPCRaidMarker = true, showFriendlyPlayers = true, useForeverStyle = true }
+-- The style keys too (EUI, Blizzard, Classic, WoW Forever): EUI only takes a new one at a reload, so a style never changes them.
+local OWN = { nameplateSize = true, showNPCTitles = true, showNPCRaidMarker = true, showFriendlyPlayers = true, useForeverStyle = true,
+    useBlizzardStyle = true, useClassicStyle = true }
 local function Own(k)
     if type(k) ~= "string" or OWN[k] or k:find("Seeded$") then return true end
     for _, p in ipairs(OWN_PREFIX) do
@@ -225,11 +227,11 @@ function ns.ApplyPlates(t, key)
     return t
 end
 
--- The import string for the profile in use with the chosen nameplates, or nil and why not. The first time, the profile's own
+-- The profile in use's nameplates with the chosen style (EUI's export, decoded), or nil and why not. The first time, the profile's own
 -- nameplates are kept (db.platesBackup): "The look's own" puts them back.
-function ns.BuildPlatesProfile()
+function ns.BuildPlatesPayload()
     local EUI = ns.EUI
-    if not (EUI and EUI.GetActiveProfileName and EUI.ExportProfile and EUI.DecodeImportString and EUI.EncodePayload) then
+    if not (EUI and EUI.GetActiveProfileName and EUI.ExportProfile and EUI.DecodeImportString) then
         return nil, "this EllesmereUI can't hand out its profile"
     end
     local name = EUI.GetActiveProfileName()
@@ -241,23 +243,58 @@ function ns.BuildPlatesProfile()
     local backups, key = ns.db.platesBackup, ns.db.plates.style
     if backups[name] == nil then backups[name] = Copy(t) end
     if key == "look" then
+        local keep = {} -- what is the player's own stays as it is now (a style flag the backup has otherwise would need a reload)
+        for k, v in pairs(t) do if Own(k) then keep[k] = v end end
         wipe(t)
-        for k, v in pairs(backups[name]) do t[k] = Copy(v) end
+        for k, v in pairs(backups[name]) do if not Own(k) then t[k] = Copy(v) end end
+        for k, v in pairs(keep) do t[k] = v end
     end
     ns.ApplyPlates(t, key)
-    local str = EUI.EncodePayload(payload)
+    return payload
+end
+
+-- The import string for the profile in use with the chosen nameplates, or nil and why not.
+function ns.BuildPlatesProfile()
+    local payload, why = ns.BuildPlatesPayload()
+    if not payload then return nil, why end
+    local str = ns.EUI.EncodePayload and ns.EUI.EncodePayload(payload)
     if not str then return nil, "EllesmereUI could not encode the profile" end
     return str
 end
 
--- The style `key` on the profile in use (EUI asks to confirm the import, then to reload). nil: the chosen one again, with the
--- level and the marks as they are set now.
-function ns.UsePlates(key)
+-- What the live bar calls the nameplates now chosen.
+local function PlatesLabel()
+    local style = ns.PLATES[ns.db.plates.style]
+    return (style and style.name or "Nameplates") .. " nameplates at " .. (tonumber(ns.db.plates.scale) or 100) .. "%"
+end
+
+-- The style `key` on the profile in use. nil: the chosen one again, with the level, the marks and the size as set now. Live where
+-- EUI takes it (Live.lua: on trial until kept); else EUI asks to confirm the import, then to reload. change: a function that changes
+-- the gallery's other choices (the level, the marks, the size) once the preview holds the choices from before.
+function ns.UsePlates(key, change)
     if key and not ns.PLATES[key] then return end
     if InCombatLockdown() then return ns.Print("not in combat.") end
     local EUI = ns.EUI
     local name = EUI and EUI.GetActiveProfileName and EUI.GetActiveProfileName()
     if type(name) ~= "string" then return ns.Print("this EllesmereUI can't hand out its profile.") end
+    if ns.CanLive() then
+        local had = ns.db.preview ~= nil
+        local started, why = ns.LiveStart({ EllesmereUINameplates = true })
+        if not started then return ns.Print("nothing changed: " .. why .. ".") end
+        if key then ns.db.plates.style = key end
+        if change then change() end
+        local done = ns.Live(PlatesLabel(), function()
+            local payload, err = ns.BuildPlatesPayload()
+            return payload and payload.data.addons, err
+        end)
+        if not done and not had and ns.db.preview then -- nothing went on: the choices as they were
+            ns.db.plates = ns.db.preview.plates
+            ns.db.preview = nil
+            ns.ShowLiveBar()
+        end
+        return done
+    end
     if key then ns.db.plates.style = key end
+    if change then change() end
     ns.ImportBuilt(ns.BuildPlatesProfile, name)
 end

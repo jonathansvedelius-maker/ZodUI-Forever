@@ -2,7 +2,7 @@
 ## Title: |cffdcb873ZodUI|r Ellesmere Extension
 ## Notes: The Ashen Light theme for EllesmereUI: bar and border textures, frame ornaments and portraits. /zodeui
 ## Author: Jonathan
-## Version: 0.18.0
+## Version: 0.19.0
 ## Dependencies: EllesmereUI
 ## OptionalDeps: EllesmereUIUnitFrames, LibSharedMedia-3.0
 ## SavedVariables: ZodUIEllesmereDB
@@ -20,4 +20,5 @@ Suite.lua
 Profile.lua
 PlatesData.lua
 Plates.lua
+Live.lua
 Options.lua

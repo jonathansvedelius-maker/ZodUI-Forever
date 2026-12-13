@@ -1738,6 +1738,117 @@ do
     ok(ns.themes.signal == nil and ns.themes.linear == nil and ns.Theme().name == "Halo", "no Signal or Linear to choose")
 end
 
+-- Live (Live.lua): the change put on the profile's own tables through EUI's ApplyProfileData, drawn again, on trial until kept
+do
+    local e = EUIMock()
+    local DEF = { healthBarTexture = "eui", healthBarHeight = 17 } -- what EUI fills in where a copy leaves a setting out
+    local store = { addons = {
+        EllesmereUINameplates = { healthBarTexture = "mine", healthBarHeight = 30, textSlotTop = "enemyName", textSlotLeft = "none",
+            friendlyNameOnly = true, useBlizzardStyle = true, borderColor = { r = 0.3, g = 0.3, b = 0.3, a = 0.5 } },
+        EllesmereUIUnitFrames = { player = { healthBarTexture = "beautiful", borderColor = { r = 0.3, g = 0.3, b = 0.3, a = 0.4 } }, target = {} } } }
+    e.profiles = { Mine = store, Halo = {} }
+    function e.GetProfileList() return {}, e.profiles end
+    function e.SwitchProfile(n) if e.profiles[n] then e.profileName = n end end
+    function e.GetActiveProfileData() return store end
+    function e.ExportProfile(name, folders) e.exportArgs = { name, folders } return "str" end
+    function e.DecodeImportString()
+        local a = {}
+        for folder in pairs(e.exportArgs[2]) do a[folder] = ns.Copy(store.addons[folder]) end
+        return { data = { addons = a } }
+    end
+    e.applied, e.refreshes = 0, 0
+    function e.ApplyProfileData(d)
+        e.applied = e.applied + 1
+        ok(d.fonts == nil and d.unlockLayout == nil, "live: only module settings, no font or layout")
+        for folder, t in pairs(d.addons) do
+            local live = store.addons[folder]
+            ok(live ~= t, "live: a copy is handed over, never the profile's own table")
+            wipe(live)
+            for k, v in pairs(t) do live[k] = ns.Copy(v) end
+            if folder == "EllesmereUINameplates" then for k, v in pairs(DEF) do if live[k] == nil then live[k] = v end end end
+        end
+    end
+    function e.RefreshAllAddons(b) e.refreshes = e.refreshes + 1 ok(b == true, "live: refreshed in slices") end
+    ns = Load(e)
+    local np = store.addons.EllesmereUINameplates
+    ok(ns.CanLive(), "this EUI takes changes live")
+
+    Quiet(function() ns.UsePlates("okidoki") end)
+    ok(e.import == nil and e.applied == 1 and e.refreshes == 1, "a style: on at once, no import, no reload")
+    ok(np.textSlotLeft == "levelName" and np.healthBarTexture == "eui" and np.friendlyNameOnly == true and np.useBlizzardStyle == true,
+        "Okidoki on, what it leaves out back to EUI's, the player's own and the style flag as they were")
+    ok(ns.db.preview and ns.db.preview.profile == "Mine" and ns.db.preview.before.EllesmereUINameplates.healthBarHeight == 30
+        and ns.db.preview.plates.style == "look", "on trial: the settings and the choice from before kept")
+    local bar
+    for _, f in ipairs(frames) do if f.keep and f.undo then bar = f end end
+    ok(bar and bar.shown and ns.db.preview.label:find("Okidoki", 1, true), "the bar shows what is on trial")
+
+    Quiet(function() ns.UsePlates("bert") end)
+    ok(ns.db.preview.before.EllesmereUINameplates.healthBarHeight == 30 and ns.db.preview.plates.style == "look", "a second change: still the first's before")
+    Quiet(function() ns.LiveUndo() end)
+    ok(ns.db.preview == nil and np.healthBarHeight == 30 and np.healthBarTexture == "mine" and ns.db.plates.style == "look" and not bar.shown,
+        "undone: the profile's own nameplates and the choice back, the bar gone")
+
+    -- The size: the one from before goes in the preview before it changes
+    local page
+    for _, m in ipairs(e.plugin.cfg.modules) do if m.key == "Plates" then page = m end end
+    e.rows = {}
+    page.buildPage(page.pages[1], Widget(), 0)
+    ok(e.rows["Size (%)"] and e.rows["Put them on"] == nil and e.rows["These on \"Mine\""] == nil, "live: no Put them on button")
+    timers = {}
+    e.rows["Size (%)"].cfg.setValue(80)
+    e.rows["Size (%)"].cfg.setValue(70)
+    ok(#timers == 1 and ns.db.preview.plates.scale == 100 and ns.db.plates.scale == 70, "the slider: one draw a moment later, the size from before kept")
+    Quiet(timers[1])
+    ok(np.zodScale == 0.7 and e.applied == 4, "the size on")
+    ns.LiveKeep()
+    ok(ns.db.preview == nil and ns.db.plates.scale == 70 and np.zodScale == 0.7, "kept: stays")
+    Quiet(function() e.rows["Show the level"].cfg.setValue(false) end)
+    ok(ns.db.plates.level == false and ns.db.preview.plates.level == true, "a toggle: live, the old value in the preview")
+    Quiet(function() ns.LiveUndo() end)
+    ok(ns.db.plates.level == true and ns.db.plates.scale == 70, "undone to the kept state")
+
+    -- In a fight nothing changes; a failed build leaves no preview
+    combat = true
+    Quiet(function() ns.UsePlates("bert") end)
+    ok(ns.db.preview == nil and ns.db.plates.style == "look", "not in combat")
+    combat = false
+    local real = e.DecodeImportString
+    e.DecodeImportString = function() return { data = { addons = {} } } end
+    Quiet(function() ns.UsePlates("bert") end)
+    ok(ns.db.preview == nil and ns.db.plates.style == "look", "nothing could be made: the choice as it was, no preview")
+    e.DecodeImportString = real
+
+    -- Spec overrides win: said
+    local apply = e.ApplyProfileData
+    e.ApplyProfileData = function(d) apply(d) np.healthBarWidth = 999 end
+    printed = {}
+    Quiet(function() ns.UsePlates("jundies") end)
+    ok(printed[#printed] and printed[#printed]:find("spec overrides", 1, true), "a setting EUI's overrides hold: said")
+    e.ApplyProfileData = apply
+    Quiet(function() ns.LiveUndo() end)
+
+    -- A look's colours again, live, in its own profile; colours changed in place keep their alpha
+    ns.db.made.halo, e.profileName = "Mine", "Mine"
+    ns.db.theme = "halo"
+    Quiet(function() ns.UpdateLookProfile("halo") end)
+    ok(e.import == nil and ns.db.preview and ns.db.preview.label:find("Halo", 1, true), "Reapply look: live, on trial")
+    ok(np.borderColor.a == 0.5 and np.borderColor.r < 0.1, "an outline's colour changed in place: its alpha stays")
+    Quiet(function() ns.LiveUndo() end)
+    ok(store.addons.EllesmereUIUnitFrames.player.healthBarTexture == "beautiful", "Reapply look undone")
+
+    -- A preview left at a reload: undone at the next login
+    Quiet(function() ns.UsePlates("bert") end)
+    local saved = ZodUIEllesmereDB
+    ok(saved.preview, "the preview is saved")
+    ns = Load(e, saved)
+    ok(ns.db.preview == nil and np.healthBarHeight == 21 and np.textSlotLeft ~= "levelName" and ns.db.plates.style == "look", "not kept before the reload: undone at login (to the kept 70%)")
+    -- Switching profile keeps a change on trial with the profile it was made in
+    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.SwitchTo("Halo") end)
+    ok(ns.db.preview == nil and e.profileName == "Halo", "a profile switch keeps it")
+end
+
 print(("%d checks, %d failed"):format(checks, fails))
 return fails
 

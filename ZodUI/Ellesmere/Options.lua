@@ -532,7 +532,8 @@ function PAGES.Look(p)
             function() SwitchOrMake(key, function() ns.UseLookProfile(key) end) end,
             "Made from the profile in use the first time (EllesmereUI asks you to confirm), under a name no profile has. Then a click switches to it. No profile is written over."),
         have and Button("Colours, bars and borders", "Reapply look", function() ns.UpdateLookProfile(key) end,
-            "Puts the look's latest colours, bars, borders and corners back on its profile. Your layout, sizes and everything else stay as you left them.") or nil)
+            "Puts the look's latest colours, bars, borders and corners back on its profile. Your layout, sizes and everything else stay as you left them."
+            .. (ns.CanLive() and " It shows at once: keep it or undo it in the bar at the top of the screen." or "")) or nil)
     local looks, lookOrder = Looks()
     p.Header("EVERYTHING")
     p.Dual(Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay."),
@@ -813,7 +814,9 @@ local function PlateCard(parent, key, x, y, w)
     CardStates(c, active, function()
         GameTooltip:SetText(style.name, 1, 1, 1)
         GameTooltip:AddLine(style.from, 1, 1, 1, true)
-        GameTooltip:AddLine(active and "In use. A click puts it on again." or "A click puts it on this profile. EllesmereUI asks to confirm, then to reload.", 0.7, 0.7, 0.7, true)
+        GameTooltip:AddLine(active and "In use. A click puts it on again."
+            or ns.CanLive() and "A click puts it on at once. Keep it or undo it in the bar at the top of the screen."
+            or "A click puts it on this profile. EllesmereUI asks to confirm, then to reload.", 0.7, 0.7, 0.7, true)
     end, function() ns.UsePlates(key) end)
     return c
 end
@@ -835,17 +838,43 @@ local function PlateCards(p)
     p.Space(6 + math.ceil(#keys / perRow) * (PLATE_H + CARD_GAP))
 end
 
+-- The slider's last value, put on a moment after it stops moving: every step drawn again would be every step at once.
+local sizing
+local function SizeLater()
+    if sizing then return end
+    sizing = true
+    C_Timer.After(0.3, function()
+        sizing = nil
+        ns.UsePlates()
+    end)
+end
+
 function PAGES.Nameplates(p)
     local name = EUI().GetActiveProfileName and EUI().GetActiveProfileName() or "this profile"
+    local live = ns.CanLive()
+    -- Live: each choice shows at once (kept or undone in the bar at the top of the screen); else they wait for the button.
+    local function Choose(field, v)
+        if not live then ns.db.plates[field] = v return Refresh() end
+        if field == "scale" then
+            if InCombatLockdown() then return end
+            local started = ns.LiveStart({ EllesmereUINameplates = true }) -- the size from before goes in the preview
+            if started then ns.db.plates.scale = v SizeLater() end
+            return
+        end
+        ns.UsePlates(nil, function() ns.db.plates[field] = v end)
+        Refresh()
+    end
+    local after = live and " Shows at once." or ""
     p.Header("ON EVERY STYLE")
-    p.Dual(Half("toggle", "Show the level", { tooltip = "The level in front of the name, in its difficulty colour, where a style shows none. Also on every look's profile.",
-            getValue = function() return ns.db.plates.level end, setValue = function(v) ns.db.plates.level = v and true or false Refresh() end }),
-        Half("toggle", "Elite and rare marks", { tooltip = "The elite and rare marks beside the plate. Also on every look's profile.",
-            getValue = function() return ns.db.plates.elite end, setValue = function(v) ns.db.plates.elite = v and true or false Refresh() end }))
+    p.Dual(Half("toggle", "Show the level", { tooltip = "The level in front of the name, in its difficulty colour, where a style shows none. Also on every look's profile." .. after,
+            getValue = function() return ns.db.plates.level end, setValue = function(v) Choose("level", v and true or false) end }),
+        Half("toggle", "Elite and rare marks", { tooltip = "The elite and rare marks beside the plate. Also on every look's profile." .. after,
+            getValue = function() return ns.db.plates.elite end, setValue = function(v) Choose("elite", v and true or false) end }))
     p.Dual(Half("slider", "Size (%)", { min = 50, max = 150, step = 5,
-            tooltip = "Every enemy nameplate larger or smaller, whatever the style: the bar, the cast bar, the texts, the auras and the icons. 80 for four fifths. Also on every look's profile. Put on with the button beside it.",
-            getValue = function() return ns.db.plates.scale end, setValue = function(v) ns.db.plates.scale = v end }),
-        Button("These on \"" .. name .. "\"", "Put them on", function() ns.UsePlates() end,
+            tooltip = "Every enemy nameplate larger or smaller, whatever the style: the bar, the cast bar, the texts, the auras and the icons. 80 for four fifths. Also on every look's profile."
+                .. (live and " Shows a moment after you let go." or " Put on with the button beside it."),
+            getValue = function() return ns.db.plates.scale end, setValue = function(v) Choose("scale", v) end }),
+        live and Blank() or Button("These on \"" .. name .. "\"", "Put them on", function() ns.UsePlates() end,
         "The style in use again, with the level, the marks and the size as set here. EllesmereUI asks to confirm, then to reload."))
     p.Header("CHOOSE NAMEPLATES")
     PlateCards(p)
