@@ -63,6 +63,9 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.95.1", {
+        "The Quests panel updates faster with QuestieDB. When only a kill or item count changes, it keeps the route and shows the new count. As you move, it remembers which quests share a camp.",
+    } },
     { "0.95.0", {
         "Next steps at the top of the Quests panel: the zone with the most quests left at your level (with QuestieDB), weighed by how fast you level there; the dungeon to run now; and your next class quest. A click on the zone opens the map. Built from open sources, weighed against each other and tuned to our own taste. The panel's right-click menu switches it off, and /zod route off turns it off altogether.",
     } },

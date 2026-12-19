@@ -173,6 +173,54 @@ for _, r in ipairs(rows) do
     if r.label:find(" card$") and r.ms / r.n > 0.02 then say(string.format("    %-24s %6.0f us", r.label, r.ms / r.n * 1000)) end
 end
 
+-- Last, so the synthetic Questie data and map do not affect the rest of the profile.
+say("")
+say("quest progress with the same camps, including QUEST_LOG_UPDATE:")
+do
+    local Q, x, camps = ns.modules.questplan, 0.62, 0
+    C_QuestLog.GetNumQuestLogEntries = function() return #W.questLog end
+    C_Map.GetPlayerMapPosition = function() return { GetXY = function() return x, 0.2 end } end
+    CreateVector2D = function(u, v) return { x = u, y = v } end
+    C_Map.GetWorldPosFromMapPos = function(_, v) return 0, { x = v.x * 3000, y = v.y * 3000 } end
+    LibQuestieDB = {
+        Support = { Get = function() return { private = { areaIdToUiMapId = "[267]=1424" } } end },
+        Quest = { objectives = function(id) return { { { id } } } end },
+        Npc = {
+            name = function(id) return "Target " .. id end,
+            spawns = function(id)
+                local points = {}
+                for j = 1, camps do
+                    points[j] = { 5 + (id * 47 + j * 23) % 90, 5 + (id * 29 + j * 41) % 90 }
+                end
+                return { [267] = points }
+            end,
+        },
+    }
+    local function progress(i)
+        W.questLog[1].objectives[1].text = "Target 1: " .. i .. "/100"
+        fire("QUEST_LOG_UPDATE")
+    end
+    local function redraw(i)
+        progress(i)
+        ns.RenderWidget("questplan")
+    end
+    for _, size in ipairs({ { 15, 3 }, { 20, 5 } }) do
+        x, camps, W.questLog = 0.62, size[2], {}
+        for id = 1, size[1] do
+            W.questLog[id] = { questID = id, title = "Quest " .. id, objectives = { { text = "Target " .. id .. ": 1/100" } } }
+        end
+        Q.Forget()
+        local p = Q:Plan()
+        assert(p.total == size[1] and #p.lost == 0 and #p.work > 0)
+        for i = 1, 5 do redraw(i) end
+        assert(ZodUIWidget_questplan:IsShown())
+        local label = size[1] .. " quests x " .. camps .. " camps"
+        bench(label .. ", plan", 30, function(i) progress(i) Q:Plan() end)
+        bench(label .. ", widget", 20, redraw)
+        bench(label .. ", widget while moving", 20, function(i) x = 0.1 + i * 0.01 redraw(i) end)
+    end
+end
+
 say("")
 say("errors: " .. #ns.errors)
 for _, e in ipairs(ns.errors) do say("  " .. e) end

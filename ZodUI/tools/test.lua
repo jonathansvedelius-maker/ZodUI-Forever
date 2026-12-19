@@ -5481,7 +5481,12 @@ do
     C_QuestLog.GetQuestsOnMap = function(map) return map == 1424 and { { questID = 1, x = 0.33, y = 0.40 } } or {} end
     Q.Forget()
     check(#Q:Plan().work == 1 and Q:Plan().work[1].spot.x == 33 and #Q:Plan().lost == 0, "the game's own mark is used")
+    C_QuestLog.GetQuestsOnMap = function() return { { questID = 1, x = 0.5, y = 0.4 } } end
+    fire("QUEST_LOG_UPDATE")
+    check(Q:Plan().work[1].spot.x == 50, "a game mark can move without the objective changing")
     C_QuestLog.GetQuestsOnMap = nil
+    fire("QUEST_LOG_UPDATE")
+    check(#Q:Plan().work == 0 and #Q:Plan().lost == 1, "a missing mark drops the old stop")
 
     -- With QuestieDB.
     local npcs = {
@@ -5555,12 +5560,23 @@ do
     check(printed("10 quests, 4 ready to hand in.") and printed("Hand in 1. Darthalia, Hillsbrad Foothills: Report to Darthalia, Word to Krusk")
         and printed("Do 3. Shadowfang Keep: Arugal Must Die") and not printed("With the QuestieDB addon"), "/zod quests says it in chat")
 
+    -- Progress updates the displayed objective without changing the route, even with missing places.
+    W.questLog[10].objectives[1].text = "Bear slain: 3/5"
+    fire("QUEST_LOG_UPDATE")
+    check(Q:Plan() == p, "one more kill reuses the plan")
+    local progress = false
+    for _, row in ipairs(Q:Rows(20, true)) do
+        if row.right == "3/5" and row.tip == "Bears" then progress = true end
+    end
+    check(progress, "a reused plan shows the new kill count")
+
     -- It stands still while you do, and follows when you walk.
     px = 63
     check(Q:Plan() == p, "a few steps do not reshuffle it")
     px, py = 34, 45
     local q = Q:Plan()
     check(q ~= p and #q.work[1].quests == 2, "a longer walk works the order out again")
+    check(q.work[1].quests[1] == p.work[2].quests[1], "the new order reuses the quests at a shared camp")
     W.instance = { "Shadowfang Keep", "party" }
     check(Q:Plan() == q, "inside a dungeon it keeps the last place you were seen")
     W.instance = nil
@@ -5573,6 +5589,12 @@ do
     W.questLog[2].complete = true
     fire("QUEST_LOG_UPDATE")
     check(Q:Plan().ready == 5, "a finished quest moves to the hand-ins")
+    table.remove(W.questLog, 3)
+    fire("QUEST_REMOVED", 2)
+    check(Q:Plan().total == 9 and #Q:Plan().work == 2, "removing a quest drops its last camp")
+    local beforeReset = Q:Plan()
+    Q.Forget()
+    check(Q:Plan() ~= beforeReset and #Q:Plan().work == 2, "forgetting the route forces a fresh plan")
 
     -- The order is not just the nearest next: the one behind you is taken on the way out.
     px, py = 50, 50

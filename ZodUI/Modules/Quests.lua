@@ -408,10 +408,8 @@ local function HandIns(from, quests)
     return Order(from, stops)
 end
 
--- The places to do the rest: the nearest first, a place where several quests are done counting as nearer.
-local function Work(from, quests)
-    local open, count, stops = {}, #quests, {}
-    for _, q in ipairs(quests) do open[q] = true end
+-- Which quests can be done at each camp does not depend on where the player stands.
+local function SharedCamps(quests)
     local shared = {} -- spot -> the quests done around it
     for _, q in ipairs(quests) do
         for _, s in ipairs(q.spots) do
@@ -423,6 +421,13 @@ local function Work(from, quests)
             end
         end
     end
+    return shared
+end
+
+-- The places to do the rest: the nearest first, a place where several quests are done counting as nearer.
+local function Work(from, quests, shared)
+    local open, count, stops = {}, #quests, {}
+    for _, q in ipairs(quests) do open[q] = true end
     local at = from
     while count > 0 do
         local best, least
@@ -452,8 +457,25 @@ local function Work(from, quests)
     return Order(from, stops)
 end
 
-local plan, planFrom
+local plan, planFrom, previous, shared
 local dirty = true
+
+-- SpotsOf reuses Questie locations for the same objective state. Game marks are read afresh,
+-- so a new mark always rebuilds the route. Two missing marks are equivalent.
+local function SameStops(quests)
+    if not previous or #previous ~= #quests then return false end
+    for i, q in ipairs(quests) do
+        local old = previous[i]
+        if old.id ~= q.id or old.ready ~= q.ready then return false end
+        if old.spots ~= q.spots and (#old.spots > 0 or #q.spots > 0) then return false end
+    end
+    return true
+end
+
+local function SameOrigin(a, b)
+    return a == b or (a and b and a.map == b.map and a.x == b.x and a.y == b.y
+        and a.c == b.c and a.wx == b.wx and a.wy == b.wy)
+end
 
 -- { total, ready, handins = stops, work = stops, lost = { quests with no known place } }. Kept until the log
 -- changes, you change map, or you have walked a way: it must not reshuffle at every step.
@@ -462,9 +484,22 @@ function M:Plan()
     if plan and not dirty then
         if not from or (planFrom and planFrom.map == from.map and Cost(planFrom, from) < MOVED) then return plan end
     end
-    dirty, planFrom = false, from
-    local ready, todo, lost, count = {}, {}, {}, 0
     local quests = Log()
+    local reuse = SameStops(quests)
+    if reuse then
+        -- Both the stops and the camp lists refer to these quest tables. Keep progress current
+        -- even when the only change was a kill count and the order can stay as it was.
+        for i, q in ipairs(quests) do
+            local old = previous[i]
+            old.title, old.level, old.objectives = q.title, q.level, q.objectives
+        end
+        if SameOrigin(planFrom, from) then
+            dirty = false
+            return plan
+        end
+        quests = previous
+    end
+    local ready, todo, lost, count = {}, {}, {}, 0
     for _, q in ipairs(quests) do
         if q.ready then count = count + 1 end
         if #q.spots == 0 then
@@ -473,11 +508,14 @@ function M:Plan()
             table.insert(q.ready and ready or todo, q)
         end
     end
-    plan = { total = #quests, ready = count, handins = HandIns(from, ready), work = Work(from, todo), lost = lost }
+    local camps = reuse and shared or SharedCamps(todo)
+    plan = { total = #quests, ready = count, handins = HandIns(from, ready), work = Work(from, todo, camps), lost = lost }
+    previous, shared, planFrom, dirty = quests, camps, from, false
     return plan
 end
 
 function M.Forget()
+    previous, shared = nil, nil
     plan, planFrom, here, maps, doors, places, dirty = nil, nil, nil, nil, nil, {}, true
 end
 
