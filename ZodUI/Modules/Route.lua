@@ -21,7 +21,7 @@ local M = ns:NewModule("route", {
     title = "Next steps",
     desc = "Where to level now, at the top of the quest overview: the zone with the most quests left at your level, "
         .. "the dungeon to run, your next talent point and your next class quest. Built from open sources (QuestieDB, "
-        .. "ForeverDungeonJournal), weighed against each other and tuned to our own taste.",
+        .. "ForeverDungeonJournal): most quests left first, weighed by how fast you level there.",
     defaults = { enabled = true },
     options = {
         { type = "note", text = "Shown at the top of the Quests panel; its right-click menu switches the lines off. "
@@ -150,6 +150,13 @@ local function PaceIn(name)
     return math.max(PACE_LOW, math.min(PACE_HIGH, (z.xp / z.time * 3600) / pace))
 end
 
+-- A few thousand quests read in one frame is a hitch at every new level, so this is run as a coroutine: Rest hands the
+-- frame back now and then.
+local CHUNK = 300 -- quests looked at in one go
+local function Rest(n)
+    if n % CHUNK == 0 then coroutine.yield() end
+end
+
 local function Count(level)
     local db = DB()
     local all = db and type(db.Quest.GetAllIds) == "function" and select(2, pcall(db.Quest.GetAllIds))
@@ -158,7 +165,8 @@ local function Count(level)
     local maps = geo and geo.Zones() or {}
     local races, classes = Masks(db)
     local byMap, classNow, classSoon = {}, nil, nil
-    for _, id in ipairs(all) do
+    for n, id in ipairs(all) do
+        Rest(n)
         id = Num(id)
         local need = id and Num(Read("requiredLevel", id)) or 0
         if id and need <= level + SOON and not Done(id) and not Repeats(id) and Allowed(Read("requiredRaces", id), races) then
@@ -188,7 +196,8 @@ local function Count(level)
     end
     -- The class quests past your level: the next to open.
     if not classSoon then
-        for _, id in ipairs(all) do
+        for n, id in ipairs(all) do
+            Rest(n)
             id = Num(id)
             local need = id and Num(Read("requiredLevel", id))
             local forClass = id and Num(Read("requiredClasses", id))
@@ -216,20 +225,43 @@ local function Count(level)
     return { level = level, at = GetTime and GetTime() or 0, zones = zones, class = { now = classNow, soon = classSoon } }
 end
 
--- The count for your level: made again at a new level, and a while after quests are done.
+local job -- { level, co, at }: the count being made
+
+local function Step()
+    if not job then return end
+    local mine = job
+    local ok, result = coroutine.resume(mine.co, mine.level)
+    if job ~= mine then return end
+    if ok and coroutine.status(mine.co) ~= "dead" then
+        ns.After(0.01, function() if job == mine then Step() end end)
+        return
+    end
+    job = nil
+    if not ok then error(result, 0) end
+    counted = result or nil
+    if counted then counted.at = mine.at end -- quests done while it was counting still count as news
+    if mine.later then ns.Refresh() end
+end
+
+-- The count for your level: made again at a new level, and a while after quests are done. A large one takes some frames:
+-- until it is there you get the last one for this level, or nil.
 function M:Counted()
     local level = ns.Level() or 1
     local now = GetTime and GetTime() or 0
     if counted and counted.level == level and not (dirtyAt > counted.at and now - counted.at >= AGAIN) then return counted end
-    counted = Count(level) or false
-    if counted == false then counted = nil end
-    return counted
+    if not DB() then counted = nil return nil end
+    if not job or job.level ~= level then
+        job = { level = level, co = coroutine.create(Count), at = now }
+        Step()
+        if job then job.later = true end
+    end
+    return counted and counted.level == level and counted or nil
 end
 
-function M.Forget() counted, dirtyAt = nil, 0 end
+function M.Forget() counted, dirtyAt, job = nil, 0, nil end
 
 M:On("QUEST_TURNED_IN", function() dirtyAt = GetTime and GetTime() or 0 end)
-M:On("PLAYER_LEVEL_UP", function() counted = nil end)
+M:On("PLAYER_LEVEL_UP", function() counted, job = nil, nil end)
 
 ---------------------------------------------------------------------------
 -- A leveling guide, when one is installed
@@ -371,7 +403,7 @@ function M:Rows()
         if d.quests then tip[#tip + 1] = Plural(d.quests, "quest") .. " left" .. (#d.blues > 0 and (", blue: " .. table.concat(d.blues, ", ")) or "") end
         if d.soon then tip[#tip + 1] = "Opens at " .. d.min .. ": pick its quests up on the way." end
         if d.pick then tip[#tip + 1] = "|cff999999A leveling guide's pick from level " .. d.pick.level .. (d.pick.must and ", not to skip" or "") .. ".|r" end
-        tip[#tip + 1] = "|cff999999/zod dungeons lists its quests.|r"
+        tip[#tip + 1] = "|cff999999The Dungeon quests page lists its quests.|r"
         rows[#rows + 1] = { left = "Dungeon: " .. d.name, right = right, tip = table.concat(tip, "\n") }
     end
     local t = level < 60 and self:Talent() or nil

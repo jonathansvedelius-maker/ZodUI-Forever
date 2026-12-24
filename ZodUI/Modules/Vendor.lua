@@ -7,6 +7,7 @@ local M = ns:NewModule("vendor", {
     title = "Vendor",
     desc = "Sells your grey items and repairs your gear when you open a merchant, from the guild bank when your guild lets you. Hold Shift while you open the merchant to skip it that once.",
     defaults = { enabled = true, sellJunk = true, repair = true, guildRepair = true, report = true, sell = {}, keep = {} },
+    firstRun = { sellJunk = false, repair = false, guildRepair = false }, -- yours to switch on (the Welcome page)
     -- Both sell grey items and repair at a merchant; next to them this module starts off (asked once
     -- more on setups from before 0.28.0), so nothing is sold twice. Switching it on again keeps it on.
     conflicts = { "NaowhForever_QoL", "EllesmereUIQoL" },
@@ -20,14 +21,13 @@ local M = ns:NewModule("vendor", {
     },
 })
 
+local GUILD_LOOK, GUILD_LOOKS = 0.5, 6 -- seconds between looks whether the guild bank paid, and how many
 local BATCH = 6 -- items per step: a merchant drops sales that arrive all at once
 local open, queue, sold, earned, allGrey
 local kept = {} -- names a quest wants, left unsold at this merchant
 
 local function SellPrice(link)
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if not (get and link) then return 0 end
-    return select(11, get(link)) or 0
+    return select(11, ns.ItemInfo(link)) or 0
 end
 
 local function Junk()
@@ -40,8 +40,7 @@ local function Junk()
             local wanted = info and ((info.quality == 0 and not M.db.keep[id]) or M.db.sell[id])
             local quests = wanted and ns.modules.questitems
             if quests then
-                local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-                local name = info.itemName or (get and get(id))
+                local name = info.itemName or ns.ItemInfo(id)
                 if quests:Keeps(id, name) then
                     wanted = false
                     kept[name or ("item " .. id)] = true
@@ -50,7 +49,7 @@ local function Junk()
             if wanted and not info.hasNoValue and not info.isLocked then
                 local price = SellPrice(info.hyperlink)
                 if price > 0 then
-                    list[#list + 1] = { bag = bag, slot = slot, value = price * (info.stackCount or 1), grey = info.quality == 0 }
+                    list[#list + 1] = { bag = bag, slot = slot, id = id, value = price * (info.stackCount or 1), grey = info.quality == 0 }
                 end
             end
         end
@@ -66,9 +65,13 @@ local function SellStep()
     for _ = 1, BATCH do
         local item = table.remove(queue)
         if not item then break end
-        C_Container.UseContainerItem(item.bag, item.slot)
-        sold, earned = sold + 1, earned + item.value
-        if not item.grey then allGrey = false end
+        -- Only what was listed: something else may have been moved into the slot since the merchant opened.
+        local now = C_Container.GetContainerItemInfo(item.bag, item.slot)
+        if now and now.itemID == item.id then
+            C_Container.UseContainerItem(item.bag, item.slot)
+            sold, earned = sold + 1, earned + item.value
+            if not item.grey then allGrey = false end
+        end
     end
     if #queue > 0 then
         ns.After(0.25, SellStep)
@@ -94,13 +97,27 @@ local function GuildPays(cost)
     return true
 end
 
-function Repair() -- the local declared above SellStep
+-- Asked of the guild bank: did it pay? It may be empty, which the client does not always know. The answer takes a
+-- moment, so it is looked for a few times before your own gold pays instead.
+local function GuildPaid(cost, tries)
+    if not open then return end -- the merchant closed first: nothing is known, so nothing is said
+    local left, needed = GetRepairAllCost()
+    if not needed or not left or left <= 0 then
+        if M.db.report then ns.Print("the guild bank repaired your gear for " .. ns.Money(cost) .. ".") end
+    elseif tries > 1 then
+        ns.After(GUILD_LOOK, function() GuildPaid(cost, tries - 1) end)
+    else
+        Repair(true)
+    end
+end
+
+function Repair(own) -- the local declared above SellStep; own: the guild bank did not pay
     if not (CanMerchantRepair and CanMerchantRepair() and GetRepairAllCost and RepairAllItems) then return end
     local cost, needed = GetRepairAllCost()
     if not needed or not cost or cost <= 0 then return end
-    if M.db.guildRepair and GuildPays(cost) then
+    if not own and M.db.guildRepair and GuildPays(cost) then
         RepairAllItems(true)
-        if M.db.report then ns.Print("the guild bank repaired your gear for " .. ns.Money(cost) .. ".") end
+        ns.After(GUILD_LOOK, function() GuildPaid(cost, GUILD_LOOKS) end)
         return
     end
     if GetMoney() < cost then

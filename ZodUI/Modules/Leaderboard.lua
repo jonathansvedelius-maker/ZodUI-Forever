@@ -31,7 +31,7 @@ function M:Mine()
     local recap = ns.modules.recap
     if not (recap and recap.Stats and recap.WeekStart) then return nil end
     local monday = recap.WeekStart()
-    local s = recap:Stats(monday, monday + 7 * 86400)
+    local s = recap:Stats(monday, recap.WeekStart(monday + 7.5 * 86400))
     local purple = 0
     for _, f in ipairs(ns.chardb.finds or {}) do
         if type(f.at) == "number" and f.at >= monday and (f.q or 0) >= 4 then purple = purple + 1 end
@@ -65,7 +65,7 @@ function M:Finish()
     asked, answers = nil, nil
     local mine = self:Mine()
     if mine then
-        mine.name = UnitName and ns.MyName() or "you"
+        mine.name = ns.MyFullName() or "you"
         list[#list + 1] = mine
     end
     local lines = self:Lines(list)
@@ -89,9 +89,17 @@ function M:Ask()
     end
     askedAt = GetTime()
     asked, answers = tostring(math.random(100000, 999999)), {}
-    Bus.Send("W", { asked })
-    ns.Print("asking your guild for this week's numbers...")
-    ns.After(WAIT, function() self:Finish() end)
+    local queued, held = Bus.Ask("W", { asked }, WAIT, function(went)
+        if went then self:Finish() return end
+        asked, answers = nil, nil
+        ns.Print("your guild could not be asked. Try again in a moment.")
+    end)
+    if not queued then
+        asked, answers = nil, nil
+        ns.Print("your guild could not be asked. Try again in a moment.")
+        return false
+    end
+    ns.Print("asking your guild for this week's numbers" .. (held and " as soon as chat is free (after the fight)." or "..."))
     return true
 end
 
@@ -107,12 +115,12 @@ if Bus then
     Bus.Listen("w", function(name, f, channel)
         if channel ~= "WHISPER" or not asked or f[1] ~= asked or #answers >= MOST then return end
         for _, a in ipairs(answers) do
-            if a.name == name then return end
+            if a.from == name then return end
         end
         local level, levels, quests = Num(f[2], 1, 100), Num(f[3], 0, 60), Num(f[4], 0, 5000)
         local runs, purple, played = Num(f[5], 0, 1000), Num(f[6], 0, 1000), Num(f[7], 0, 7 * 86400)
         if not (level and levels and quests and runs and purple and played) then return end
-        answers[#answers + 1] = { name = tostring(name):gsub("%-.*$", ""), level = level, levels = levels, quests = quests,
+        answers[#answers + 1] = { from = name, name = ns.ShortName(name), level = level, levels = levels, quests = quests,
             runs = runs, purple = purple, played = played }
     end)
 end
@@ -122,5 +130,4 @@ function M:Slash()
 end
 
 -- /zod top, shorter than /zod leaderboard.
-ns.pluginCommands = ns.pluginCommands or {}
-ns.pluginCommands.top = function() if M.enabled then M:Ask() else ns.Print("Guild leaderboard is off. /zod leaderboard on switches it on.") end end
+ns.pluginCommands.top = function() if ns.NeedsOn(M) then M:Ask() end end

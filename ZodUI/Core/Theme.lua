@@ -26,7 +26,7 @@ T.BLUE = { 0.45, 0.66, 0.86 }
 -- The accent every frame uses. T.GOLD is changed in place at login, before
 -- any frame is built, so a new accent shows after /reload.
 T.ACCENTS = {
-    { "gold", "Gold", { 0.86, 0.72, 0.45 } },
+    { "gold", "The look's own", { 0.86, 0.72, 0.45 } },
     { "class", "Your class colour" },
     { "ice", "Ice blue", { 0.40, 0.78, 1 } },
     { "fel", "Fel green", { 0.45, 0.90, 0.35 } },
@@ -35,10 +35,14 @@ T.ACCENTS = {
     { "ember", "Ember", { 1, 0.50, 0.20 } },
 }
 
+-- The accent a look brings along: Enamel's electric blue, lightened so that small text reads on its grey, and TWW's orange.
+-- Ashen Light and Halo wear the gold.
+local LOOK_ACCENT = { enamel = { 0.45, 0.65, 1 }, signal = { 1, 0.66, 0 } }
+
 function T.ApplyAccent(key, classFile)
-    local color
+    local color = key == "gold" and LOOK_ACCENT[T.skin] or nil
     for _, accent in ipairs(T.ACCENTS) do
-        if accent[1] == key then color = accent[3] end
+        if accent[1] == key then color = color or accent[3] end
     end
     if key == "class" then
         local hex = ns.ClassHex(classFile)
@@ -99,9 +103,6 @@ function T.Window(frame, color, alpha)
     return false
 end
 
-ns.pluginCommands = ns.pluginCommands or {}
-
--- Every text is made here, so one setting (Settings > General > Text size) enlarges all of it.
 -- Every text made here, with the size its font came with: a new Text size setting re-sizes them all at
 -- once (T.ApplyFont), no /reload needed. Weak keys: a text that is gone is not kept alive by this list.
 local texts = setmetatable({}, { __mode = "k" })
@@ -125,6 +126,14 @@ function T.Text(parent, font, color)
     end
     if color then fs:SetTextColor(color[1], color[2], color[3]) end
     return fs
+end
+
+-- What a page shows at its top while its module `m` is off.
+function T.OffNote(parent, m)
+    local note = T.Text(parent, "GameFontHighlightSmall", T.MUTED)
+    note:SetPoint("TOPLEFT", 0, -4)
+    note:SetText(ns.OffText(m))
+    return note
 end
 
 -- How wide a text's words are, whatever width it was given before (a pooled toast, a card cell): a set
@@ -202,9 +211,7 @@ end
 function T.InsertLink(link)
     if type(link) ~= "string" or not ChatEdit_InsertLink then return false end
     if not link:find("|H", 1, true) then
-        local info = (C_Item and C_Item.GetItemInfo) or GetItemInfo
-        local _, full = nil, nil
-        if info then _, full = info(link) end
+        local _, full = ns.ItemInfo(link)
         if not full then return false end
         link = full
     end
@@ -240,7 +247,6 @@ local function Inline(tex, color, size)
     return string.format("|T%s:%d:%d:0:0:32:32:0:32:0:32:%d:%d:%d|t ", tex, size, size,
         math.floor(color[1] * 255), math.floor(color[2] * 255), math.floor(color[3] * 255))
 end
-T.Inline = Inline
 
 local function Restore(b)
     b.locked, b.feedback = nil, nil
@@ -357,15 +363,6 @@ function T.FadeIn(frame, secs, to)
     T.Fade(frame, to or 1, secs or 0.15)
 end
 
--- Fades `frame` out, then hides it and puts its alpha back to `rest` (default 1) for the next show.
-function T.FadeOut(frame, secs, rest)
-    if not frame:IsShown() then return end
-    T.Fade(frame, 0, secs or 0.12, function()
-        frame:Hide()
-        frame:SetAlpha(rest or 1)
-    end)
-end
-
 -- A mouse-wheel scroll area; returns the frame and the child to fill. A thin gold thumb on the right edge
 -- shows there is more below and how far down you are; it hides when everything fits.
 function T.Scroll(parent)
@@ -460,6 +457,101 @@ function T.TabOrder(...)
             boxes[(i - 1 + (back and -1 or 1)) % #boxes + 1].edit:SetFocus()
         end)
     end
+end
+
+-- Two or more ways to see the same page, side by side: the one that is on is in the accent. choices: { { value, label, tip } ... };
+-- onPick(value) runs when another one is clicked; :Pick(value) marks the one that is on. Every page has them at its top right.
+function T.Tabs(parent, choices, width, onPick)
+    local tabs = CreateFrame("Frame", nil, parent)
+    tabs:SetSize(#choices * (width + 4) - 4, 22)
+    tabs.buttons = {}
+    for i, choice in ipairs(choices) do
+        local b = T.Button(tabs, choice[2], width, function()
+            if tabs.value ~= choice[1] then onPick(choice[1]) end
+        end)
+        b:SetSize(width, 22)
+        b:SetPoint("TOPLEFT", (i - 1) * (width + 4), 0)
+        b.value, b.tip = choice[1], choice[3]
+        b.mark = b:CreateTexture(nil, "OVERLAY")
+        b.mark:SetTexture(T.WHITE)
+        b.mark:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
+        b.mark:SetPoint("BOTTOMLEFT", 6, 2)
+        b.mark:SetSize(width - 12, 2)
+        b.mark:Hide()
+        tabs.buttons[i] = b
+    end
+    function tabs:Pick(value)
+        self.value = value
+        for _, b in ipairs(self.buttons) do
+            local on = b.value == value
+            local c = on and T.GOLD or T.DIM
+            b.label:SetTextColor(c[1], c[2], c[3])
+            b.mark:SetShown(on)
+        end
+    end
+    return tabs
+end
+
+-- The choices of a setting as a short list under its button; the one in use has the accent. choices: { { value, label } ... }.
+-- It closes on a pick, on a click beside it and with the button's page.
+local menu
+function T.Menu(owner, choices, value, onPick)
+    if menu and menu:IsShown() then
+        menu:Hide()
+        if menu.owner == owner then return end -- the same button again: closed
+    end
+    if not menu then
+        menu = T.Panel(UIParent, T.WINDOW, 1)
+        menu.rows = {}
+        menu:EnableMouse(true)
+        menu.beside = CreateFrame("Button", nil, menu)
+        menu.beside:SetAllPoints(UIParent)
+        menu.beside:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        menu.beside:SetScript("OnClick", function() menu:Hide() end)
+        menu:SetScript("OnUpdate", function(self) if not self.owner:IsVisible() then self:Hide() end end)
+    end
+    local w, row = owner:GetWidth() or 170, 20
+    menu.owner = owner
+    menu:SetScale((owner:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1)) -- not a child of the button: a scroll would cut it off
+    menu:SetFrameStrata("FULLSCREEN_DIALOG")
+    menu:SetFrameLevel(20)
+    menu.beside:SetFrameLevel(19)
+    menu:ClearAllPoints()
+    -- Under the button, or over it when the screen ends first.
+    local under = not owner.GetBottom or (owner:GetBottom() or 999) > #choices * row + 12
+    menu:SetPoint(under and "TOPLEFT" or "BOTTOMLEFT", owner, under and "BOTTOMLEFT" or "TOPLEFT", 0, under and -2 or 2)
+    menu:SetSize(w, #choices * row + 8)
+    for i, choice in ipairs(choices) do
+        local r = menu.rows[i]
+        if not r then
+            r = CreateFrame("Button", nil, menu)
+            r:SetPoint("TOPLEFT", 4, -4 - (i - 1) * row)
+            r.bg = r:CreateTexture(nil, "BACKGROUND")
+            r.bg:SetAllPoints(r)
+            r.bg:SetTexture(T.WHITE)
+            r.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 0)
+            r.label = T.Text(r, "GameFontHighlightSmall")
+            r.label:SetPoint("LEFT", 6, 0)
+            r.label:SetWordWrap(false)
+            r:SetScript("OnEnter", function(self) self.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 1) end)
+            r:SetScript("OnLeave", function(self) self.bg:SetVertexColor(T.HOVER[1], T.HOVER[2], T.HOVER[3], 0) end)
+            menu.rows[i] = r
+        end
+        r:SetSize(w - 8, row)
+        r:SetFrameLevel(21)
+        r.label:SetWidth(w - 20)
+        r.label:SetText(choice[2])
+        local c = choice[1] == value and T.GOLD or T.TEXT
+        r.label:SetTextColor(c[1], c[2], c[3])
+        r:SetScript("OnClick", function()
+            menu:Hide()
+            if choice[1] ~= value then onPick(choice[1]) end
+        end)
+        r:Show()
+    end
+    for i = #choices + 1, #menu.rows do menu.rows[i]:Hide() end
+    menu:Show()
+    return menu
 end
 
 -- A progress bar; :Set(fraction) fills it, .text is centred on it.

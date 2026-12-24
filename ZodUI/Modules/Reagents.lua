@@ -48,8 +48,7 @@ local function Count(id)
 end
 
 local function Name(r)
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name = get and get(r[1])
+    local name = ns.ItemInfo(r[1])
     return type(name) == "string" and name or r[2]
 end
 

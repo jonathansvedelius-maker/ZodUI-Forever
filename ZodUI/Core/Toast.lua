@@ -3,7 +3,8 @@ local T, M = ns.T, ns.Motion
 
 -- Notices: ZodUI's alerts as small cards near the top of the screen, newest
 -- first. A card stays a few seconds and fades; a click dismisses it (and does the notice's own click, when it
--- has one: Quest done pins the hand-in). A long notice takes two lines.
+-- has one: Quest done pins the hand-in). A long notice takes two lines. News that can wait is held while you fight
+-- (ns.HoldNotice) and shows when the fight is over.
 
 local HOLD, FADE, MOST = 5, 1, 4
 local TOP, GAP, HEIGHT = -60, 4, 30
@@ -12,8 +13,21 @@ ns.toasts = stack
 
 -- Stacks the cards from the top. glide: the cards already on screen glide from where they were (one came or
 -- went) instead of jumping; `new` is the card just added, which lifts in instead.
+-- Where the stack starts, from the top of the screen: TOP, or under ZodUI's window while that is open and in the way of all
+-- the notices there are (its title bar and search are where they would be). Without room for them there either, TOP.
+local function Start()
+    if not (ns.WindowBox and UIParent.GetHeight) then return TOP end
+    local left, right, top, bottom = ns.WindowBox()
+    local screen, middle = UIParent:GetHeight() or 0, (UIParent:GetWidth() or 0) / 2
+    if not left or screen <= 0 or middle < left - 220 or middle > right + 220 then return TOP end
+    local tall = -GAP
+    for _, toast in ipairs(stack) do tall = tall + (toast:GetHeight() or HEIGHT) + GAP end
+    if screen + TOP - tall > top or screen + TOP < bottom then return TOP end -- clear of the window
+    return bottom - 8 - tall >= 0 and bottom - 8 - screen or TOP
+end
+
 local function Layout(glide, new)
-    local down = 0
+    local down, start = 0, Start()
     for _, toast in ipairs(stack) do
         local _, _, _, _, wasY = toast:GetPoint(1)
         toast:ClearAllPoints()
@@ -21,7 +35,7 @@ local function Layout(glide, new)
         if store and store.point then -- dragged in unlock mode
             toast:SetPoint(store.point, UIParent, store.rel or store.point, store.x or 0, (store.y or 0) - down)
         else
-            toast:SetPoint("TOP", UIParent, "TOP", 0, TOP - down)
+            toast:SetPoint("TOP", UIParent, "TOP", 0, start - down)
         end
         if glide and toast ~= new and wasY then
             local _, _, _, _, y = toast:GetPoint(1)
@@ -30,6 +44,8 @@ local function Layout(glide, new)
         down = down + (toast:GetHeight() or HEIGHT) + GAP
     end
 end
+
+function ns.LayoutToasts() Layout() end
 
 local function Drop(toast)
     if toast.dropped then return end -- the fade's end and the countdown can both get here
@@ -67,8 +83,8 @@ local function New()
     toast.text:SetWordWrap(true)
     toast.text:SetMaxLines(2)
     toast:EnableMouse(true)
-    toast:SetScript("OnMouseUp", function(self)
-        local click = self.click
+    toast:SetScript("OnMouseUp", function(self, mouse)
+        local click = mouse ~= "RightButton" and self.click -- a right-click only puts it away
         Drop(self)
         if click then ns.Guard("notice click", click) end
     end)
@@ -133,6 +149,22 @@ function ns.Toast(msg, opts)
     -- Fades in and rises into its place, slowly enough to catch the eye (0.2 s went by unseen); the others glide down.
     M.Piece(toast, 0, M.SLOW, M.RISE)
 end
+
+-- In a fight only a warning or an error comes up at once, or a notice that says so (opts.now). The rest waits for the end of
+-- the fight, the last MOST of them; chat has them all as they come. True when the notice was held.
+local held = {}
+function ns.HoldNotice(msg, opts)
+    if opts and (opts.now or opts.kind == "warning" or opts.kind == "error") then return false end
+    if not (ns.db.general.calmFights and InCombatLockdown and InCombatLockdown()) then return false end
+    held[#held + 1] = { msg, opts }
+    if #held > MOST then table.remove(held, 1) end
+    return true
+end
+ns.On("PLAYER_REGEN_ENABLED", function()
+    local list = held
+    held = {}
+    for _, n in ipairs(list) do ns.Guard("notice", ns.Toast, n[1], n[2]) end
+end)
 
 -- Something just went away at a click (a right-click removes a row at once): a notice says so, and a click on it
 -- puts it back. undo is the function that does that (none: just the notice). Not said aloud and not kept in the

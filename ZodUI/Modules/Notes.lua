@@ -22,8 +22,18 @@ local function List(which)
     return ns.db.notes
 end
 
+-- The week is named by its Monday, so it stays the same week over New Year.
 local function Week()
-    return date("%Y-%W")
+    return date("%Y-%m-%d", ns.WeekStart() + 43200)
+end
+
+-- In 0.95 and older a week was its year and number ("2026-52"). Whether such a tick is from this week.
+local function OldWeek(week)
+    if type(week) ~= "string" or not week:find("^%d%d%d%d%-%d%d$") then return false end
+    for i = 0, 6 do
+        if date("%Y-%W", ns.WeekStart() + 43200 + i * 86400) == week then return true end
+    end
+    return false
 end
 
 function M:Add(text, which, daily, weekly)
@@ -34,13 +44,25 @@ function M:Add(text, which, daily, weekly)
     return true
 end
 
+-- A copy of the list as it is, and the function that puts it back (ns.Undo).
+local function Keep(list)
+    local was = {}
+    for i, note in ipairs(list) do was[i] = note end
+    return function()
+        for i = #list, 1, -1 do list[i] = nil end
+        for i, note in ipairs(was) do list[i] = note end
+    end
+end
+
 -- A daily one ticked on an earlier day is open again.
 local function Roll()
     local today = ns.Today()
     for _, which in ipairs({ "char", "account" }) do
         for _, note in ipairs(List(which)) do
             if note.daily and note.done and note.day ~= today then note.done, note.day = nil, nil end
-            if note.weekly and note.done and note.week ~= Week() then note.done, note.week = nil, nil end
+            if note.weekly and note.done and note.week ~= Week() then
+                if OldWeek(note.week) then note.week = Week() else note.done, note.week = nil, nil end
+            end
         end
     end
 end
@@ -72,14 +94,11 @@ function M:Slash(arg)
         ns.Print("use /zod todo <what>, for example /zod todo buy arrows. Also /zod todo daily <what> and /zod todo weekly <what>.")
     end
 end
-ns.pluginCommands = ns.pluginCommands or {}
 ns.pluginCommands.todo = function(rest)
     if (rest or ""):gsub("%s", "") == "" then
         ns.Show("notes")
-    elseif M.enabled then
+    elseif ns.NeedsOn(M) then
         M:Slash(rest)
-    else
-        ns.Print("To do is off. /zod notes on switches it on.")
     end
 end
 
@@ -112,9 +131,7 @@ ns.AddPage({
     key = "notes", title = "To do", order = 40, group = "Planning", module = "notes",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The To do module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
 
         page.body = CreateFrame("Frame", nil, f)
         page.body:SetAllPoints(f)
@@ -183,10 +200,15 @@ ns.AddPage({
         page.empty:SetText("Nothing here yet. Type what you want to remember above and press Enter.")
 
         page.clear = T.Button(body, "Remove the ticked ones", 180, function()
-            local list = List(scope)
+            local list, n = List(scope), 0
+            local back = Keep(list)
             for i = #list, 1, -1 do
-                if list[i].done and not list[i].daily and not list[i].weekly then table.remove(list, i) end -- those come back
+                if list[i].done and not list[i].daily and not list[i].weekly then -- those come back
+                    table.remove(list, i)
+                    n = n + 1
+                end
             end
+            if n > 0 then ns.Undo(n .. (n == 1 and " to-do removed." or " to-dos removed."), back) end
             page:Refresh()
         end)
         page.clear:SetPoint("BOTTOMLEFT", 0, 0)
@@ -209,7 +231,9 @@ ns.AddPage({
         row.check.label:SetWidth(w - 170)
         row.check.label:SetWordWrap(false)
         row.remove = T.Button(row, "x", 20, function()
-            table.remove(List(scope), row.index)
+            local list = List(scope)
+            local back, note = Keep(list), table.remove(list, row.index)
+            if note then ns.Undo("To-do removed: " .. note.text, back) end
             page:Refresh()
         end)
         row.remove:SetSize(20, 18)
@@ -292,11 +316,18 @@ ns.AddPage({
 
 function M:Hints(add)
     Roll()
-    local open = 0
+    local open, once, first = 0, 0, nil
     for _, which in ipairs({ "char", "account" }) do
         for _, note in ipairs(List(which)) do
-            if (note.daily or note.weekly) and not note.done then open = open + 1 end
+            if not note.done then
+                if note.daily or note.weekly then
+                    open = open + 1
+                else
+                    once, first = once + 1, first or note.text
+                end
+            end
         end
     end
+    if once > 0 then add("To do: " .. first .. (once > 1 and (" and " .. (once - 1) .. " more") or ""), 42, "notes") end
     if open > 0 then add(open .. (open == 1 and " daily or weekly to-do open" or " daily and weekly to-dos open"), 50, "notes") end
 end

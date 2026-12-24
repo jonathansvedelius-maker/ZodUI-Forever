@@ -81,7 +81,6 @@ for _, name in ipairs(WEAPON) do IS_WEAPON[name] = true end
 local SKILL_OF = { [0] = "Axes", [1] = "Two-Handed Axes", [2] = "Bows", [3] = "Guns", [4] = "Maces", [5] = "Two-Handed Maces",
     [6] = "Polearms", [7] = "Swords", [8] = "Two-Handed Swords", [10] = "Staves", [13] = "Fist Weapons", [15] = "Daggers",
     [16] = "Thrown", [18] = "Crossbows", [19] = "Wands" }
-M.SKILL_OF = SKILL_OF
 
 -- Your weapon skills: name -> { rank, max }.
 function M.WeaponSkills()

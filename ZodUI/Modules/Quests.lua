@@ -539,6 +539,16 @@ function M:Pin(stop)
     return true
 end
 
+-- A waypoint to where a quest is handed in; with no id, to the nearest hand-in. False when no place is known.
+function M:PinHandIn(id)
+    for _, stop in ipairs(self:Plan().handins) do
+        for _, q in ipairs(stop.quests) do
+            if not id or q.id == id then return self:Pin(stop) end
+        end
+    end
+    return false
+end
+
 local function Far(from, s)
     local yards = from and Yards(from, s)
     if not yards then return nil end
@@ -593,6 +603,12 @@ function M:Rows(most, objectives, route)
         rows[#rows + 1] = { left = #quests == 1 and quests[1].title or Count(#quests, "more quest"), right = "no known place", dim = true,
             tip = "- " .. table.concat(Titles(quests), "\n- ") }
     end
+    local function Missing() -- why places are missing, when an addon would know them
+        if #p.lost > 0 and not DB() then
+            rows[#rows + 1] = { left = "The QuestieDB addon knows more places", dim = true,
+                tip = "Without it ZodUI only knows the places the game itself marks on the map." }
+        end
+    end
     if p.ready > 0 then
         rows[#rows + 1] = { left = T.Paint("Hand in", T.GREEN),
             right = #p.handins > 1 and Count(#p.handins, "stop") or nil }
@@ -617,6 +633,7 @@ function M:Rows(most, objectives, route)
         end
         Lost(lostTodo)
     end
+    Missing()
     if #rows > most then
         local more = #rows - most + 1
         for i = #rows, most, -1 do rows[i] = nil end
@@ -626,7 +643,7 @@ function M:Rows(most, objectives, route)
 end
 
 ns.AddWidget({
-    key = "questplan", title = "Quests", module = "questplan", empty = "No quests in your log.", every = 2,
+    key = "questplan", title = "Quest overview", module = "questplan", empty = "No quests in your log.", every = 2,
     defaults = { on = true, width = 270, rows = 14, combat = "fade", objectives = true, route = true },
     options = {
         { type = "check", key = "objectives", label = "What is left to do at the first place" },
@@ -661,9 +678,8 @@ function M:Slash(arg)
 end
 
 -- The module's key is questplan: an old module, long gone, was called quests, and its saved settings may linger.
-ns.pluginCommands = ns.pluginCommands or {}
 ns.pluginCommands.quests = function(arg)
-    if M.enabled then M:Slash(arg) else ns.Print("Quest overview is off. /zod questplan on switches it on.") end
+    if ns.NeedsOn(M) then M:Slash(arg) end
 end
 
 function M:Card()
@@ -672,5 +688,5 @@ function M:Card()
     local lines = { { "Ready to hand in", p.ready .. " of " .. p.total } }
     if p.handins[1] then lines[#lines + 1] = { "First hand-in", PlaceName(p.handins[1].spot) } end
     if p.work[1] then lines[#lines + 1] = { "First to do", PlaceName(p.work[1].spot) } end
-    return { title = "Quests", lines = lines }
+    return { title = "Quest overview", lines = lines }
 end

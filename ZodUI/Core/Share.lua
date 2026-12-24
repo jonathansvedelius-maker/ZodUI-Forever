@@ -9,7 +9,7 @@ local T = ns.T
 -- b (0 or 1), n (a number) or s (text with ; = : % written as %XX). It is read
 -- as data, never run.
 
-local SKIP = { conflict = true, naowh = true, pos = true, minimapAngle = true, seenSetup = true, lastVersion = true }
+local SKIP = { conflict = true, naowh = true, pos = true, minimapAngle = true, seenSetup = true, welcomed = true, newsUnseen = true, lastVersion = true }
 
 local function Escape(s)
     return (s:gsub("[%%;=:]", function(c) return string.format("%%%02X", c:byte()) end))
@@ -45,6 +45,23 @@ function ns.Export()
     return "ZOD1;" .. table.concat(parts, ";")
 end
 
+-- A value as its option allows it: a step kept inside its range, a choice only when it is one of them. The text may
+-- come from anyone; a window at size 0 could not be found again. nil: not to be taken.
+local function Allowed(options, key, value)
+    if type(value) == "number" and (value ~= value or value == math.huge or value == -math.huge) then return nil end
+    for _, opt in ipairs(options or {}) do
+        if opt.key == key and opt.type == "step" and type(value) == "number" then
+            return math.max(opt.min or value, math.min(opt.max or value, value))
+        elseif opt.key == key and opt.type == "cycle" then
+            for _, choice in ipairs(opt.choices) do
+                if choice[1] == value then return value end
+            end
+            return nil
+        end
+    end
+    return value
+end
+
 -- Returns whether the text was taken and what to say about it.
 function ns.Import(text)
     text = (text or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -60,6 +77,9 @@ function ns.Import(text)
             value = tonumber(raw)
         elseif kind == "s" then
             value = Unescape(raw)
+        end
+        if settings and value ~= nil then
+            value = Allowed(scope == "general" and ns.GENERAL_OPTIONS or scope ~= "general" and ns.modules[scope].options, key, value)
         end
         -- Only a setting this version knows, with a value of the kind it has now.
         if settings and value ~= nil and not SKIP[key] then
@@ -127,8 +147,11 @@ local function Build()
     return f
 end
 
+-- The settings from before stay a click away. A text that is not one changes nothing, so there is nothing to undo.
 local function TakeSettings(text)
-    local _, said = ns.Import(text)
+    local old = ns.Export()
+    local ok, said = ns.Import(text)
+    if ok and ns.Export() ~= old then ns.Undo("Settings taken over.", function() ns.Import(old) end) end
     return said
 end
 
@@ -142,7 +165,7 @@ function ns.ShareBox(mode, opts)
     box.take = opts.take or TakeSettings
     if mode == "export" then
         box.title:SetText(opts.title or "Your ZodUI settings")
-        box.hint:SetText(opts.hint or "Press Ctrl+C to copy the text, then paste it where you want to keep or share it.")
+        box.hint:SetText(opts.hint or "Press Ctrl+C to copy the text. Lists, such as what Vendor always or never sells, are not in it.")
         box.input.edit:SetText(opts.text or ns.Export())
         box.apply:Hide()
         box:Show()

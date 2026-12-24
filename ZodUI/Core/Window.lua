@@ -29,6 +29,24 @@ local query, back = "", nil -- what the title bar's search box holds, and the pa
 
 local NavButton -- below
 
+-- Rows of the list on the left that sit under another: History holds the logs of what this character did, Loot what
+-- it picked up. They are listed while their page, or one next to them, is open; the search and /zod find them always.
+-- A page added later can say the same with page.under = "history".
+local UNDER = { milestones = "history", story = "history", questlog = "history", kills = "history", zones = "history",
+    deaths = "history", rolls = "loot", gather = "loot", commands = "settings", setup = "settings" }
+local FOOT = "ZodUI" -- this group stays at the foot of the list, outside the scroll, so Settings is always in sight
+
+local function Listed(page) -- in the list at all: the page of a module that is off is left out, unless it is open
+    local m = page.module and ns.modules[page.module]
+    return not page.hidden and (page == current or not (ns.db.general.hideOff and m and not m.enabled))
+end
+
+-- The page a row sits under, or nil: a page whose parent is not listed stands on its own.
+local function Parent(page)
+    local parent = ns.pages[page.under or UNDER[page.key] or ""]
+    return parent and parent ~= page and Listed(parent) and parent or nil
+end
+
 -- A page's name and icon in the list, in the colour T.NavColor gives.
 local function TintNav(b, on)
     local c = T.NavColor(on)
@@ -102,16 +120,28 @@ end
 
 local function LayoutNav()
     if not main then return end
-    local hide, folded = ns.db.general.hideOff, Collapsed()
+    local folded = Collapsed()
     for _, head in ipairs(main.navHeads) do head:Hide() end
-    local y, group = 8, nil
+    local family = current and (Parent(current) or current)
+    local y, foot, group = 8, 4, nil
+    -- A page and the ones under it, in the frame its group belongs to.
+    local function Put(b, nested)
+        local holder = b.page.group == FOOT and main.navFoot or main.navFrame
+        local at = holder == main.navFoot and foot or y
+        b:SetParent(holder)
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", 1, -at)
+        b.icon:SetPoint("LEFT", nested and 26 or 12, 0)
+        b.label:SetPoint("LEFT", nested and 48 or 34, 0)
+        b.y = at
+        b:Show()
+        if holder == main.navFoot then foot = foot + NAV_ROW + 1 else y = y + NAV_ROW + 1 end
+    end
+    for _, b in ipairs(main.nav) do b:Hide() end
     for _, b in ipairs(main.nav) do
         local page = b.page
-        local m = page.module and ns.modules[page.module]
-        if hide and m and not m.enabled and page ~= current then
-            b:Hide()
-        else
-            if page.group and page.group ~= group then
+        if Listed(page) and not Parent(page) then
+            if page.group and page.group ~= group and page.group ~= FOOT then
                 local head = Heading(main, page.group)
                 head.sign:SetText(folded[page.group] and "+" or "-")
                 head:ClearAllPoints()
@@ -120,19 +150,45 @@ local function LayoutNav()
                 y = y + NAV_HEAD
             end
             group = page.group
-            if page.group and folded[page.group] and page ~= current then -- the open page stays in sight
-                b:Hide()
-            else
-                b:ClearAllPoints()
-                b:SetPoint("TOPLEFT", 1, -y)
-                b:Show()
-                y = y + NAV_ROW + 1
+            local children = {}
+            for _, c in ipairs(main.nav) do
+                if Parent(c.page) == page and Listed(c.page) then children[#children + 1] = c end
+            end
+            b.more:SetText(#children > 0 and family ~= page and "+" or "")
+            -- A folded group keeps the open page in sight, with the ones next to it.
+            if page.group == FOOT or not folded[page.group or ""] or page == family then
+                Put(b)
+                if page == family then
+                    for _, c in ipairs(children) do Put(c, true) end
+                end
             end
         end
     end
-    -- Taller than the panel: the list scrolls.
-    main.navFrame:SetHeight(y + 8)
+    -- The foot takes what its rows need, the scroll the rest; taller than that, the list scrolls.
+    main.navFoot:SetHeight(foot + 4)
+    main.navScroll:SetHeight(HEIGHT - TITLE_H + 1 - foot - 4)
+    main.navFrame:SetHeight(y)
     if main.navScroll.Sync then main.navScroll:Sync() end
+end
+
+-- Brings the open page's row into view, only as far as needed: opened from a search, a card or a command, its row can be
+-- outside what the list shows.
+local function RevealNav()
+    if not (main and current) then return end
+    local scroll = main.navScroll
+    for _, b in ipairs(main.nav) do
+        if b.page == current and b:IsShown() and b:GetParent() == main.navFrame then
+            local view, now = scroll:GetHeight() or 0, scroll:GetVerticalScroll() or 0
+            local range = math.max(0, (main.navFrame:GetHeight() or 0) - view)
+            local want = now
+            if b.y < now then want = b.y - NAV_HEAD elseif b.y + NAV_ROW > now + view then want = b.y + NAV_ROW + 4 - view end
+            if want ~= now then
+                scroll:SetVerticalScroll(math.min(range, math.max(0, want)))
+                scroll:Sync()
+            end
+            return
+        end
+    end
 end
 
 -- What the list of pages depends on: the open page, the setting to leave out pages of modules that are off,
@@ -205,6 +261,7 @@ local function ApplyFold()
     main.fold.tip = folded and "Show the whole window again." or "Fold the window to what wants doing now. A double-click on the title bar does the same."
     main.news:SetShown(not folded)
     main.find:SetShown(not folded)
+    main.gear:SetShown(not folded)
     main.navPanel:SetShown(not folded)
     main.content:SetShown(not folded)
     main.short:SetShown(folded)
@@ -229,16 +286,31 @@ local function RefreshNow(arg)
     end
     if main and main:IsShown() and current and current.Refresh then
         current.perfLabel = current.perfLabel or (current.key .. " page")
+        local start = debugprofilestop and debugprofilestop() or 0
         ns.Run(current.perfLabel, current.Refresh, current, arg)
+        current.cost = debugprofilestop and debugprofilestop() - start or 0
+        current.drawnAt = GetTime()
     end
 end
 
+local yours = false -- something you did asked for the redraw
 function ns.Refresh()
     dirty = true
+    if not ns.Auto() then yours = true end
+end
+
+-- A page that takes long to draw (Items with many characters) is drawn less often while only the game changes things:
+-- it may take a SHARE of the time, and never waits longer than WAIT_MOST. What you click shows at once.
+local HEAVY, SHARE, WAIT_MOST = 4, 0.02, 5 -- milliseconds, part of the time, seconds
+local function MayWait()
+    if yours or not current or not current.drawnAt or (current.cost or 0) < HEAVY then return false end
+    return GetTime() - current.drawnAt < math.min(WAIT_MOST, current.cost / 1000 / SHARE)
 end
 
 ns.Every(0.2, function()
-    if dirty then RefreshNow() end
+    if not dirty or MayWait() then return end
+    yours = false
+    RefreshNow()
 end)
 
 ns.Every(1, function() -- the pages show clocks and rates, so an open window is redrawn every second
@@ -280,7 +352,13 @@ local function Select(key, arg, opening)
         b.mark:SetShown(on)
         TintNav(b, on)
     end
+    if page.key ~= "find" and #query >= 2 then -- a result was opened: the words have done their work
+        query = ""
+        main.find.edit:SetText("")
+        main.find.hint:Show()
+    end
     RefreshNow(arg)
+    if not same then RevealNav() end
     -- Only here, on a change of page: the redraw every second must never lift the rows in again.
     if not same then M.Stagger(Pieces(page), 0.04) end
 end
@@ -332,11 +410,25 @@ local function Build()
             bar.lastClick = now
         end
     end)
-    f.bar, f.fold, f.news = bar, fold, news
+    -- Settings: of the page you are on when it has a module, else ZodUI's own.
+    local gear = T.Button(bar, "", 24, function()
+        local module = current and current.key ~= "settings" and current.module
+        ns.Show("settings", module or "general")
+    end)
+    gear:SetSize(24, 22)
+    gear:SetPoint("RIGHT", news, "LEFT", -4, 0)
+    gear.icon = gear:CreateTexture(nil, "ARTWORK")
+    gear.icon:SetTexture(T.PageIcon("settings"))
+    gear.icon:SetVertexColor(T.GOLD[1], T.GOLD[2], T.GOLD[3], 1)
+    gear.icon:SetSize(14, 14)
+    gear.icon:SetPoint("CENTER", 0, 0)
+    gear.tipTitle = "Settings"
+    gear.tip = "The settings of the page you are on. On Home: ZodUI's own."
+    f.bar, f.fold, f.news, f.gear = bar, fold, news, gear
 
     -- Search: looks through pages, settings and what the modules hold. Two letters open the results.
     local find = T.Edit(bar, 190, 22)
-    find:SetPoint("RIGHT", news, "LEFT", -6, 0)
+    find:SetPoint("RIGHT", gear, "LEFT", -6, 0)
     find.edit:SetMaxLetters(40)
     find.clearOnEscape = true
     find.hint = T.Text(find, "GameFontHighlightSmall", T.MUTED)
@@ -395,17 +487,22 @@ local function Build()
     -- in a scroll that takes over when the list is taller than the panel.
     local navScroll, navChild = T.Scroll(nav)
     navScroll:SetPoint("TOPLEFT", 0, 0)
-    navScroll:SetSize(NAV_W, HEIGHT - TITLE_H + 1 - 40) -- clear of the two-line hint at the bottom
+    navScroll:SetSize(NAV_W, HEIGHT - TITLE_H + 1 - 50) -- LayoutNav gives it what the foot leaves
     navChild:SetWidth(NAV_W)
+    -- The foot of the list: ZodUI's own pages, always in sight.
+    local foot = CreateFrame("Frame", nil, nav)
+    foot:SetPoint("BOTTOMLEFT", 0, 0)
+    foot:SetSize(NAV_W, 50)
+    local line = foot:CreateTexture(nil, "ARTWORK")
+    line:SetTexture(T.WHITE)
+    line:SetVertexColor(T.BORDER[1], T.BORDER[2], T.BORDER[3], 0.7)
+    line:SetPoint("TOPLEFT", 10, 0)
+    line:SetSize(NAV_W - 20, 1)
+    f.navFoot = foot
     f.navHeads, f.navHeadOf, f.navFrame, f.navScroll = {}, {}, navChild, navScroll
     for _, page in ipairs(listed) do
-        if page.group then Heading(f, page.group) end
         NavButton(f, page)
     end
-    local hint = T.Text(nav, "GameFontHighlightSmall", T.MUTED)
-    hint:SetPoint("BOTTOMLEFT", 12, 10)
-    hint:SetWidth(NAV_W - 24)
-    hint:SetText("/zod commands lists every command.")
 
     f.content = CreateFrame("Frame", nil, f)
     f.content:SetPoint("TOPLEFT", NAV_W + PAD, -(TITLE_H + PAD))
@@ -429,6 +526,8 @@ local function Build()
             if not line then return end
             if line.open then
                 ns.Guard("folded line", line.open)
+            elseif type(line.page) == "function" then
+                ns.Show(line.page) -- does it, and the window stays folded
             else
                 ns.Fold(false)
                 ns.Show(line.page or "home")
@@ -459,7 +558,7 @@ end
 
 -- One row of the list on the left.
 function NavButton(f, page)
-    if page.group then Heading(f, page.group) end
+    if page.group and page.group ~= FOOT then Heading(f, page.group) end
     local b = CreateFrame("Button", nil, f.navFrame)
     b:SetSize(NAV_W - 2, NAV_ROW)
     do
@@ -481,6 +580,8 @@ function NavButton(f, page)
         b.icon:SetPoint("LEFT", 12, 0)
         b.label:SetPoint("LEFT", 34, 0)
         b.label:SetText(page.title)
+        b.more = T.Text(b, "GameFontHighlightSmall", T.MUTED) -- a + : there are pages under this one
+        b.more:SetPoint("RIGHT", -12, 0)
         b.glow = T.Glow(b, T.GOLD, 0.32, "BORDER")
         b.glow:SetAllPoints(b)
         TintNav(b, false)
@@ -511,6 +612,10 @@ end
 
 function ns.Show(key, arg)
     if not ns.ready then return end
+    if type(key) == "function" then -- a Next up line that does something instead of opening a page
+        ns.Guard("open", key)
+        return
+    end
     if not main then
         main = Build()
         LayoutNav()
@@ -525,7 +630,19 @@ function ns.Show(key, arg)
     M.Open(main, (ns.db.general.alpha or 100) / 100)
     local general = ns.db.general
     local last = general.remember and general.lastPage and ns.pages[general.lastPage] and general.lastPage or nil
-    Select(key or (current and current.key) or last or "home", arg, opening)
+    -- The very first time, the page that asks what ZodUI may do for you.
+    local first = not key and not current and general.welcomed == false and ns.pages.welcome and "welcome" or nil
+    Select(key or (current and current.key) or first or last or "home", arg, opening)
+    if ns.LayoutToasts then ns.LayoutToasts() end -- notices on the screen step aside
+end
+
+-- Where the window is on the screen, in UIParent's own units: left, right, top and bottom from the screen's bottom left. nil
+-- while it is closed or the game cannot say.
+function ns.WindowBox()
+    if not (main and main:IsShown() and main.GetBottom) then return nil end
+    local l, r, t, b, k = main:GetLeft(), main:GetRight(), main:GetTop(), main:GetBottom(), main:GetScale() or 1
+    if not (l and r and t and b) then return nil end
+    return l * k, r * k, t * k, b * k
 end
 
 -- Closes the window: it fades and sinks a little. A fight starting still closes it at once.
@@ -639,7 +756,7 @@ local function Card(parent, i)
         ns.db.general.hiddenCards = ns.db.general.hiddenCards or {}
         local key = self.key
         ns.db.general.hiddenCards[key] = true
-        ns.Print("the " .. key .. " card is hidden. Settings > General shows it again.")
+        ns.Print("the " .. self.name .. " card is hidden. Settings > General shows it again.")
         ns.Undo("Card hidden from Home.", function() ns.db.general.hiddenCards[key] = nil end)
         ns.Refresh()
     end)
@@ -648,6 +765,7 @@ end
 
 -- What wants doing now, most pressing first: { text, p = priority, page }.
 -- A module adds its own with M:Hints(add), add(text, priority, page).
+-- Each hint is a text, how much it matters (100 first), and the page a click opens or a function a click runs.
 function ns.Hints()
     local list = {}
     local function Add(text, priority, page)
@@ -678,7 +796,7 @@ end
 local function AddCard(m, list)
     local card = m:Card()
     if card then
-        card.icon = card.icon or m.key
+        card.icon, card.key = card.icon or m.key, m.key
         list[#list + 1] = card
     end
 end
@@ -689,7 +807,7 @@ local function Cards()
         if m.enabled and m.Card then
             m.cardLabel = m.cardLabel or (m.key .. " card")
             local ok = ns.Run(m.cardLabel, AddCard, m, list)
-            if not ok then list[#list + 1] = { title = m.title, lines = { { "Could not be shown. /zod errors", "" } } } end
+            if not ok then list[#list + 1] = { key = m.key, title = m.title, lines = { { "Could not be shown. /zod errors", "" } } } end
         end
     end
     if ns.db.general.nextUp then
@@ -698,14 +816,14 @@ local function Cards()
             local lines = {}
             for i = 1, math.min(4, #hints) do lines[i] = { hints[i].text, "", page = hints[i].page } end
             local top = hints[1]
-            table.insert(list, 1, { title = "Next up", icon = "coach", lines = lines,
+            table.insert(list, 1, { key = "nextup", title = "Next up", icon = "coach", lines = lines,
                 button = top.page and { "Go", function() ns.Show(top.page) end } or nil })
         end
     end
     local hidden = ns.db.general.hiddenCards
     if hidden then
         for i = #list, 1, -1 do
-            if hidden[list[i].title] then table.remove(list, i) end
+            if hidden[list[i].key] then table.remove(list, i) end
         end
     end
     return list
@@ -765,7 +883,7 @@ ns.AddPage({
                 card.icon:SetTexture(T.PageIcon(spec.icon))
                 card.title:SetPoint("TOPLEFT", 31, -8)
             end
-            card.key = spec.title
+            card.key, card.name = spec.key, spec.title
             for n = 1, CARD_LINES do
                 local line = spec.lines and spec.lines[n]
                 card.left[n]:SetText(line and line[1] or "")
@@ -808,46 +926,56 @@ local OPT_W = DETAIL_W - 8 -- the detail's content, clear of the scroll thumb
 
 -- Settings that belong to no module. It is listed first and cannot be switched off.
 local general = {
-    key = "general", title = "General", enabled = true, noToggle = true,
-    desc = "Settings for ZodUI as a whole. ZodUI runs on its own; these addons are needed for the parts named:",
+    key = "general", title = "General", enabled = true, noToggle = true, needsLast = true,
+    desc = "Settings for ZodUI as a whole. The gear in the title bar opens the settings of the page you are on.",
     needs = ns.NEEDS_ORDER,
+    needsText = "ZodUI runs on its own; these addons are needed for the parts named:",
     options = {
-        { type = "step", key = "font", label = "Text size", min = 0, max = 4, step = 1,
-            format = function(v) return v == 0 and "Game default" or ("+" .. v) end },
-        { type = "cycle", key = "accent", label = "Accent colour", reload = "The new accent colour", choices = (function()
-            local choices = {}
-            for i, accent in ipairs(T.ACCENTS) do choices[i] = { accent[1], accent[2] } end
-            return choices
-        end)() },
+        { type = "header", label = "Appearance" },
         { type = "cycle", key = "skin", label = "Look", reload = "The new look", choices = (function()
             local choices = {}
             for i, skin in ipairs(T.SKINS) do choices[i] = { skin[1], skin[2] } end
             return choices
         end)(), tip = "Ashen Light: gold frames. Halo: a dark outline with round corners. TWW: flat and square, a hairline edge. Enamel: raised graphite, lit from above, ivory and electric blue. Follow EllesmereUI's look takes the one ZodUI_Ellesmere has on." },
+        { type = "cycle", key = "accent", label = "Accent colour", reload = "The new accent colour", choices = (function()
+            local choices = {}
+            for i, accent in ipairs(T.ACCENTS) do choices[i] = { accent[1], accent[2] } end
+            return choices
+        end)() },
         { type = "note", text = "A new accent colour or look shows after /reload.", lines = 1 },
+        { type = "step", key = "font", label = "Text size", min = 0, max = 4, step = 1,
+            format = function(v) return v == 0 and "Game default" or ("+" .. v) end },
+        { type = "check", key = "motion", label = "Animations: windows rise in, rows lift in, numbers count", tip = "Off: everything is at once where it ends up." },
+        { type = "check", key = "shadow", label = "Soft shadow under windows, notices and roll cards", tip = "Lifts what floats over the game off it. Off: flat, as before." },
+        { type = "header", label = "Window" },
         { type = "step", key = "scale", label = "Window size (or drag its corner)", min = 70, max = 150, step = 5, format = function(v) return v .. "%" end },
         { type = "step", key = "alpha", label = "Window opacity", min = 50, max = 100, step = 5, format = function(v) return v .. "%" end },
         { type = "check", key = "remember", label = "Open the window on the page I had open last" },
-        { type = "check", key = "nextUp", label = "A Next up card on Home with what wants doing now" },
         { type = "check", key = "combatClose", label = "Close the window when a fight starts" },
-        { type = "check", key = "motion", label = "Animations: windows rise in, rows lift in, numbers count", tip = "Off: everything is at once where it ends up." },
-        { type = "check", key = "shadow", label = "Soft shadow under windows, notices and roll cards", tip = "Lifts what floats over the game off it. Off: flat, as before." },
         { type = "check", key = "hideOff", label = "Leave the pages of modules that are off out of the list" },
-        { type = "check", key = "toasts", label = "Show alerts as ZodUI notices (off: the game's red error text)" },
-        { type = "step", key = "toastHold", label = "How long a notice stays", min = 2, max = 15, step = 1, format = function(v) return v .. " s" end },
-        { type = "check", key = "toastSound", label = "Play a sound with each notice" },
-        { type = "check", key = "speak", label = "Read notices aloud (text to speech)", tip = "The game's text to speech; its voice and speed are under Options > Accessibility." },
-        { type = "button", label = "See what a notice looks like", text = "Show one", click = function() SlashCmdList["ZODUI"]("test") end },
+        { type = "check", key = "minimap", label = "Show the minimap button" },
+        { type = "header", label = "Home" },
+        { type = "check", key = "nextUp", label = "A Next up card on Home with what wants doing now" },
         { type = "button", label = "Cards you hid from Home", text = "Show all", done = "Shown", click = function()
             ns.db.general.hiddenCards = {}
             ns.Print("every card is back on Home.")
             ns.Refresh()
         end },
+        { type = "header", label = "Notices" },
+        { type = "check", key = "toasts", label = "Show alerts as ZodUI notices (off: the game's red error text)" },
+        { type = "check", key = "calmFights", label = "Hold the notices that can wait until the fight is over",
+            tip = "Warnings, and what only matters now, show at once anyway. Every notice is in chat straight away." },
+        { type = "step", key = "toastHold", label = "How long a notice stays", min = 2, max = 15, step = 1, format = function(v) return v .. " s" end },
+        { type = "check", key = "toastSound", label = "Play a sound with each notice" },
+        { type = "check", key = "speak", label = "Read notices aloud (text to speech)", tip = "The game's text to speech; its voice and speed are under Options > Accessibility." },
+        { type = "button", label = "See what a notice looks like", text = "Show one", click = function() SlashCmdList["ZODUI"]("test") end },
+        { type = "header", label = "Login" },
         { type = "check", key = "greet", label = "Greet me at login: how long I was away and my rested XP" },
-        { type = "check", key = "minimap", label = "Show the minimap button" },
         { type = "check", key = "welcome", label = "Say in chat that ZodUI loaded" },
+        { type = "button", label = "What ZodUI may do for you", text = "Choose", click = function() ns.Show("welcome") end },
+        { type = "header", label = "Moving and sharing" },
         { type = "button", label = "Move the notices, the info bar and the coordinates", text = "Unlock", click = function() SlashCmdList["ZODUI"]("unlock") end },
-        { type = "button", label = "Window positions", text = "Reset", done = "Reset", click = function() SlashCmdList["ZODUI"]("reset") end },
+        { type = "button", label = "Window positions", text = "Reset", done = "Reset", confirm = "Sure? Click again", click = function() SlashCmdList["ZODUI"]("reset") end },
         { type = "button", label = "Your settings as text, to keep or share", text = "Export", click = function() SlashCmdList["ZODUI"]("export") end },
         { type = "button", label = "Take over settings from a text", text = "Import", click = function() SlashCmdList["ZODUI"]("import") end },
     },
@@ -859,6 +987,7 @@ local general = {
         if key == "shadow" then T.ApplyShadow() end
     end,
 }
+ns.GENERAL_OPTIONS = general.options -- Share checks an imported value against them
 
 -- Whether a module's name, description or one of its settings contains `part`.
 local function Matches(mod, part)
@@ -934,12 +1063,19 @@ local function BuildOptions(holder, mod)
                 return 1
             end
             local function Show() b.label:SetText(opt.choices[Index()][2]) end
-            b = T.Button(holder, "", 170, function()
-                Changed(opt, opt.choices[Index() % #opt.choices + 1][1])
-                Show()
+            b = T.Button(holder, "", 170, function(self)
+                if #opt.choices <= 2 then -- the other one of two: no list needed
+                    Changed(opt, opt.choices[Index() % #opt.choices + 1][1])
+                    Show()
+                    return
+                end
+                T.Menu(self, opt.choices, mod.db[opt.key], function(value)
+                    Changed(opt, value)
+                    Show()
+                end)
             end)
             b:SetPoint("TOPLEFT", OPT_W - 170, -y)
-            b.tip = "Click to change"
+            b.tip = opt.tip or (#opt.choices > 2 and "Click to choose" or "Click to change")
             Sync(Show)
             y = y + 28
         elseif opt.type == "button" then
@@ -1085,18 +1221,25 @@ ns.AddPage({
         local y = math.max(78, math.ceil(28 + (desc:GetStringHeight() or 0) + 14))
         -- The other addons it needs, each with whether it is installed.
         d.needs = {}
-        for _, addon in ipairs(mod.needs or {}) do
-            local line = T.Text(d, "GameFontHighlightSmall", T.DIM)
+        local function Line(text, color)
+            local line = T.Text(d, "GameFontHighlightSmall", color)
             line:SetPoint("TOPLEFT", 0, -y)
             line:SetWidth(OPT_W)
             line:SetWordWrap(true)
             line:SetSpacing(2)
-            line:SetText(ns.NeedText(addon))
-            line.addon = addon
-            d.needs[#d.needs + 1] = line
+            line:SetText(text)
             y = y + math.ceil((line:GetStringHeight() or 0) + 8)
+            return line
         end
-        if #d.needs > 0 then y = y + 6 end
+        local function Needs()
+            for _, addon in ipairs(mod.needs or {}) do
+                local line = Line(ns.NeedText(addon), T.DIM)
+                line.addon = addon
+                d.needs[#d.needs + 1] = line
+            end
+            if #d.needs > 0 then y = y + 6 end
+        end
+        if not mod.needsLast then Needs() end
         if not mod.noToggle then
             d.toggle = T.Check(d, "Module on", OPT_W, function(v)
                 if v then mod:Enable() else mod:Disable() end
@@ -1123,7 +1266,13 @@ ns.AddPage({
         d.options:SetPoint("TOPLEFT", 0, -y)
         d.options:SetSize(OPT_W, 10)
         BuildOptions(d.options, mod)
-        d:SetHeight(y + d.options:GetHeight() + 8)
+        y = y + d.options:GetHeight() + 8
+        if mod.needsLast then -- what other addons add: after the settings, not before them
+            Line("Other addons", T.GOLD)
+            if mod.needsText then Line(mod.needsText, T.DIM) end
+            Needs()
+        end
+        d:SetHeight(y)
         box.toggle, box.unsupported, box.options, box.content = d.toggle, d.unsupported, d.options, d
         box:Sync()
         return box

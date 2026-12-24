@@ -1,5 +1,4 @@
 local ADDON, ns = ...
-local T = ns.T
 
 -- Guild network: what ZodUI in your guild tells each other (over Core\Bus.lua).
 --   Rares: when you see a rare or a world boss, the guild hears where; when a guild member sees one in your zone you
@@ -33,14 +32,11 @@ local ANSWERS_MOST = 20
 local SHOW_MOST = 12
 local NAME_MOST = 48
 
-local members = {}       -- short name -> { version, at }, this session
+local members = {}       -- name -> { version, at, full }, this session
 local told               -- the newer version already mentioned
 local pending = {}       -- question id -> { quest, title, answers, auto, from }
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 local function Num(s, lo, hi)
     local n = s ~= nil and tonumber(s) or nil -- tonumber(nil) is an error in the game's Lua
@@ -53,8 +49,9 @@ local function CleanText(s, most)
     return s:sub(1, most)
 end
 
-local function PlayerLink(name)
-    return "|Hplayer:" .. name .. "|h[" .. name .. "]|h"
+-- full: the name as the game wrote it, for the whisper a click opens.
+local function PlayerLink(name, full)
+    return "|Hplayer:" .. (full or name) .. "|h[" .. name .. "]|h"
 end
 
 local function Ago(at)
@@ -87,11 +84,11 @@ local function Newer(a, b)
     end
     return false
 end
-M.Newer = Newer
 
-local function Heard(name, version)
+local function Heard(name, version, full)
     local v = type(version) == "string" and version:match("^%d+%.%d+%.?%d*$") and version or nil
-    members[name] = { version = v or (members[name] and members[name].version) or "?", at = time() }
+    members[name] = { version = v or (members[name] and members[name].version) or "?", at = time(),
+        full = full or (members[name] and members[name].full) }
     if v and Newer(v, ns.version) and (not told or Newer(v, told)) then
         told = v
         ns.Print("a newer ZodUI (" .. v .. ") runs in your guild; you have " .. ns.version .. ".")
@@ -99,20 +96,20 @@ local function Heard(name, version)
 end
 
 local pinged = -1000 -- GetTime() of your last /zod guild: hellos whispered back are taken for a while after
-Bus.Listen("H", function(name, f, channel)
+Bus.Listen("H", function(name, f, channel, full)
     if channel == "WHISPER" and (GetTime() - pinged) > 30 then return end
-    Heard(name, f[1])
+    Heard(name, f[1], full)
 end, M)
 -- Someone asked who runs ZodUI: answer them alone.
 Bus.Listen("P", function(name, f, channel, full)
     if channel ~= "GUILD" then return end
-    Heard(name)
+    Heard(name, nil, full)
     Bus.Send("H", { ns.version }, full)
 end, M)
 
 function M:Members()
     local list = {}
-    for name, m in pairs(members) do list[#list + 1] = { name = name, version = m.version, at = m.at } end
+    for name, m in pairs(members) do list[#list + 1] = { name = name, version = m.version, at = m.at, full = m.full } end
     table.sort(list, function(a, b) return a.name < b.name end)
     return list
 end
@@ -156,7 +153,7 @@ function M:Scan(unit)
     local last = Recent(npc)
     if last and last.dead == dead then return end
     local r = { npc = npc, name = CleanText(name, NAME_MOST), map = map, x = math.floor(x * 10 + 0.5), y = math.floor(y * 10 + 0.5),
-        dead = dead, at = time(), by = ns.MyName(), class = class }
+        dead = dead, at = time(), by = ns.MyFullName(), class = class }
     Keep(r)
     Bus.Send("R", { r.npc, r.name, r.map, r.x, r.y, dead and 1 or 0, class })
 end
@@ -181,7 +178,16 @@ Bus.Listen("R", function(name, f, channel)
         if dead then
             ns.Print(rname .. " was killed (" .. name .. " saw it).")
         else
-            ns.Alert(what .. ": " .. rname .. ", " .. name .. " saw it near " .. string.format("%.1f, %.1f", x / 10, y / 10) .. ". /zod guild way")
+            ns.Alert(what .. ": " .. rname .. ", " .. name .. " saw it near " .. string.format("%.1f, %.1f", x / 10, y / 10) .. ".",
+                { now = true, hint = "Click: a waypoint to it.", click = function()
+                    for i, r in ipairs(Rares()) do
+                        if r.npc == npc then
+                            local _, said = M:Way(i)
+                            ns.Print(said)
+                            return
+                        end
+                    end
+                end })
         end
     end
 end, M)
@@ -239,11 +245,15 @@ function M.ParseQuest(arg)
     return nil, "no quest in your log is called '" .. arg .. "'."
 end
 
-local function Finish(id)
+local function Finish(id, asked)
     local p = pending[id]
     pending[id] = nil
     if not p then return end
     if #p.answers == 0 then
+        if not p.auto and not asked then
+            ns.Print("the question about " .. p.title .. " could not be sent. Ask again in a moment.")
+            return
+        end
         if not p.auto then ns.Print("no one in your guild with ZodUI has " .. p.title .. ".") end
         return
     end
@@ -251,7 +261,7 @@ local function Finish(id)
     local shown = {}
     for i = 1, math.min(#p.answers, SHOW_MOST) do
         local a = p.answers[i]
-        shown[i] = PlayerLink(a.name) .. " |cff999999(" .. a.level .. ", " .. a.zone .. ": " .. a.progress .. ")|r"
+        shown[i] = PlayerLink(a.name, a.full) .. " |cff999999(" .. a.level .. ", " .. a.zone .. ": " .. a.progress .. ")|r"
     end
     ns.Print(p.title .. ": " .. (p.auto and "others in your guild have it too: " or "")
         .. table.concat(shown, ", ") .. (#p.answers > SHOW_MOST and (" and " .. (#p.answers - SHOW_MOST) .. " more") or "") .. ".")
@@ -264,9 +274,10 @@ function M:AskQuest(quest, auto)
     end
     local id = Bus.NewID()
     pending[id] = { quest = quest, title = QuestTitle(quest), answers = {}, auto = auto, from = {} }
-    Bus.Send("Q", { id, quest })
-    ns.After(WAIT, function() Finish(id) end)
-    return true, pending[id].title
+    local title = pending[id].title
+    local queued, held = Bus.Ask("Q", { id, quest }, WAIT, function(went) Finish(id, went) end)
+    if not queued then pending[id] = nil return false, "the question about " .. title .. " could not be sent." end
+    return true, title, held
 end
 
 Bus.Listen("Q", function(name, f, channel, full)
@@ -279,7 +290,7 @@ Bus.Listen("Q", function(name, f, channel, full)
     Bus.Send("q", { f[1], quest, ns.Level() or 0, progress, GetRealZoneText and GetRealZoneText() or "" }, full)
 end, M)
 
-Bus.Listen("q", function(name, f, channel)
+Bus.Listen("q", function(name, f, channel, full)
     if channel ~= "WHISPER" then return end
     local p = pending[f[1]]
     if not p or Num(f[2], 1, 10000000) ~= p.quest or p.from[name] or #p.answers >= ANSWERS_MOST then return end
@@ -287,7 +298,7 @@ Bus.Listen("q", function(name, f, channel)
     local progress = (f[4] == "done" or (f[4] or ""):match("^%d+/%d+$")) and f[4] or nil
     if not (level and progress) then return end
     p.from[name] = true
-    p.answers[#p.answers + 1] = { name = name, level = level, progress = progress, zone = CleanText(f[5], 40) }
+    p.answers[#p.answers + 1] = { name = name, full = full, level = level, progress = progress, zone = CleanText(f[5], 40) }
 end, M)
 
 -- Taking a group quest asks who else has it.
@@ -322,7 +333,7 @@ function M:Slash(arg)
         local list = self:Members()
         if #list == 0 then ns.Print("no one in your guild with ZodUI heard from yet. /zod guild asks.") return end
         local shown = {}
-        for i, m in ipairs(list) do shown[i] = PlayerLink(m.name) .. " |cff999999" .. m.version .. "|r" end
+        for i, m in ipairs(list) do shown[i] = PlayerLink(m.name, m.full) .. " |cff999999" .. m.version .. "|r" end
         ns.Print(#list .. " in your guild run ZodUI: " .. table.concat(shown, ", ") .. ".")
         return
     end
@@ -345,8 +356,8 @@ function M:Slash(arg)
     if verb == "quest" then
         local quest, why = M.ParseQuest(rest)
         if not quest then ns.Print(why) return end
-        local ok, said = self:AskQuest(quest, false)
-        ns.Print(ok and ("asking your guild who has " .. said .. "...") or said)
+        local ok, said, held = self:AskQuest(quest, false)
+        ns.Print(ok and ("asking your guild who has " .. said .. (held and " as soon as chat is free (after the fight)." or "...")) or said)
         return
     end
     ns.Print("use /zod guild, /zod guild list, rares, way <number> or quest <quest>.")

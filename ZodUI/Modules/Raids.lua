@@ -33,10 +33,7 @@ local WEEKDAY = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" }
 local INVITE_MOST = 39
 local GROUP_SHOW = 10
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 local function Clean(s, most)
     return (tostring(s or ""):gsub("[%c|]", ""):sub(1, most or 60))
@@ -112,12 +109,12 @@ ns.Every(30, function(self)
     if before <= 0 then return end
     ns.chardb.raidsReminded = ns.chardb.raidsReminded or {}
     local said = ns.chardb.raidsReminded
-    for _, e in ipairs(self:Events(1)) do
+    for _, e in ipairs(self:Events(2)) do -- tomorrow too: a raid just after midnight
         local key = tostring(e.id) .. "@" .. When(e.start)
         if e.mins > 0 and e.mins <= before and not said[key] and not SKIP_REMIND[e.status] then
             said[key] = time()
             ns.Alert(e.title .. " starts in " .. e.mins .. (e.mins == 1 and " minute" or " minutes")
-                .. (e.status and (" (you: " .. e.status .. ")") or "") .. ".")
+                .. (e.status and (" (you: " .. e.status .. ")") or "") .. ".", { page = "raids", now = true })
         end
     end
     for key, at in pairs(said) do
@@ -142,17 +139,16 @@ function M:Lockouts()
                     byName[s.name] = e
                     list[#list + 1] = e
                 end
-                e.saved[#e.saved + 1] = { who = c.name or key, reset = s.reset }
+                e.saved[#e.saved + 1] = { who = ns.CharLabel(c, key), key = key, reset = s.reset }
                 e.low = math.min(e.low, tonumber(c.level) or 999)
             end
         end
     end
     for _, e in ipairs(list) do
         local savedWho = {}
-        for _, s in ipairs(e.saved) do savedWho[s.who] = true end
+        for _, s in ipairs(e.saved) do savedWho[s.key] = true end
         for key, c in pairs(chars) do
-            local who = c.name or key
-            if not savedWho[who] and (tonumber(c.level) or 0) >= e.low then e.free[#e.free + 1] = who end
+            if not savedWho[key] and (tonumber(c.level) or 0) >= e.low then e.free[#e.free + 1] = ns.CharLabel(c, key) end
         end
         table.sort(e.saved, function(a, b) return a.who < b.who end)
         table.sort(e.free)
@@ -165,25 +161,19 @@ end
 -- Group: who to ask along
 ---------------------------------------------------------------------------
 
-local function Short(name)
-    name = Plain(name)
-    if type(name) ~= "string" or name == "" then return nil end
-    return Ambiguate and Ambiguate(name, "none") or name:match("^[^-]+")
-end
-
--- Everyone online in your guild or friends list: short name -> { from, level, class }.
+-- Everyone online in your guild or friends list: ns.PersonKey -> { from, level, class, full }.
 local function Online()
     local out = {}
     for i = 1, GetNumGuildMembers and GetNumGuildMembers() or 0 do
         local name, _, _, level, class, _, _, _, online = GetGuildRosterInfo(i)
-        local short = Short(name)
-        if short and Plain(online) then out[short] = { from = "guild", level = Plain(level), class = Plain(class) } end
+        local short = ns.PersonKey(name)
+        if short and Plain(online) then out[short] = { from = "guild", full = name, level = Plain(level), class = Plain(class) } end
     end
     local fl = C_FriendList
     for i = 1, fl and fl.GetNumFriends and fl.GetNumFriends() or 0 do
         local f = fl.GetFriendInfoByIndex(i)
-        local short = f and Short(f.name)
-        if short and Plain(f.connected) and not out[short] then out[short] = { from = "friend", level = Plain(f.level), class = Plain(f.className) } end
+        local short = f and ns.PersonKey(f.name)
+        if short and Plain(f.connected) and not out[short] then out[short] = { from = "friend", full = f.name, level = Plain(f.level), class = Plain(f.className) } end
     end
     return out
 end
@@ -195,9 +185,9 @@ function M:Candidates(filter)
     local online, list = Online(), {}
     for name, a in pairs(ns.db.allies or {}) do
         local o = online[name]
-        local inGroup = UnitInParty and UnitInParty(name) or (UnitInRaid and ns.Plain(UnitInRaid(name)))
+        local inGroup = o and ns.InGroup(name)
         if o and a.dungeon and not inGroup and (not filter or a.dungeon:lower():find(filter, 1, true)) then
-            list[#list + 1] = { name = name, n = a.n or 1, dungeon = a.dungeon, note = a.note, level = o.level, class = o.class, from = o.from }
+            list[#list + 1] = { name = ns.NameText(name), ask = ns.HasSurnames() and o.full or name, n = a.n or 1, dungeon = a.dungeon, note = a.note, level = o.level, class = o.class, from = o.from }
         end
     end
     table.sort(list, function(a, b)
@@ -213,7 +203,7 @@ function M:Invite(count, filter)
     local n = 0
     for _, c in ipairs(self:Candidates(filter)) do
         if n >= math.min(count, INVITE_MOST) then break end
-        invite(c.name)
+        invite(c.ask)
         n = n + 1
     end
     return n
@@ -223,23 +213,33 @@ end
 -- History: your raids, who came, what was won
 ---------------------------------------------------------------------------
 
+-- The rolls won between two times, as "Item (Winner)", newest first. Dungeon runs keeps them with a raid when it ends.
+function M.LootOf(from, to)
+    local loot = {}
+    for _, roll in ipairs(ns.db.rolls or {}) do
+        if roll.at and roll.at >= from and roll.at <= to and roll.winner and roll.winner ~= "" then
+            loot[#loot + 1] = Clean(roll.name, 40) .. " (" .. Clean(roll.winner, 24) .. ")"
+        end
+    end
+    return loot
+end
+
 -- Your raids, newest first: { name, at, took, with, loot = { "Item (Winner)" } }, and how many each person came to.
+-- gone: its rolls are no longer kept (Loot rolls keeps the last hundred, for all characters).
 function M:History()
     local raids, seen = {}, {}
+    local rolls = ns.db.rolls or {}
+    local full = #rolls >= (ns.modules.rolls and ns.modules.rolls.KEEP or 100) and rolls[#rolls].at or nil
     for _, r in ipairs(ns.chardb.runs and ns.chardb.runs.list or {}) do
         if r.kind == "raid" and r.at then
-            local stop, loot = r.at + (r.took or 0), {}
-            for _, roll in ipairs(ns.db.rolls or {}) do
-                if roll.at and roll.at >= r.at and roll.at <= stop and roll.winner and roll.winner ~= "" then
-                    loot[#loot + 1] = Clean(roll.name, 40) .. " (" .. Clean(roll.winner, 24) .. ")"
-                end
-            end
-            raids[#raids + 1] = { name = r.name, at = r.at, took = r.took or 0, with = r.with or {}, loot = loot }
+            local loot = r.loot or M.LootOf(r.at, r.at + (r.took or 0))
+            raids[#raids + 1] = { name = r.name, at = r.at, took = r.took or 0, with = r.with or {}, loot = loot,
+                gone = not r.loot and #loot == 0 and full and full > r.at }
             for _, who in ipairs(r.with or {}) do seen[who] = (seen[who] or 0) + 1 end
         end
     end
     local attendance = {}
-    for who, n in pairs(seen) do attendance[#attendance + 1] = { name = who, n = n } end
+    for who, n in pairs(seen) do attendance[#attendance + 1] = { name = ns.NameText(who), n = n } end
     table.sort(attendance, function(a, b)
         if a.n ~= b.n then return a.n > b.n end
         return a.name < b.name
@@ -342,8 +342,8 @@ ns.AddPage({
         local raids, attendance = M:History()
         rows = {}
         for _, r in ipairs(raids) do
-            rows[#rows + 1] = { ns.WhenCell(r.at, true), r.name, #r.with .. ": " .. table.concat(r.with, ", "),
-                #r.loot > 0 and table.concat(r.loot, ", ") or "-" }
+            rows[#rows + 1] = { ns.WhenCell(r.at, true), r.name, #r.with .. ": " .. table.concat(ns.NamesText(r.with), ", "),
+                #r.loot > 0 and table.concat(r.loot, ", ") or r.gone and "no longer kept" or "-" }
         end
         page.raids:SetRows(rows, "Your raids show here, with who came and what was won.")
         local online = #M:Candidates()

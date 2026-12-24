@@ -9,10 +9,11 @@ local ADDON, ns = ...
 
 local M = ns:NewModule("shout", {
     title = "Loot shout",
-    desc = "Says your fine loot in guild chat: purple and better, and blue or green items that are an upgrade for "
-        .. "you. At most one line a minute.",
+    desc = "Says your fine loot in guild chat: purple and better unless you choose otherwise, and upgrades for you if you switch that on. "
+        .. "At most one line a minute.",
     needs = { "ForeverLevelingBiS", "NaowhForever_BiS" },
     defaults = { enabled = true, quality = 4, upgrades = false, quests = true }, -- upgrades: many lines in guild chat, so yours to switch on
+    firstRun = { quality = 0 }, -- says nothing in guild chat until you choose it (the Welcome page)
     options = {
         { type = "cycle", key = "quality", label = "Say in guild chat", choices = { { 0, "Never" }, { 3, "Blue and better" },
             { 4, "Purple and better" }, { 5, "Orange only" } } },
@@ -36,12 +37,10 @@ local LINES = {
 
 local sent = {}         -- times of the lines said, the last hour
 local said = {}         -- item id -> when it was said
-local waiting           -- { text, at } held back by combat or the lockdown
+local waiting = {}      -- { text, link, at } held back by combat or the lockdown, oldest first
+local WAITING_MOST = 3  -- of them, said in one line
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 -- What you wear now, as Hand-me-downs weighs a character: class, level and gear by slot.
 local function Me()
@@ -83,11 +82,7 @@ function M:Line(link, id, quality, kind)
     return text
 end
 
-local function Held()
-    if InCombatLockdown and InCombatLockdown() then return true end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and Plain(C_ChatInfo.InChatMessagingLockdown()) then return true end
-    return false
-end
+local Held = ns.ChatHeld
 
 -- Whether a line may go out now, by the limits.
 local function Allowed()
@@ -99,16 +94,16 @@ local function Allowed()
     return not sent[#sent] or now - sent[#sent] >= GAP
 end
 
-local function Say(text)
+-- Whether the line went out, or waits for the fight to end.
+local function Say(text, link)
     if not (IsInGuild and IsInGuild()) then return false end
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return false end
     if Held() then
-        waiting = { text = text, at = time() }
-        return false
+        waiting[#waiting + 1] = { text = text, link = link, at = time() }
+        while #waiting > WAITING_MOST do table.remove(waiting, 1) end
+        return true
     end
     if not Allowed() then return false end
-    send(text, "GUILD")
+    if not ns.Say(text, "GUILD", nil, true) then return false end
     sent[#sent + 1] = time()
     return true
 end
@@ -120,8 +115,7 @@ function M:Looted(link, id, quality, kind)
         if not self.enabled then return end
         local text = self:Line(link, id, quality, kind)
         if not text then return end
-        said[id] = time()
-        Say(text)
+        if Say(text, link) then said[id] = time() end -- one the limits stopped may be said when it drops again
     end)
 end
 
@@ -134,10 +128,23 @@ end)
 
 -- A line held back by combat goes out after it, if it is not old.
 ns.Every(2, function()
-    if not waiting or Held() then return end
-    local w = waiting
-    waiting = nil
-    if time() - w.at <= WAIT_MOST then Say(w.text) end
+    if #waiting == 0 or Held() then return end
+    local links, text = {}, nil
+    for _, w in ipairs(waiting) do
+        if time() - w.at <= WAIT_MOST then
+            links[#links + 1] = w.link
+            text = w.text
+        end
+    end
+    waiting = {}
+    if #links > 1 then -- several from one fight go in one line, as many as fit
+        text = "Got " .. links[1]
+        for i = 2, #links do
+            if #text + #links[i] + 6 <= 255 then text = text .. (i == #links and " and " or ", ") .. links[i] end
+        end
+        text = text .. "!"
+    end
+    if text then Say(text, links[1]) end
 end, M)
 
 function M:Slash(arg)
@@ -156,5 +163,5 @@ end
 
 -- For tests: forget what was said.
 function M.Forget()
-    sent, said, waiting = {}, {}, nil
+    sent, said, waiting = {}, {}, {}
 end

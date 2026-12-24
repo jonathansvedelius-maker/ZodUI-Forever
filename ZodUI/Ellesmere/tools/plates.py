@@ -138,13 +138,15 @@ def lua(v):
     return '{ ' + ', '.join(lua(v[k]) for k in sorted(v)) + ' }'
 
 
-# key in the gallery: (which client's SavedVariables, the profile's name)
+# key in the gallery: (which client's SavedVariables, the profile's name[, frozen]). A frozen style keeps its block in
+# PlatesData.lua as it is: it was taken from a profile that keeps changing (Halo), at the moment the player wanted kept.
 STYLES = [
     ('zodshock', 'retail', 'Zodshock UX with Claude'),
     ('zodshock3', 'forever', 'Zodshock v3'),
     ('jaywi', 'forever', 'JaywiUI'),
-    ('halo', 'forever', 'Halo'),
-    ('claudeux', 'forever', 'Claude UX V2'),  # the profile the looks were made from: Halo (original) is it with Halo's touches  # the Halo profile's nameplates as they were on 2026-12-12, which the player wanted kept
+    ('halo', 'forever', 'Halo', True),  # the Halo profile's nameplates as they were on 2026-12-12
+    ('jaywimine', 'forever', 'Halo', True),  # JaywiUI as the player tweaked it on the Halo profile, 2026-12-13, at 90% size
+    ('claudeux', 'forever', 'Claude UX V2'),  # the profile the looks were made from: Halo (original) is it with Halo's touches
 ]
 
 
@@ -157,7 +159,13 @@ def main(folder, retail, forever, out):
              '-- Made by tools/plates.py from the account\'s own EllesmereUI profiles: what each profile\'s nameplates have that',
              '-- differs from EllesmereUI\'s defaults on WoW Forever (Plates.lua puts the defaults back first). Do not edit by hand.',
              'ns.PLATE_DATA = {']
-    for key, client, name in STYLES:
+    old = open(out, encoding='utf-8').read() if os.path.exists(out) else ''
+    for key, client, name, *frozen in STYLES:
+        kept = re.search(r'(    -- "[^"\n]*" \([^)\n]*\)\n    %s = \{\n.*?\n    \},\n)' % key, old, re.S)
+        if frozen and kept:
+            lines.append(kept.group(1).rstrip('\n'))
+            print(key, 'kept as it was')
+            continue
         p = sv[client]['profiles'][name]['addons']['EllesmereUINameplates']
         # A profile is stored without what is at its own client's default: where retail's and Forever's defaults for the
         # texts differ, what retail had is written out (the rest of the differences are how Forever behaves, kept).

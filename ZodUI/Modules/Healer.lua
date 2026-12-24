@@ -65,6 +65,9 @@ local function Names()
     return #names > 0 and table.concat(names, ", ") or "none yet (make them on the character sheet)"
 end
 
+local LOOK = 3 -- seconds after which a set should be on
+local wanted -- the set that is going on
+
 -- Puts on the set called `name`, now or when combat ends. False when there is no such set.
 function M:Wear(name)
     local s = M.Find(name)
@@ -75,7 +78,18 @@ function M:Wear(name)
         return true
     end
     pending = nil
-    if not s.equipped then C_EquipmentSet.UseEquipmentSet(s.id) end
+    if not s.equipped then
+        C_EquipmentSet.UseEquipmentSet(s.id)
+        wanted = s.name
+        ns.After(LOOK, function()
+            if wanted ~= s.name then return end -- another set since
+            wanted = nil
+            local now = M.Find(s.name)
+            if now and not now.equipped then
+                ns.Print(s.name .. " is not on, or not all of it. Look for what is missing in your bags and bank.")
+            end
+        end)
+    end
     return true
 end
 
@@ -118,7 +132,7 @@ function M:Start(hand)
     local set = M.Find(st.set)
     if not set then
         ns.Alert("You heal in this group. " .. ((st.set or "") ~= "" and ("There is no equipment set called " .. st.set .. ".")
-            or "Name your healing set with /zod healer set <name> to have it put on."))
+            or "Name your healing set with /zod healer set <name> to have it put on."), { page = "settings", arg = "healer", now = true })
         return false
     end
     local worn = M.Worn()
@@ -126,9 +140,9 @@ function M:Start(hand)
     st.wore = true
     if self.db.swap or hand then
         self:Wear(set.name)
-        ns.Alert("Healer mode: you heal in this group, " .. set.name .. " goes on.")
+        ns.Alert("Healer mode: you heal in this group, " .. set.name .. " goes on.", { now = true })
     else
-        ns.Alert("You heal in this group: put on " .. set.name .. ".")
+        ns.Alert("You heal in this group: put on " .. set.name .. ".", { now = true })
     end
     local spec = M.SpecHint()
     if spec then print("  " .. spec) end
@@ -223,5 +237,4 @@ function M:Card()
 end
 
 -- /zod heal, shorter than /zod healer heal.
-ns.pluginCommands = ns.pluginCommands or {}
-ns.pluginCommands.heal = function() if M.enabled then M:Heal() else ns.Print("Healer mode is off. /zod healer on switches it on.") end end
+ns.pluginCommands.heal = function() if ns.NeedsOn(M) then M:Heal() end end

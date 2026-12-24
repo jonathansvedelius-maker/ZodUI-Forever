@@ -171,21 +171,14 @@ function ns.SignalUnitFrames(data, sig)
     for _, u in ipairs(ns.UNITS) do
         local s = data[u[1]]
         if type(s) == "table" then
-            -- In game a grey bar at full health read as an empty block: your own frames and your target keep their colour (class for a
-            -- player, reaction for an NPC), as in the concept. Grey-until-it-matters is the party's and the raid's.
-            if sig.unit then -- Linear: a light neutral bar (not grey on grey, which read as empty), red from 20% down
-                s.healthClassColored = false
-                s.healthColorMode = "customDynamic"
-                s.customFillColor = C(sig.unit)
-                s.dynamicColor100, s.dynamicColor50, s.dynamicColor0 = C(sig.unit), C(sig.unit), C(sig.red)
-                if sig.thin and (u[1] == "player" or u[1] == "target" or u[1] == "focus") then -- a thinner bar, as the concept's
-                    -- set even when absent: EUI's export may leave out a key still at its default (46 and 6), and these three have them
-                    s.healthHeight, s.powerHeight = sig.thin.health, sig.thin.power
-                end
-            else
-                s.healthClassColored = true
-                s.healthColorMode = "classReactive"
-                s.customFillColor = C(sig.grey)
+            -- Enamel's own frames: a light neutral bar (grey on grey read as empty in game), red from 20% down.
+            s.healthClassColored = false
+            s.healthColorMode = "customDynamic"
+            s.customFillColor = C(sig.unit)
+            s.dynamicColor100, s.dynamicColor50, s.dynamicColor0 = C(sig.unit), C(sig.unit), C(sig.red)
+            if u[1] == "player" or u[1] == "target" or u[1] == "focus" then -- a thinner bar, as the concept's
+                -- set even when absent: EUI's export may leave out a key still at its default (46 and 6), and these three have them
+                s.healthHeight, s.powerHeight = sig.thin.health, sig.thin.power
             end
             s.customBgColor, s.bgClassColored = C(sig.bg), false
             s.leftTextClassColor = true
@@ -410,9 +403,92 @@ function ns.BuildProfilePayload(key)
             if type(addons[folder]) == "table" then Outline(addons[folder], look.borderColor, 0) end
         end
     end
-    -- Last: the nameplate style chosen in the gallery, whatever the look (Plates.lua)
+    -- Last: the nameplate style chosen in the gallery, whatever the look (Plates.lua), then the look's tuning on top
     if type(addons.EllesmereUINameplates) == "table" then ns.ApplyPlates(addons.EllesmereUINameplates, ns.db.plates.style) end
+    ns.ApplyTune(addons, ns.db.tune)
     return payload
+end
+
+---------------------------------------------------------------------------
+-- Tuning (Look, Tune): the look's corners, outline, outline colour and bar, a little different on this profile. ns.db.tune, kept
+-- with the profile (it is in its copy, ns.Snapshot): corner, border (px), color (a key of TUNE_COLORS), bar (an EUI texture name),
+-- where = { uf, plates, raid }. A value left nil is the look's own. Put on the live settings, on the look's profile and on the
+-- gallery's nameplates, after everything else.
+---------------------------------------------------------------------------
+
+ns.TUNE_COLORS = {
+    black = { name = "Black", r = 0, g = 0, b = 0 },
+    dark = { name = "Near black", r = 0.04, g = 0.04, b = 0.05 },
+    grey = { name = "Grey", r = 0.25, g = 0.25, b = 0.25 },
+    gold = { name = "EllesmereUI gold", r = 0.863, g = 0.655, b = 0.498 },
+    amber = { name = "TWW gold", r = 1, g = 0.659, b = 0 },
+    green = { name = "TWW green", r = 0.008, g = 0.514, b = 0.271 },
+    blue = { name = "Electric blue", r = 0.2, g = 0.55, b = 1 },
+    white = { name = "Ivory", r = 0.92, g = 0.93, b = 0.95 },
+}
+ns.TUNE_COLOR_ORDER = { "black", "dark", "grey", "gold", "amber", "green", "blue", "white" }
+ns.TUNE_FOLDERS = { uf = FOLDER, plates = "EllesmereUINameplates", raid = "EllesmereUIRaidFrames" }
+
+-- A colour table changed in place (its alpha stays), or a new one where there was none.
+local function Paint(t, key, c)
+    if type(t[key]) == "table" then t[key].r, t[key].g, t[key].b = c.r, c.g, c.b else t[key] = { r = c.r, g = c.g, b = c.b } end
+end
+
+function ns.ApplyTune(addons, tune)
+    if type(addons) ~= "table" or type(tune) ~= "table" then return end
+    local where = type(tune.where) == "table" and tune.where or {}
+    local color = tune.color and ns.TUNE_COLORS[tune.color]
+    local uf = where.uf ~= false and addons[FOLDER]
+    if type(uf) == "table" then
+        for _, u in ipairs(ns.UNITS) do
+            local s = uf[u[1]]
+            if type(s) == "table" then
+                if tune.corner then s.cornerRadius = tune.corner end
+                if tune.border then s.borderSize, s.borderSizePx = tune.border, false end
+                if color then Paint(s, "borderColor", color) end
+                if tune.bar then s.healthBarTexture = tune.bar end
+            end
+        end
+    end
+    local np = where.plates ~= false and addons.EllesmereUINameplates
+    if type(np) == "table" then
+        if tune.corner then np.cornerRadius = tune.corner end
+        if tune.border then np.borderSize = tune.border end
+        if color then Paint(np, "borderColor", color) end
+        if tune.bar then np.healthBarTexture, np.castBarTexture = tune.bar, tune.bar end
+    end
+    local raid = where.raid ~= false and addons.EllesmereUIRaidFrames
+    if type(raid) == "table" then
+        if tune.corner then Both(raid, "cornerRadius", tune.corner) end
+        if tune.border then Both(raid, "borderSize", tune.border) end
+        if color then
+            Paint(raid, "borderColor", color)
+            if type(raid.party_borderColor) == "table" then Paint(raid, "party_borderColor", color) end
+        end
+        if tune.bar then Both(raid, "healthBarTexture", tune.bar) end
+    end
+end
+
+-- Has the tuning anything to put on.
+function ns.Tuned(tune)
+    tune = tune or ns.db.tune
+    return type(tune) == "table" and (tune.corner or tune.border or tune.color or tune.bar) and true or false
+end
+
+-- The tuning on the profile in use, live (on trial in the bar). Only the modules it is to go on.
+function ns.UseTune(label)
+    if not ns.CanLive() then return ns.Print("this EllesmereUI can't take changes live.") end
+    local want = {}
+    for k, folder in pairs(ns.TUNE_FOLDERS) do
+        if ns.db.tune.where[k] ~= false then want[folder] = true end
+    end
+    if not next(want) then return ns.Print("nothing to tune: every kind of frame is off under Where.") end
+    return ns.Live(label, function()
+        local addons = ns.LiveExport(want)
+        if not addons then return nil, "EllesmereUI could not hand out its profile" end
+        ns.ApplyTune(addons, ns.db.tune)
+        return addons
+    end)
 end
 
 -- The import string for a look's profile, made from the profile in use, or nil and why not.
@@ -445,6 +521,18 @@ local function Profiles()
     if not (EUI and EUI.GetProfileList) then return {} end
     local _, list = EUI.GetProfileList()
     return type(list) == "table" and list or {}
+end
+
+-- The names of EUI's profiles, sorted; mine: only those ZodUI did not make.
+function ns.ProfileNames(mine)
+    local ours = {}
+    for _, name in pairs(ns.db and ns.db.made or {}) do ours[name] = true end
+    local names = {}
+    for name in pairs(Profiles()) do
+        if type(name) == "string" and not (mine and ours[name]) then names[#names + 1] = name end
+    end
+    table.sort(names)
+    return names
 end
 
 -- `base`, or `base 2`, `base 3` and so on: a name no profile has. EUI's import writes over one of the same name.
@@ -514,11 +602,59 @@ local function Import(build, name, key)
 end
 ns.ImportBuilt = Import
 
--- A look's own profile: made the first time, from the profile in use, under a name no profile has; after that, switched to.
+-- A look's new profile made live: EUI's public SaveCurrentAsProfile copies the profile in use under a name no profile has and
+-- switches to the copy (the same font, skins and styles, so no reload), then the look goes on it as on trial (Live.lua). Undone, EUI
+-- goes back to the profile from before and the copy is deleted.
+function ns.CanMakeLive()
+    local E = ns.EUI
+    return ns.CanLive() and E.SaveCurrentAsProfile and E.SwitchProfile and true or false
+end
+
+function ns.MakeLookProfile(key)
+    local E = ns.EUI
+    if InCombatLockdown() then return ns.Print("not in combat.") end
+    local name, from = ns.FreeName(ns.themes[key].name), E.GetActiveProfileName()
+    if not name then return ns.Print("no profile made: too many profiles of that name.") end
+    if ns.db.preview then ns.LiveKeep() end -- a change on trial stays with the profile it was made in
+    local ok = pcall(E.SaveCurrentAsProfile, name)
+    if ok and E.GetActiveProfileName() ~= name and Profiles()[name] ~= nil then ok = pcall(E.SwitchProfile, name) end
+    if not ok or E.GetActiveProfileName() ~= name then return ns.Print("EllesmereUI did not make the profile " .. name .. ".") end
+    ns.db.made[key] = name
+    ns.Apply() -- ours follows EUI into the new profile, with the look it is made for (ns.CheckProfile)
+    local on = ns.Live(ns.themes[key].name .. "'s new profile \"" .. name .. "\"", function()
+        local payload, why = ns.BuildProfilePayload(key)
+        return payload and payload.data.addons, why
+    end)
+    if on then
+        ns.db.preview.made = { key = key, name = name, from = from }
+    else
+        ns.Print("the profile " .. name .. " is made, as a copy of " .. tostring(from) .. ": Reapply look puts the look on it.")
+    end
+    return on
+end
+
+-- A new look profile undone (ns.LiveUndo): EUI back to the profile it was made from, the copy deleted where EUI lets an addon.
+function ns.UnmakeLookProfile(p, quiet)
+    local E, m = ns.EUI, p.made
+    local ok = Profiles()[m.from] ~= nil and pcall(E.SwitchProfile, m.from)
+    if ok and E.RefreshAllAddons then pcall(E.RefreshAllAddons, true) end
+    if ns.db.made[m.key] == m.name then ns.db.made[m.key] = nil end
+    local gone = ok and E.GetActiveProfileName() == m.from and E.DeleteProfile and pcall(E.DeleteProfile, m.name) and Profiles()[m.name] == nil
+    if gone then ns.db.byProfile[m.name] = nil end
+    ns.Apply()
+    ns.ShowLiveBar()
+    if not ok then return ns.Print("EllesmereUI did not go back to " .. tostring(m.from) .. ": the new profile stays.") end
+    if not gone then ns.Print("the profile " .. m.name .. " stays in EllesmereUI's list: delete it there if you don't want it.") end
+    if not quiet then ns.Print(m.name .. " undone: back on " .. m.from .. ".") end
+end
+
+-- A look's own profile: made the first time, from the profile in use, under a name no profile has (live where EUI lets us, else
+-- by its import); after that, switched to.
 function ns.UseLookProfile(key)
     key = ns.themes[key] and key or ns.db.theme
     local name = ns.OurProfile(key)
     if name then return ns.ChooseLook(key) end
+    if ns.CanMakeLive() then return ns.MakeLookProfile(key) end
     Import(function() return ns.BuildProfile(key) end, ns.FreeName(ns.themes[key].name), key)
 end
 function ns.ImportProfile() ns.UseLookProfile(ns.db.theme) end

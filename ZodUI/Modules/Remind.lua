@@ -179,7 +179,7 @@ ns.Every(1, function()
             else
                 entry.due = true
             end
-            ns.Alert("Reminder: " .. entry.text, { kind = "info" })
+            ns.Alert("Reminder: " .. entry.text, { kind = "info", page = "remind", now = true })
         end
     end
     if fired then
@@ -220,9 +220,7 @@ ns.AddPage({
     key = "remind", title = "Reminders", order = 41, group = "Planning", module = "remind",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Reminders module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         local body = CreateFrame("Frame", nil, f)
         body:SetAllPoints(f)
         page.body = body
@@ -277,9 +275,16 @@ ns.AddPage({
         end)
         page.remove:SetPoint("BOTTOMLEFT", 0, 0)
         page.clear = T.Button(body, "Remove the ones that rang", 200, function()
-            local list = List()
+            local list, gone = List(), {}
             for i = #list, 1, -1 do
-                if list[i].due then table.remove(list, i) end
+                if list[i].due then gone[#gone + 1] = table.remove(list, i) end
+            end
+            if #gone > 0 then
+                ns.Undo(#gone .. (#gone == 1 and " reminder removed." or " reminders removed."), function()
+                    local now = List()
+                    for _, entry in ipairs(gone) do table.insert(now, 1, entry) end
+                    Sort(now)
+                end)
             end
             page.list.selected = nil
             page:Refresh()

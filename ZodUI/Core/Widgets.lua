@@ -28,7 +28,6 @@ local FADED = 0.35
 -- What every widget can be told, and how it starts.
 local LOOK = { on = false, scale = 100, width = 220, rows = 6, alpha = 85, text = 0, title = true, border = true, accent = true,
     combat = "show", hideEmpty = true, lock = false, grow = "down" }
-ns.WIDGET_LOOK = LOOK
 -- What the numbers may be; the edit panel steps inside the same ranges, and a saved value outside them is pulled in.
 local RANGE = { scale = { 50, 200 }, width = { 140, 480 }, rows = { 1, 20 }, text = { -2, 6 }, alpha = { 0, 100 } }
 ns.WIDGET_RANGE = RANGE
@@ -606,9 +605,11 @@ local pending = false
 local Refresh = ns.Refresh
 function ns.Refresh(...)
     Refresh(...)
-    if pending or not ns.ready then return end
+    -- What the game changes waits for the look every second, above, where one that asked for a slower pace (w.every) keeps
+    -- it: chat ads alone would else have the quests worked out anew five times a second.
+    if ns.Auto() or pending or not ns.ready then return end
     pending = true
-    ns.After(0.2, function() -- as often as the window redraws itself: chat ads refresh many times a second
+    ns.After(0.2, function() -- as often as the window redraws itself
         pending = false
         ns.RenderWidgets(true)
     end)

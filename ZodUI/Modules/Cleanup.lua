@@ -94,8 +94,7 @@ function M.Items()
             if id then
                 local _, _, _, _, _, classID = C_Item.GetItemInfoInstant(id)
                 if classID == QUEST_CLASS then
-                    local get = C_Item.GetItemInfo or GetItemInfo
-                    local name = get and get(id)
+                    local name = ns.ItemInfo(id)
                     local starts
                     if c.GetContainerItemQuestInfo then
                         local q = c.GetContainerItemQuestInfo(bag, slot)
@@ -141,12 +140,18 @@ local function Ask(text, yes)
     if not (StaticPopupDialogs and StaticPopup_Show) then return end
     StaticPopupDialogs.ZODUI_CLEANUP = StaticPopupDialogs.ZODUI_CLEANUP or {
         button1 = YES or "Yes", button2 = NO or "No", timeout = 0, whileDead = true, hideOnEscape = true,
-        OnAccept = function() if M.pending then local fn = M.pending M.pending = nil fn() end end,
-        OnCancel = function() M.pending = nil end,
+        OnAccept = function(_, asked)
+            local fn = M.pending
+            if not fn or (asked and asked ~= fn) then return end
+            M.pending = nil
+            fn()
+        end,
+        -- A second question takes the place of the first, and the game then cancels the first: that is not a No to the second.
+        OnCancel = function(_, asked) if not asked or asked == M.pending then M.pending = nil end end,
     }
     StaticPopupDialogs.ZODUI_CLEANUP.text = text
     M.pending = yes
-    StaticPopup_Show("ZODUI_CLEANUP")
+    StaticPopup_Show("ZODUI_CLEANUP", nil, nil, yes)
 end
 
 function M:Pick(row)
@@ -197,9 +202,7 @@ ns.AddPage({
     key = "cleanup", title = "Quest cleanup", order = 13.5, group = "This character", module = "cleanup",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Quest cleanup module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         local h = math.floor((ns.PAGE_H - 60) / 2)

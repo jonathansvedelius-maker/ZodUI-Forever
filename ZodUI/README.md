@@ -20,11 +20,11 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 
 | Module | What it does | Starts |
 | --- | --- | --- |
-| Session & XP | XP per hour, time to the next level, quests and deaths this session, and a log of how long every level took | on |
+| Session | XP per hour, time to the next level, quests and deaths this session, and a log of how long every level took | on |
 | History | A diary with one line per day played: time, XP, quests, levels, gold and deaths, and a chart of the last two weeks | on |
-| Loot log | What you looted this session and what a merchant pays for it | on |
+| Loot | What you looted this session and what a merchant pays for it | on |
 | Loot rolls | The game's Need / Greed boxes as one stack of cards: every open roll, a timer, your buttons, and everyone's pick and roll in their class colours; marks an upgrade for you, and names the ZodUI player in your group it helps most; the winner stays a moment and the Rolls page keeps them all. `/zod rolls test` | on (off next to HolyRollForever) |
-| Gathering log | Every vein, herb and skin you gather: what it gave, where and when, what today's is worth (Auctionator's price when it has one, else a merchant's) and how much an hour; a click sets a waypoint. `/zod gather` | on |
+| Gathering | Every vein, herb and skin you gather: what it gave, where and when, what today's is worth (Auctionator's price when it has one, else a merchant's) and how much an hour; a click sets a waypoint. `/zod gather` | on |
 | Dungeon runs | Times every dungeon and raid visit and keeps its XP, gold and deaths; back in within five minutes continues the run; remembers who you ran with (tooltips, invites, whispers, `/zod runs note`) | on |
 | Gold | Gold per character, a day-by-day ledger, and where the gold came from: loot, quests, merchants, mail and more | on |
 | Characters | Level, zone, rested XP and when it is full, gold, professions, profession cooldowns (with a notice when one becomes ready while you play), hearthstone and lockouts of every character | on |
@@ -71,7 +71,7 @@ ZodUI runs on its own. Two parts need another addon and do nothing without it; t
 | Guild loans | Who you lent gold to and who you owe; shared with guild members who run ZodUI, who agree to each loan and to it being paid back. `/zod loans` | on |
 | Pet coach | For hunters: mood, loyalty, food, training points and XP on Home; notices; a key that feeds the pet; your stabled pets and which foods each eats (tooltips, `/zod pet`) | on |
 | Guild crafters | Who in your guild knows a recipe, online first: `/zod crafters` and a shift-clicked recipe; ZodUI in the guild answers with their characters who know it, alts too | on |
-| Loot shout | Says your purple and better loot in guild chat with its link, and green or blue upgrades for you (with Forever Leveling BiS); at most one line a minute. `/zod shout test` | on |
+| Loot shout | Says your purple and better loot in guild chat with its link, once you choose it on the Welcome page; also green or blue upgrades for you if you switch that on. At most one line a minute. `/zod shout test` | on |
 | Raid planner | Calendar events for two weeks with a notice before each; who of your characters is saved or free for each dungeon and raid; who to ask along from the people you ran with; who came to your raids and what was won. `/zod raids` | on |
 | Leveling coach | XP per played hour; when you reach the next level, your level goal and 60; your best zones; when each character is fully rested; the level your quest log takes you to. `/zod coach` | on |
 | Story | Your character's life day by day: levels, first visits, dungeons and who came along, deaths, good finds, new standings. `/zod story`, `/zod story export` | on |
@@ -156,9 +156,14 @@ The minimap button opens the window (right-click: Settings). ZodUI is also in th
 
 ## Development
 
-The addon runs outside the game in two ways. Both use the Lua VM that `npm ci` in `tools` installs.
+The addon runs outside the game in two ways. Both can use the Lua VM that `npm ci` in `tools` installs.
 
-**Tests.** `node tools/run.js` loads the files the `.toc` lists against a stub of the WoW API and plays through a session. The stub is strict: a widget has only the methods and scripts its kind has in the game, so a typo or a method on the wrong kind of widget fails there.
+**Tests.** `node tools/run.js` loads the files the `.toc` lists against a stub of the WoW API and runs every test; `node Ellesmere/tools/run.js` does the same for ZodUI_Ellesmere. `tools/publish.ps1` runs both and publishes nothing when one fails.
+
+- `tools/test.lua` plays through one session from top to bottom, each part on top of the last.
+- Each file in `tools/tests` starts ZodUI afresh as often as it likes (`login()`, in `_world.lua`), so it can be run alone: `node tools/run.js kept`. New tests go there. `kept.lua` guards the saved data: any list ZodUI trims needs a check that the newest stays.
+- The stub is strict: a widget has only the methods and scripts its kind has in the game, and an event or global nobody knows fails the run. If the game does have it, add it to `EVENTS` or `W.absent` in `tools/stub.lua`.
+- With [LuaJIT](https://luajit.org) on the PATH, or its path in `LUAJIT`, the tests run there in seconds; without it they run in the VM from npm, in a minute or two.
 
 **Dungeon guide routes.** The guide's lines follow the corridors because `tools/trace_routes.py` traced them on ForeverDungeonJournal's copies of the dungeon maps (the same pictures the guide shows): the map's sharpest edges are its walls, what reaches the picture's border without crossing one is the parchment outside, and the way between two steps is the cheapest one inside, kept to the middle of the corridors. It writes `ns.GUIDE_TRACED` at the end of `Modules/GuideData.lua` and a picture of every floor with its lines to look over. After changing a route: `node tools/dumpguides.js > guides.json`, then `python -I tools/trace_routes.py guides.json "<WoW>/_forever_/Interface/AddOns/ForeverDungeonJournal/Media" <folder for the pictures>` (needs Pillow, numpy, scipy and scikit-image).
 

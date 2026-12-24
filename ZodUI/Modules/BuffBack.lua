@@ -166,10 +166,21 @@ local function Build()
     Place()
 end
 
+-- The ways the game may take a name: "Bob-Smith" and, where names have surnames, "Bob Smith". A form it does not know
+-- finds no one and changes nothing, so both can be tried.
+local function Forms(name)
+    local text = ns.NameText(name)
+    return text ~= name and { name, text } or { name }
+end
+
 -- The macro for a name: a group member can be cast on by name; anyone else is targeted for the cast.
 local function Macro(spell, name, grouped)
-    if grouped then return ("/cast [@%s] %s"):format(name, spell) end
-    return ("/target %s\n/cast %s\n/targetlasttarget"):format(name, spell)
+    local forms = Forms(name)
+    if grouped then
+        if #forms == 1 then return ("/cast [@%s] %s"):format(name, spell) end
+        return ("/cast [@%s,exists][@%s,exists] %s"):format(forms[1], forms[2], spell)
+    end
+    return ("/target %s\n/cast %s\n/targetlasttarget"):format(table.concat(forms, "\n/target "), spell)
 end
 
 function M:Offer(name, spell, gotName, grouped, icon)
@@ -179,7 +190,7 @@ function M:Offer(name, spell, gotName, grouped, icon)
     button:SetAttribute("type1", "macro")
     button:SetAttribute("macrotext1", Macro(spell, name, grouped))
     button.icon:SetTexture(icon or "Interface\\Icons\\Spell_Holy_WordFortitude")
-    local short = Ambiguate and Ambiguate(name, "short") or name
+    local short = ns.ShortName(name)
     button.text:SetText(("Give %s %s"):format(short, spell))
     button.sub:SetText(gotName and ("for their " .. gotName) or "")
     until_ = GetTime() + SHOWN_FOR
@@ -203,20 +214,13 @@ end
 -- Being buffed
 ---------------------------------------------------------------------------
 
-local function FullName(unit)
-    local name, realm = UnitName(unit)
-    name, realm = ns.Plain(name), ns.Plain(realm)
-    if type(name) ~= "string" or name == "" then return nil end
-    return (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
-end
-
 function M:Buffed(aura)
     local unit, gotName = ns.Plain(aura.sourceUnit), ns.Plain(aura.name)
     if type(unit) ~= "string" or not Received(gotName) then return end
     if Is(UnitIsUnit, unit, "player") or not Is(UnitIsPlayer, unit) then return end
     local grouped = Is(UnitInParty, unit) or Is(UnitInRaid, unit)
     if grouped and not self.db.group then return end
-    local name = FullName(unit)
+    local name = ns.UnitKey(unit)
     if not name then return end
     if done[name] and GetTime() - done[name] < AGAIN_AFTER then return end
     local buff, spell = self:Pick(unit)
@@ -259,7 +263,7 @@ ns.Every(1, function()
 end, M)
 
 function M:Test()
-    if not self.enabled then ns.Print("Buff back is off. /zod buffback on switches it on.") return end
+    if not ns.NeedsOn(self) then return end
     local buff, spell = self:Pick(nil)
     if not buff then -- a sample shows even before the buff is learnt
         local _, class = ns.MyClass()

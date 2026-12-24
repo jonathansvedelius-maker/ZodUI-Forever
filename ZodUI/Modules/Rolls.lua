@@ -69,6 +69,7 @@ end
 
 local function Short(name)
     if not name then return "?" end
+    if ns.HasSurnames() then return ns.ShortName(name) end
     if Ambiguate then
         local ok, short = pcall(Ambiguate, name, "short")
         if ok and short then name = short end
@@ -83,7 +84,7 @@ local function Same(a, b)
     return b:sub(1, #a + 1) == a .. " "
 end
 
-local function Me() return Short(ns.MyName()) end
+local function Me() return Short(ns.MyFullName()) end
 
 local function ClassOf(name)
     if Same(name, Me()) then return select(2, ns.MyClass()) end
@@ -91,7 +92,7 @@ local function ClassOf(name)
     local n = raid and (GetNumGroupMembers and GetNumGroupMembers() or 0) or 4
     for i = 1, n do
         local unit = (raid and "raid" or "party") .. i
-        local who = ns.Plain(UnitName(unit))
+        local who = ns.UnitKey(unit)
         if who and Same(Short(who), name) then return ns.Plain(select(2, UnitClass(unit))) end
     end
 end
@@ -108,10 +109,51 @@ local function ItemKey(link)
     return link and (link:match("|H(item:[^|]+)|h") or link)
 end
 
-local function Find(link)
-    local key = ItemKey(link)
+-- The open roll a line is about. Two of the same item can be up at once, and the line does not say which: fits(r)
+-- picks the one the line can belong to, else the first.
+local function Find(link, fits)
+    local key, first = ItemKey(link), nil
     for _, r in ipairs(rolls) do
-        if not r.done and r.key == key then return r end
+        if not r.done and r.key == key then
+            if not fits or fits(r) then return r end
+            first = first or r
+        end
+    end
+    return first
+end
+
+local function Entry(r, name)
+    for _, p in ipairs(r.players) do
+        if Same(p.name, name) then return p end
+    end
+end
+
+local function BestRoll(r)
+    local best
+    for _, p in ipairs(r.players) do
+        if p.roll and (not best or p.roll > best) then best = p.roll end
+    end
+    return best
+end
+
+-- Whether a line of this kind can be about `r`: a pick by someone who has none there yet, a number for their pick,
+-- a win by whoever rolled highest.
+local function Fits(rule, name, number)
+    if rule.what == "pick" then
+        return function(r)
+            local p = Entry(r, name)
+            return not (p and p.choice) and (not r.mine or r.mine == rule.choice or not Same(name, Me()))
+        end
+    elseif rule.what == "roll" then
+        return function(r)
+            local p = Entry(r, name)
+            return p and p.choice == rule.choice and not p.roll
+        end
+    elseif rule.what == "won" then
+        return function(r)
+            local p = Entry(r, name)
+            return p and p.roll and p.roll == BestRoll(r)
+        end
     end
 end
 
@@ -119,11 +161,8 @@ local function New(id, link, seconds)
     local r = { id = id, link = link, key = ItemKey(link), players = {}, started = GetTime(), total = seconds or 0 }
     r.name = link and link:match("|h%[(.-)%]|h") or "Item"
     r.itemId = link and tonumber(link:match("item:(%d+)"))
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if get and link then
-        local _, _, quality, _, _, _, _, _, _, icon = get(link)
-        r.quality, r.icon = quality, icon
-    end
+    local _, _, quality, _, _, _, _, _, _, icon = ns.ItemInfo(link)
+    r.quality, r.icon = quality, icon
     rolls[#rolls + 1] = r
     return r
 end
@@ -172,6 +211,7 @@ local function Sorted(r)
 end
 
 -- A finished roll goes to the Rolls page.
+M.KEEP = KEEP
 local function Keep(r)
     if r.test then return end
     local list = ns.db.rolls or {}
@@ -282,7 +322,7 @@ function M:Line(msg)
     rules = rules or Rules()
     local rule, link, name, number = Read(msg)
     if not rule then return end
-    local r = Find(link)
+    local r = Find(link, Fits(rule, name, number))
     if not r then
         if rule.what ~= "pick" then return end -- a result for a roll this window never saw
         r = New(nil, link, 0) -- someone else's roll you could not join: watched, without buttons
@@ -579,8 +619,6 @@ local function Snapshot(why)
     table.insert(list, 1, s)
     while #list > TRACE_KEEP do table.remove(list) end
 end
-
-M.Snapshot = Snapshot
 
 local function Trace(why)
     ns.Guard("rolls trace", Snapshot, why)
@@ -1055,12 +1093,10 @@ function M:Card()
 end
 
 ns.AddPage({
-    key = "rolls", title = "Rolls", order = 16, group = "This character", module = "rolls",
+    key = "rolls", title = "Loot rolls", order = 16, group = "This character", module = "rolls",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Loot rolls module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.total = T.Text(f, "GameFontNormal")
         page.total:SetPoint("TOPLEFT", 0, -4)
         local top = math.floor((ns.PAGE_H - 70) * 0.58)

@@ -13,6 +13,7 @@ local M = ns:NewModule("groups", {
     title = "Group match",
     desc = "A notice when a group in the public channels needs your role for a dungeon at your level. Their name in chat is a link to whisper them.",
     defaults = { enabled = true, tank = false, heal = false, dps = true, below = 2, solo = true, keep = "auto" },
+    firstRun = { keep = "off" }, -- sets your group role only when you choose it (the Welcome page)
     options = {
         { type = "check", key = "tank", label = "I tank" },
         { type = "check", key = "heal", label = "I heal" },
@@ -29,9 +30,7 @@ local SAME = 600 -- the same person and dungeon once in ten minutes
 local GAP = 20 -- and at most one notice in this many seconds
 local told, lastAt = {}, nil
 
-local function Short(name)
-    return type(name) == "string" and (name:match("^[^%-]+") or name) or "?"
-end
+local Short = ns.ShortName
 
 local function PlayerLink(name)
     return "|Hplayer:" .. name .. "|h[" .. Short(name) .. "]|h"
@@ -69,9 +68,9 @@ local function QuestsThere(d)
 end
 
 -- Whether a line asks for me; tells me when it does. Returns the notice text.
-function M:Check(text, author)
+function M:Check(text, author, guid)
     if type(author) ~= "string" or (issecretvalue and (issecretvalue(author) or issecretvalue(text))) then return nil end
-    if Short(author) == (UnitName and ns.MyName()) then return nil end
+    if ns.IsMe(author, guid) then return nil end
     if self.db.solo and IsInGroup and IsInGroup() then return nil end
     local level = UnitLevel and ns.Level() or 1
     local ad = ns.Ads.Parse(text, level)
@@ -87,14 +86,14 @@ function M:Check(text, author)
     local quests = QuestsThere(d)
     local msg = Short(author) .. " looks for " .. (roles ~= "" and ("a " .. roles) or "more") .. " for " .. d.name
         .. (quests > 0 and (" (" .. quests .. (quests == 1 and " quest" or " quests") .. " to do there)") or "") .. "."
-    ns.Alert(msg)
+    ns.Alert(msg, { now = true })
     print("  " .. PlayerLink(author) .. ": " .. text)
     return msg
 end
 
-M:On("CHAT_MSG_CHANNEL", function(self, _, text, author, _, _, _, _, zone)
+M:On("CHAT_MSG_CHANNEL", function(self, _, text, author, _, _, _, _, zone, _, _, _, _, guid)
     if type(zone) == "number" and zone == 0 then return end
-    self:Check(text, author)
+    self:Check(text, author, guid)
 end)
 
 local ROLE = { tank = "TANK", heal = "HEALER", dps = "DAMAGER" }

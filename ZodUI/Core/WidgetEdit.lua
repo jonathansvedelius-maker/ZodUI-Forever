@@ -178,12 +178,19 @@ local function Panel(w)
                 return 1
             end
             local function Show() b.label:SetText(opt.choices[Index()][2]) end
-            b = T.Button(holder, "", 140, function()
-                Changed(w, opt, opt.choices[Index() % #opt.choices + 1][1])
-                Show()
+            b = T.Button(holder, "", 140, function(self)
+                if #opt.choices <= 2 then
+                    Changed(w, opt, opt.choices[Index() % #opt.choices + 1][1])
+                    Show()
+                    return
+                end
+                T.Menu(self, opt.choices, db[opt.key], function(value)
+                    Changed(w, opt, value)
+                    Show()
+                end)
             end)
             b:SetPoint("TOPLEFT", EW - 140, -y)
-            b.tip = "Click to change"
+            b.tip = #opt.choices > 2 and "Click to choose" or "Click to change"
             Sync(Show)
             y = y + 26
         end
@@ -493,8 +500,6 @@ local function Find(text)
         if w.title:lower():sub(1, #text) == text then return w end
     end
 end
-
-ns.pluginCommands = ns.pluginCommands or {}
 
 ns.pluginCommands.edit = function(rest)
     rest = (rest or ""):gsub("^%s+", ""):gsub("%s+$", "")

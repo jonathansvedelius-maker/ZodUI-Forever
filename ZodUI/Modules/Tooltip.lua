@@ -54,18 +54,16 @@ local function Item(tip, data)
     end
     if M.db.junk then
         local vendor = ns.modules.vendor
-        local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-        if vendor and vendor.enabled and vendor.db.sellJunk and get then
-            local _, _, quality, _, _, _, _, _, _, _, price = get(id)
+        if vendor and vendor.enabled and vendor.db.sellJunk then
+            local _, _, quality, _, _, _, _, _, _, _, price = ns.ItemInfo(id)
             local quests = ns.modules.questitems
             if quality == 0 and (price or 0) > 0 and not (quests and quests:Keeps(id)) then
                 tip:AddLine("ZodUI sells this at the next merchant.", 0.6, 0.6, 0.6)
             end
         end
     end
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if M.db.ilvl and get then
-        local _, _, _, level, _, _, _, _, equip = get(id)
+    if M.db.ilvl then
+        local _, _, _, level, _, _, _, _, equip = ns.ItemInfo(id)
         if level and level > 0 and type(equip) == "string" and equip ~= "" then
             tip:AddDoubleLine("Item level", tostring(level), 0.6, 0.6, 0.6, 1, 1, 1)
         end

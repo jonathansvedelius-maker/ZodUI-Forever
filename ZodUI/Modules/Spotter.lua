@@ -15,7 +15,8 @@ local ADDON, ns = ...
 -- it owns those settings (each would undo the other's every second), and this lights up only
 -- what Glimmer has switched off, so one object never gets two glows.
 
-local M = ns:NewModule("spotter", {
+local M -- named first: the note under its settings asks it
+M = ns:NewModule("spotter", {
     title = "Object glow",
     desc = "A pillar of light rises from quest objects (gold) and chests (blue) near you, so you don't walk past them. Other objects get the game's small icon.",
     conflicts = { "NaowhForever_QoL" },

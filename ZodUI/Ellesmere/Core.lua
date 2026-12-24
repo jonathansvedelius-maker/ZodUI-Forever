@@ -49,10 +49,21 @@ ns.DEFAULTS = {
     -- the name, the elite and rare marks. platesBackup: each EUI profile's nameplates from before the gallery first changed them.
     plates = { style = "look", level = true, elite = true, scale = 100 }, -- scale: the enemy plates' size in percent
     platesBackup = {},
+    -- The look a little different on this profile (Look, Tune; Profile.lua): corner, border, color, bar; nil is the look's own
+    tune = { where = { uf = true, plates = true, raid = true } },
+    -- Kept for every profile: your own nameplate styles (Plates.lua), the rules by where you are (Situations.lua), the
+    -- snapshots of single modules and which modules the next one takes (Snapshots.lua)
+    myPlates = {},
+    myPlatesNext = 0,
+    situations = { on = false, tell = true, rules = {
+        dungeon = { profile = "keep", plates = "keep" }, raid = { profile = "keep", plates = "keep" },
+        pvp = { profile = "keep", plates = "keep" }, world = { profile = "keep", plates = "keep" } } },
+    snapshots = {},
+    snapWhich = { uf = false, raid = true, plates = true },
 }
 -- What a profile's copy leaves out: the copies themselves, and the profiles we made, which are everyone's.
 local KEPT = { byProfile = true, profile = true, version = true, made = true, haloOutline = true, plates = true, platesBackup = true,
-    preview = true }
+    preview = true, myPlates = true, myPlatesNext = true, situations = true, snapshots = true, snapWhich = true }
 
 -- A value the game keeps to itself counts as not known.
 function ns.Known(v)
@@ -145,6 +156,7 @@ function ns.LoadDB()
     Gone(ns.db)
     for _, t in pairs(ns.db.byProfile) do Gone(t) end
     ns.db.made.signal, ns.db.made.linear = nil, nil -- their EllesmereUI profiles stay, as any profile of yours, until you delete them
+    ns.LoadMyPlates()
 end
 
 -- A copy of the settings, without what is kept for other profiles.
@@ -301,14 +313,14 @@ SlashCmdList.ZODUIELLESMERE = function(msg)
     local look = msg:match("^look%s*(%a*)$") or (ns.themes[msg] and msg) or (msg == "ashen light" and "ashen")
     if look then
         if look == "" then look = ({ ashen = "halo", halo = "enamel", enamel = "tww" })[ns.db.theme] or "ashen" end -- the next one
-        if not ns.themes[look] then return ns.Print("looks: ashen, halo, enamel, tww.") end
+        if not ns.themes[look] then return ns.Print("looks: " .. table.concat(ns.LookKeys(), ", ") .. ".") end
         ns.ChooseLook(look)
         return ns.Print("the look is " .. ns.Theme().name .. ". /zodeui look switches to the next.")
     end
     local made = msg:match("^profile%s+(%a+)$") -- /zodeui profile enamel: the look's own EllesmereUI profile, made, or made again
     -- from itself with the look's latest settings (Profile.lua, UpdateLookProfile)
     if made then
-        if not ns.themes[made] then return ns.Print("looks: ashen, halo, enamel, tww.") end
+        if not ns.themes[made] then return ns.Print("looks: " .. table.concat(ns.LookKeys(), ", ") .. ".") end
         if InCombatLockdown() then return ns.Print("not in combat.") end
         return ns.UpdateLookProfile(made)
     end

@@ -135,7 +135,13 @@ local function ScanQuests()
         if id and C_QuestLog.IsComplete(id) then
             seen[id] = true
             if not doneQuests[id] and not first and M.db.questDone then
-                ns.Alert("Quest done: " .. (info.title or "a quest") .. ". Hand it in.")
+                -- A click pins the hand-in, when the quest overview knows it.
+                ns.Alert("Quest done: " .. (info.title or "a quest") .. ". Hand it in.", { hint = "Click: a waypoint to the hand-in.",
+                    click = function()
+                        local quests = ns.modules.questplan
+                        if quests and quests.enabled and quests:PinHandIn(id) then return end
+                        ns.Print("no known place to hand that in.")
+                    end })
             end
         end
     end
@@ -191,15 +197,22 @@ function M:OnEnable()
     end)
 end
 
+-- What a click on "ready to hand in" does: a waypoint to the nearest hand-in, else the quest overview says what it knows.
+local function ReadyPlace()
+    local quests = ns.modules.questplan
+    if quests and quests.enabled and quests:PinHandIn() then return end
+    ns.Print("no known place to hand them in." .. (ns.AddOnLoaded("QuestieDB") and "" or " With the QuestieDB addon ZodUI knows more places."))
+end
+
 function M:Hints(add)
     local d = ns.Durability()
     if d and d * 100 < self.db.durabilityAt then add("Repair: your gear is at " .. math.floor(d * 100) .. "%", 85) end
     local free, total = ns.BagSlots()
     if total > 0 and free <= math.max(self.db.bagsAt, 2) then
-        add(free == 0 and "Bags full: sell or bank something" or ("Bags nearly full: " .. free .. " free"), 80)
+        add(free == 0 and "Bags full: sell or bank something" or ("Bags nearly full: " .. free .. " free"), 80, "items")
     end
     local done = 0
     for _ in pairs(doneQuests or {}) do done = done + 1 end
-    if done > 0 then add(done .. (done == 1 and " quest is" or " quests are") .. " ready to hand in", 70) end
+    if done > 0 then add(done .. (done == 1 and " quest is" or " quests are") .. " ready to hand in", 70, ReadyPlace) end
     if HasNewMail and HasNewMail() then add("Mail is waiting", 45) end
 end

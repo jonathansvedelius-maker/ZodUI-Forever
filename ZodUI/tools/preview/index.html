@@ -268,6 +268,7 @@ kbd { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; backgro
     const H = window.H = {
         state, saved: store.vars || "", savedQuests: store.quests || "", w: 1024, h: 768,
 
+        adopt(id, parent) { (els[parent] || ui).appendChild(els[id]); },
         create(id, parent, kind, z) {
             const el = document.createElement("div");
             el.className = kind;

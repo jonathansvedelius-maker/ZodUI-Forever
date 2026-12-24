@@ -49,15 +49,30 @@ function ns.PerfLines(prof, seconds)
     return lines, rows
 end
 
+-- The slowest frame and what ran in it, or nil.
+function ns.WorstFrameLine(worst)
+    if not worst or worst.ms <= 0 then return nil end
+    local parts = {}
+    for label, ms in pairs(worst.parts) do parts[#parts + 1] = { label, ms } end
+    table.sort(parts, function(a, b)
+        if a[2] ~= b[2] then return a[2] > b[2] end
+        return a[1] < b[1]
+    end)
+    local said = {}
+    for i = 1, math.min(4, #parts) do said[i] = parts[i][1] .. " " .. Ms(parts[i][2]) end
+    return "Worst frame: " .. Ms(worst.ms) .. " (" .. table.concat(said, ", ") .. (#parts > 4 and (", " .. (#parts - 4) .. " more") or "") .. ")"
+end
+
 local function Show(prof)
     local lines = ns.PerfLines(prof, GetTime() - started)
     ns.Print(lines[1])
     for i = 2, #lines do print("  " .. lines[i]) end
+    local worst = ns.WorstFrameLine(ns.WorstFrame())
+    if worst then print("  " .. worst) end
     local mem = Memory()
     if mem then print("  Memory: " .. Kb(mem) .. (startMem and (" (" .. (mem >= startMem and "+" or "-") .. Kb(math.abs(mem - startMem)) .. " since start)") or "")) end
 end
 
-ns.pluginCommands = ns.pluginCommands or {}
 ns.pluginCommands.perf = function(arg)
     local word = (arg or ""):lower():match("^%s*(%S*)")
     local prof = ns.Profiling()

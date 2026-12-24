@@ -23,10 +23,24 @@ local function List()
     return ns.chardb.deaths
 end
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
+-- From which level this character's deaths are known: Milestones counts "levels without dying" from there. The level
+-- it had when this module first ran, or, for one from before that was kept, just under the first level ZodUI timed.
+function M:OnEnable()
+    if ns.chardb.deathsFrom then return end
+    local from = ns.Level() or 1
+    for level in pairs(ns.chardb.deathsFrom == nil and ns.chardb.levels or {}) do -- false: it was off for a while
+        if type(level) == "number" and level - 1 < from then from = level - 1 end
+    end
+    ns.chardb.deathsFrom = math.max(1, from)
 end
+
+-- What happens while it is off is not known, also when it was off already at login.
+function M:OnDisable() ns.chardb.deathsFrom = false end
+ns.On("PLAYER_ENTERING_WORLD", function()
+    if not M.enabled then M:OnDisable() end
+end)
+
+local Plain = ns.Plain
 
 -- Yards from you to your corpse, when both are on the map you stand on.
 function M.CorpseYards()
@@ -53,7 +67,8 @@ M:On("CONFIRM_XP_LOSS", function(self)
         or "25% durability on your gear (no sickness up to level 10)"
     local yards = M.CorpseYards()
     ns.Alert("The spirit healer costs " .. cost .. "."
-        .. (yards and (" Your corpse is " .. yards .. " yards away" .. (yards <= 200 and ": walking back is free." or ".")) or ""))
+        .. (yards and (" Your corpse is " .. yards .. " yards away" .. (yards <= 200 and ": walking back is free." or ".")) or ""),
+        { now = true })
 end)
 
 -- Hardcore: the game names everyone who dies; kept for all characters.
@@ -70,7 +85,7 @@ M:On("HARDCORE_DEATHS", function(self, _, name)
     local list = HardcoreList()
     table.insert(list, 1, { name = name, at = time() })
     while #list > HC_KEEP do table.remove(list) end
-    if self.db.hardcore then ns.Alert("Hardcore: " .. name .. " has died.", { kind = "error" }) end
+    if self.db.hardcore then ns.Alert("Hardcore: " .. name .. " has died.", { kind = "error", page = "deaths" }) end
     ns.Refresh()
 end)
 
@@ -81,7 +96,6 @@ local function HardcoreToday()
     end
     return n
 end
-M.HardcoreToday = HardcoreToday
 
 M:On("PLAYER_DEAD", function()
     local zone = GetRealZoneText and GetRealZoneText() or ""
@@ -117,7 +131,7 @@ function M:Card()
     end
     local lines = {
         { "Today", today },
-        { "In all", #list },
+        { #list >= KEEP and "The last" or "In all", #list },
         { "Last", Where(list[1]) },
     }
     local hc = HardcoreToday()
@@ -129,9 +143,7 @@ ns.AddPage({
     key = "deaths", title = "Deaths", order = 16, group = "This character", module = "deaths",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Deaths module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         page.list = T.Table(f, { { "When", 160 }, { "Level", 60, "RIGHT" }, { "Where", w - 240 } }, w, ns.PAGE_H - 26)

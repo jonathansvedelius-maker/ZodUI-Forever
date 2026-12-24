@@ -5,7 +5,7 @@ local T = ns.T
 -- Like the session it carries over a /reload or a quick relog.
 
 local M = ns:NewModule("loot", {
-    title = "Loot log",
+    title = "Loot",
     desc = "Lists the items you looted this session, how many, and what they are worth at a merchant.",
     defaults = { enabled = true, minQuality = 0, alert = 3 },
     options = {
@@ -21,7 +21,8 @@ local RESUME = 600
 local QUALITY_HEX = { [0] = "ff9d9d9d", "ffffffff", "ff1eff00", "ff0070dd", "ffa335ee", "ffff8000" }
 local HEX_QUALITY = {}
 for q, hex in pairs(QUALITY_HEX) do HEX_QUALITY[hex] = q end
-local FINDS = 50 -- green and better items kept across sessions
+local FINDS = 50 -- green and blue items kept across sessions
+local PURPLES = 200 -- and purple or better ones, on their own: the week's numbers and the milestones count them
 local log
 local patterns
 local showFinds = false
@@ -91,10 +92,37 @@ ns.Every(10, function()
     if log then log.last = time() end
 end, M)
 
+-- Lets the oldest finds go, purples and the rest each by their own number: green ones never push out a purple one.
+local function Trim(finds, purple)
+    local n = 0
+    for i = 1, #finds do
+        if ((finds[i].q or 0) >= 4) == purple then n = n + 1 end
+    end
+    for i = #finds, 1, -1 do
+        if n <= (purple and PURPLES or FINDS) then return end
+        if ((finds[i].q or 0) >= 4) == purple then
+            table.remove(finds, i)
+            n = n - 1
+        end
+    end
+end
+
+-- What you take from a letter or buy comes with the same line as a quest reward, but it is not found.
+local LINGER = 2 -- seconds: the last lines come after the window closed
+local taking = 0 -- until when; math.huge while a mailbox or a shop is open
+local function Opened() taking = math.huge end
+local function Closed()
+    if taking == math.huge then taking = GetTime() + LINGER end
+end
+M:On("MAIL_SHOW", Opened)
+M:On("MAIL_CLOSED", Closed)
+M:On("MERCHANT_SHOW", Opened)
+M:On("MERCHANT_CLOSED", Closed)
+
 M:On("CHAT_MSG_LOOT", function(_, _, msg)
     -- The link's colour tells the quality before the game has the item's details.
-    local link, id, quality, count = M.Parse(msg)
-    if not link then return end
+    local link, id, quality, count, kind = M.Parse(msg)
+    if not link or kind == "created" or (kind == "pushed" and GetTime() < taking) then return end
     local entry = log.items[id]
     if not entry then
         entry = { name = link:match("|h%[(.-)%]|h") or ("Item " .. id), count = 0 }
@@ -107,10 +135,10 @@ M:On("CHAT_MSG_LOOT", function(_, _, msg)
             local finds = ns.chardb.finds
             table.insert(finds, 1, { at = time(), id = id, name = entry.name, q = quality,
                 where = GetRealZoneText and GetRealZoneText() or "" })
-            while #finds > FINDS do table.remove(finds) end
+            Trim(finds, quality >= 4)
         end
         local at = M.db.alert or 0
-        if at > 0 and quality >= at then ns.Alert("Loot: |c" .. QUALITY_HEX[quality] .. entry.name .. "|r") end
+        if at > 0 and quality >= at then ns.Alert("Loot: |c" .. QUALITY_HEX[quality] .. entry.name .. "|r", { page = "loot" }) end
     end
     ns.Refresh()
 end)
@@ -118,9 +146,7 @@ end)
 -- Quality and merchant price, filled in when the game knows the item.
 local function Info(id, entry)
     if entry.quality and entry.price then return end
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if not get then return end
-    local _, _, quality, _, _, _, _, _, _, _, price = get(id)
+    local _, _, quality, _, _, _, _, _, _, _, price = ns.ItemInfo(id)
     if quality then entry.quality, entry.price = quality, price or 0 end
 end
 
@@ -164,19 +190,17 @@ ns.AddPage({
     key = "loot", title = "Loot", order = 15, group = "This character", module = "loot",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Loot log module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.total = T.Text(f, "GameFontNormal")
-        page.total:SetPoint("TOPLEFT", 0, -4)
+        page.total:SetPoint("TOPLEFT", 0, -34)
         page.list = T.Table(f, { { "Item", w - 380 }, { "Count", 70, "RIGHT" }, { "Each", 150, "RIGHT" }, { "Worth", 150, "RIGHT" } },
-            w, ns.PAGE_H - 62)
-        page.list:SetPoint("TOPLEFT", 0, -28)
+            w, ns.PAGE_H - 90)
+        page.list:SetPoint("TOPLEFT", 0, -56)
         page.list.itemOf = function(d) return d.name end -- Alt-click: Codex Forever
         page.list.linkOf = function(d) return d.id and ("item:" .. d.id) end -- its tooltip, and shift-click links it
         page.search = T.Edit(f, 180, 24)
         page.search.clearOnEscape = true
-        page.search:SetPoint("TOPLEFT", w - 180, 0)
+        page.search:SetPoint("TOPLEFT", 0, 0)
         page.search.edit:SetMaxLetters(30)
         page.search.hint = T.Text(page.search, "GameFontHighlightSmall", T.MUTED)
         page.search.hint:SetPoint("LEFT", 8, 0)
@@ -194,14 +218,14 @@ ns.AddPage({
         page.clear:SetPoint("BOTTOMLEFT", 0, 0)
         page.clear.confirm = "Sure? Click again"
         showFinds = M.db.showFinds or false -- kept across /reload
-        page.mode = T.Button(f, "Best finds", 120, function()
-            showFinds = not showFinds
-            M.db.showFinds = showFinds or nil
+        page.mode = T.Tabs(f, { { false, "This session" }, { true, "Best finds", "Green and better, from every session." } }, 100, function(v)
+            showFinds = v
+            M.db.showFinds = v or nil
             page:Refresh()
         end)
-        page.mode:SetPoint("BOTTOMLEFT", 146, 0) -- placed in Refresh: beside Clear, or first when Clear is hidden
-        page.finds = T.Table(f, { { "Item", w - 330 }, { "When", 140 }, { "Where", 190 } }, w, ns.PAGE_H - 62)
-        page.finds:SetPoint("TOPLEFT", 0, -28)
+        page.mode:SetPoint("TOPRIGHT", 0, 0)
+        page.finds = T.Table(f, { { "Item", w - 330 }, { "When", 140 }, { "Where", 190 } }, w, ns.PAGE_H - 90)
+        page.finds:SetPoint("TOPLEFT", 0, -56)
         page.finds.itemOf = function(d) return d.name end
         page.finds.linkOf = function(d) return d.id and ("item:" .. d.id) end
     end,
@@ -216,11 +240,8 @@ ns.AddPage({
         page.finds:SetShown(on and showFinds)
         page.list:SetShown(on and not showFinds)
         page.clear:SetShown(on and not showFinds)
-        page.mode:ClearAllPoints()
-        page.mode:SetPoint("BOTTOMLEFT", showFinds and 0 or 146, 0)
         if not on then return end
-        page.mode.label:SetText(showFinds and "This session" or "Best finds")
-        page.mode.tip = showFinds and "Now: the best finds of every session. Click for this session's loot." or "Now: this session's loot. Click for the best finds of every session."
+        page.mode:Pick(showFinds)
         if showFinds then
             local rows = {}
             for _, find in ipairs(ns.chardb.finds or {}) do
@@ -246,6 +267,6 @@ ns.AddPage({
             .. " |cffffffffat a merchant|r" .. ((long >= 600 and value > 0) and ("|cff999999, " .. "|r" .. ns.Money(value / long * 3600, true)
             .. " |cffffffffan hour|r") or "") .. ns.Codex.Hint())
         page.list:SetRows(rows, filter ~= "" and "Nothing looted matches." or pieces == 0 and "What you loot from now on is listed here."
-            or "Nothing of that quality yet. Settings > Loot log changes what is listed.")
+            or "Nothing of that quality yet. Settings > Loot changes what is listed.")
     end,
 })

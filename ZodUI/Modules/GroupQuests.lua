@@ -23,7 +23,7 @@ local PER = 7          -- quests in one message (the rest of its ten fields: par
 local PARTS = 4        -- messages for one log at most: 28 quests
 local QUIET = 5        -- seconds between two tellings of your log
 local theirs = {}      -- short name -> { level, quests = { [id] = done }, at }
-local lastSig, telling, lastTold
+local lastSig, telling, forced, lastTold
 
 local function Num(s, lo, hi)
     local n = s ~= nil and tonumber(s) or nil
@@ -99,14 +99,16 @@ end
 
 -- Tells your log soon, once, however many changes come in a row.
 local function TellSoon(force)
+    forced = forced or force -- someone new needs it all, also when a telling is on its way already
     if telling then return end
     telling = true
     local wait = QUIET
     local now = GetTime and GetTime() or 0
     if lastTold and now - lastTold < QUIET then wait = QUIET - (now - lastTold) + 0.1 end
     ns.After(force and 1 or wait, function()
-        telling = false
-        if M.enabled then M.Tell(force) end
+        local all = forced
+        telling, forced = false, nil
+        if M.enabled then M.Tell(all) end
     end)
 end
 
@@ -151,7 +153,7 @@ M:On("GROUP_ROSTER_UPDATE", function(self)
         return
     end
     for name in pairs(theirs) do
-        if UnitInParty and not UnitInParty(name) and not (UnitInRaid and UnitInRaid(name)) then theirs[name] = nil end
+        if not ns.InGroup(name) then theirs[name] = nil end
     end
     local n = GetNumGroupMembers and GetNumGroupMembers() or 0
     if n > members then -- someone joined: they know nothing yet
@@ -270,9 +272,7 @@ ns.AddPage({
     key = "groupquests", title = "Group quests", order = 43.5, group = "Planning", module = "groupquests",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Group quests module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         page.sum:SetWidth(w)
@@ -326,4 +326,4 @@ ns.AddPage({
 })
 
 -- For tests.
-function M.Forget() theirs, lastSig, telling, lastTold, members = {}, nil, false, nil, 0 end
+function M.Forget() theirs, lastSig, telling, forced, lastTold, members = {}, nil, false, nil, nil, 0 end

@@ -10,7 +10,7 @@ local ADDON, ns = ...
 -- guarded, and what went wrong is kept for /zod errors.
 
 ZodUI = ns
-ns.version = "0.95.1"
+ns.version = "0.96.0"
 
 -- A waypoint on map `map` at x, y (0 to 1). False when the game takes none there.
 function ns.Waypoint(map, x, y)
@@ -66,7 +66,7 @@ function ns.Money(copper, short)
     local c = math.floor(math.abs(copper) + 0.5)
     local g, s, k = math.floor(c / 10000), math.floor(c % 10000 / 100), c % 100
     local parts = {}
-    if g > 0 then parts[#parts + 1] = ns.Comma(g) .. "|cffffd100g|r" end
+    if g > 0 then parts[#parts + 1] = ns.Comma(g) .. "|cffffd700g|r" end -- not ffd100, the ink of gold words: that one takes the accent's colour
     if s > 0 then parts[#parts + 1] = s .. "|cffc7c7cfs|r" end
     if k > 0 and not (short and g > 0) then parts[#parts + 1] = k .. "|cffeda55fc|r" end
     if #parts == 0 then parts[1] = "0|cffeda55fc|r" end
@@ -100,7 +100,7 @@ function ns.When(at, noTime)
     local day = date("%Y-%m-%d", at)
     local clock = noTime and "" or (" " .. date("%H:%M", at))
     if day == date("%Y-%m-%d") then return "today" .. clock end
-    if day == date("%Y-%m-%d", time() - 86400) then return "yesterday" .. clock end
+    if day == ns.Today(1) then return "yesterday" .. clock end
     if date("%Y", at) == date("%Y") then return date("%d %b", at) .. clock end
     return date("%d %b %Y", at)
 end
@@ -118,7 +118,20 @@ function ns.WhenCell(at, noTime)
 end
 
 function ns.Today(offsetDays)
-    return date("%Y-%m-%d", time() - (offsetDays or 0) * 86400)
+    offsetDays = offsetDays or 0
+    if offsetDays == 0 then return date("%Y-%m-%d") end
+    -- counted from midday: a day of 23 or 25 hours, when the clocks change, is then not skipped or said twice
+    local now = time()
+    return date("%Y-%m-%d", now + (12 - tonumber(date("%H", now))) * 3600 - offsetDays * 86400)
+end
+
+-- Midnight of the Monday of the week `now` is in. Counted from noon: a day the clocks change is not 24 hours long.
+function ns.WeekStart(now)
+    now = now or time()
+    local t = date("*t", now)
+    local noon = time({ year = t.year, month = t.month, day = t.day, hour = 12 })
+    t = date("*t", noon - ((t.wday + 5) % 7) * 86400)
+    return time({ year = t.year, month = t.month, day = t.day, hour = 0 })
 end
 
 -- A calendar date -> days since 1970-01-01, by the calendar alone (no time zone, no daylight saving).
@@ -179,8 +192,7 @@ function ns.Where(to)
         return
     end
     if channel then
-        local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-        if send then send(text, channel) end
+        ns.Say(text, channel)
     else
         ns.Print("you are in " .. text .. ".")
     end
@@ -269,12 +281,18 @@ end
 
 -- A message in the middle of the screen and in chat.
 -- opts (optional): { click = function, hint = text, kind = "success" | "warning" | "error" | "info" }: clicking the notice runs
--- click, hovering it shows hint, and kind is its colour (none: the accent).
+-- click, hovering it shows hint, and kind is its colour (none: the accent). page = key: a click opens that page (arg goes with it).
+-- now = true: shown at once in a fight too, as warnings and errors are.
 function ns.Alert(msg, opts)
+    if opts and opts.page and not opts.click then
+        local page = ns.pages[opts.page]
+        opts.click = function() ns.Show(opts.page, opts.arg) end
+        opts.hint = opts.hint or (page and "Click: open " .. page.title .. ".") or nil
+    end
     table.insert(ns.noticeLog, 1, { time(), msg })
     if #ns.noticeLog > LOG_MOST then table.remove(ns.noticeLog) end
     if ns.db and ns.db.general.toasts and ns.Toast then
-        ns.Guard("notice", ns.Toast, msg, opts)
+        if not (ns.HoldNotice and ns.HoldNotice(msg, opts)) then ns.Guard("notice", ns.Toast, msg, opts) end
     elseif UIErrorsFrame and UIErrorsFrame.AddMessage then
         UIErrorsFrame:AddMessage(msg, 1, 0.82, 0)
     end
@@ -286,6 +304,12 @@ end
 -- Events and timers
 ---------------------------------------------------------------------------
 
+-- Whether what runs now was started by the game (an event, a timer) and not by a click or a command of yours. What it
+-- changes is shown soon; what you do yourself is shown at once. Taking and handing in quests is yours too.
+local auto = false
+local YOURS = { QUEST_ACCEPTED = true, QUEST_REMOVED = true, QUEST_TURNED_IN = true }
+function ns.Auto() return auto end
+
 local frame = CreateFrame("Frame")
 local handlers = {}
 local timers = {}
@@ -293,10 +317,31 @@ local timers = {}
 -- The profiler (/zod perf): nil, or label -> { ms, calls, slowest } while it runs. Each handler, timer and
 -- hook runs through ns.Run, which times it only while the profiler is on.
 local prof
-local Now = debugprofilestop
+local Now = debugprofilestop and function() return debugprofilestop() end
+
+-- The worst frame: a hitch is several middling things in one frame, which no single one's time shows. frameNow is the
+-- frame being added up, worst the slowest so far: { ms, parts = { label -> ms } }. depth: what runs inside something
+-- timed is in its time already.
+local frameNow, worst, frameAt
+local depth = 0
+
+local function Begin()
+    local at = GetTime and GetTime() or 0
+    if at ~= frameAt then
+        frameAt, frameNow, depth = at, { ms = 0, parts = {} }, 0
+    end
+    depth = depth + 1
+    return Now()
+end
 
 local function Record(label, start, ...)
     local ms = Now() - start
+    depth = math.max(0, depth - 1)
+    if depth == 0 and frameNow then
+        frameNow.ms = frameNow.ms + ms
+        frameNow.parts[label] = (frameNow.parts[label] or 0) + ms
+        if not worst or frameNow.ms > worst.ms then worst = frameNow end
+    end
     local p = prof and prof[label]
     if prof and not p then
         p = { 0, 0, 0 }
@@ -312,18 +357,19 @@ end
 -- Runs fn(...) as ns.Guard does, timed under `label` while profiling.
 function ns.Run(label, fn, ...)
     if not prof or not Now then return ns.Guard(label, fn, ...) end
-    return Record(label, Now(), ns.Guard(label, fn, ...))
+    return Record(label, Begin(), ns.Guard(label, fn, ...))
 end
 
 -- fn wrapped to be timed under `label` while profiling, its results passed on (for hooks and chat filters).
 function ns.Timed(label, fn)
     return function(...)
         if not prof or not Now then return fn(...) end
-        return Record(label, Now(), fn(...))
+        return Record(label, Begin(), fn(...))
     end
 end
 
-function ns.ProfileStart() prof = {} end
+function ns.ProfileStart() prof, worst, frameNow, frameAt, depth = {}, nil, nil, nil, 0 end
+function ns.WorstFrame() return worst end
 function ns.ProfileStop() local p = prof prof = nil return p end
 function ns.Profiling() return prof end
 
@@ -358,15 +404,19 @@ end
 frame:SetScript("OnEvent", function(_, event, ...)
     local list = handlers[event]
     if not list then return end
+    local was = auto
+    auto = not YOURS[event]
     for i = 1, #list do
         local h = list[i]
         if not h.mod or h.mod.enabled then ns.Run(h.label, h.fn, h.mod, event, ...) end
     end
+    auto = was
 end)
 
 frame:SetScript("OnUpdate", function(_, elapsed)
     waited = waited + elapsed
     if waited < due then return end
+    auto = true
     local step = waited
     waited = 0
     for i = #timers, 1, -1 do
@@ -387,6 +437,7 @@ frame:SetScript("OnUpdate", function(_, elapsed)
         if timers[i].left < soonest then soonest = timers[i].left end
     end
     due = soonest
+    auto = false
 end)
 
 ---------------------------------------------------------------------------
@@ -454,8 +505,6 @@ local function Fill(dst, src)
     for k, v in pairs(src) do
         if dst[k] == nil then
             dst[k] = type(v) == "table" and Fill({}, v) or v
-        elseif type(v) == "table" and type(dst[k]) == "table" then
-            Fill(dst[k], v)
         end
     end
     return dst
@@ -463,7 +512,25 @@ end
 
 local GENERAL = { font = 1, minimap = true, minimapAngle = 215, welcome = true, accent = "gold", scale = 100, combatClose = true,
     toasts = true, greet = true, hideOff = true, remember = true, alpha = 100, toastHold = 5, toastSound = false, nextUp = true, speak = false,
-    motion = true, shadow = true, skin = "auto" }
+    motion = true, shadow = true, calmFights = true, skin = "auto" }
+
+-- What the saved data of older versions needs, in order: MOVES[n] takes ZodUIDB from version n - 1 to n, once. Add new
+-- ones at the end and never change one that has been released: somebody's data may still have to go through it.
+local CARD_KEYS = { ["Next up"] = "nextup", ["Gear and bags"] = "alerts", Characters = "alts", ["Leveling coach"] = "coach",
+    Deaths = "deaths", ["Dungeon quests"] = "dungeons", ["Gathering today"] = "gather", Goals = "goals", Gold = "gold",
+    ["Group quests"] = "groupquests", ["Guild network"] = "guild", ["Healer mode"] = "healer", Today = "history", Kills = "kills",
+    Loans = "loans", ["Guild loans"] = "loans", ["Loot this session"] = "loot", Milestones = "milestones", ["To do"] = "notes",
+    Pet = "pet", ["Pet coach"] = "pet", ["Quests done"] = "questlog", Quests = "questplan", ["Quest overview"] = "questplan",
+    ["Raid planner"] = "raids", ["This week"] = "recap", Reminders = "remind", Reputation = "rep", ["Loot rolls"] = "rolls",
+    ["Dungeon run"] = "runs", ["Dungeon runs"] = "runs", Session = "session", ["Weapon skills behind"] = "skills",
+    ["Skill-ups today"] = "skills", Story = "story", Travel = "travel", ["Turn-ins"] = "turnins" }
+local MOVES = {
+    function(db) -- 0.96.0: a card hidden from Home is kept by its module's key, not by the title it shows
+        local hidden = {}
+        for title in pairs(db.general.hiddenCards or {}) do hidden[CARD_KEYS[title] or title] = true end
+        db.general.hiddenCards = hidden
+    end,
+}
 
 local function LoadData()
     ZodUIDB = ZodUIDB or {}
@@ -471,21 +538,28 @@ local function LoadData()
     local db = ZodUIDB
     db.modules = db.modules or {}
     db.chars = db.chars or {}
+    local new = not (db.general and db.general.seenSetup) -- never logged in with ZodUI before
     db.general = Fill(db.general or {}, GENERAL)
     -- 0.94.0: the Linear look is gone; one chosen goes back to following EllesmereUI's, and one followed to none
     if db.general.skin == "linear" then db.general.skin = "auto" end
     if db.general.followLook == "linear" then db.general.followLook = nil end
+    for n = (db.version or 0) + 1, #MOVES do
+        MOVES[n](db)
+        db.version = n
+    end
     db.window = db.window or {}
     ns.db, ns.chardb = db, ZodUICharDB
-    for _, m in ipairs(ns.order) do Attach(m) end
+    for _, m in ipairs(ns.order) do Attach(m, new) end
 end
 
--- The module's saved settings, with the defaults filled in.
-function Attach(m)
+-- The module's saved settings, with the defaults filled in. new: a first login ever, where what a module does on your
+-- behalf (its firstRun: sell, spend, speak in guild chat) waits until you have chosen it on the Welcome page.
+function Attach(m, new)
     local saved = ns.db.modules[m.key] or {}
     ns.db.modules[m.key] = saved
     for k, v in pairs(m.defaults) do
         if k ~= "enabled" and saved[k] == nil then
+            if new and m.firstRun and m.firstRun[k] ~= nil then v = m.firstRun[k] end
             saved[k] = type(v) == "table" and Fill({}, v) or v
         end
     end
@@ -614,6 +688,18 @@ function ns.MergeChars(chars, key, me)
     return key
 end
 
+local forgetters = {}
+-- fn(key, char): a module that keeps something about a character elsewhere than in ns.db.chars drops it here.
+function ns.OnForgetChar(fn) forgetters[#forgetters + 1] = fn end
+
+-- Everything ZodUI knows about a character of yours goes. Not the one you play.
+function ns.ForgetChar(key)
+    local char = ns.db.chars[key]
+    if not char or key == ns.charKey then return end
+    ns.db.chars[key] = nil
+    for _, fn in ipairs(forgetters) do ns.Guard("forget character", fn, key, char) end
+end
+
 -- A character's name on the pages: with its surname, so two of the same first name can be told apart.
 function ns.CharLabel(char, key)
     if char.name and char.surname then return char.name .. " " .. char.surname end
@@ -626,6 +712,10 @@ local function Login()
     if UnitFullName then
         local ok, a, b = pcall(UnitFullName, "player")
         if ok then first, second = Plain(a), Plain(b) end
+    end
+    if not second and UnitName then -- UnitName gives the surname too
+        local a, b = UnitName("player")
+        first, second = Plain(a), Plain(b)
     end
     local normalized = GetNormalizedRealmName and Plain(GetNormalizedRealmName())
     local full = ns.FullNameOf(name or "?", first == name and second or nil, normalized)
@@ -661,17 +751,23 @@ local function Login()
     end
     local general = ns.db.general
     -- Said in chat, and a few seconds later as a notice too: in the login noise a chat line is easily missed.
-    local later
+    local later, open
+    if general.welcomed == nil then general.welcomed = general.seenSetup and true or false end -- in use before there was a Welcome page
     if not general.seenSetup then -- the first login ever
         general.seenSetup = true
-        ns.Print("New here? |cffffd100/zod setup|r picks which modules run.")
-        later = "New here? /zod setup picks which modules run."
-    elseif general.lastVersion and general.lastVersion ~= ns.version then
+        ns.Print("New here? |cffffd100/zod welcome|r: choose what ZodUI may do for you. Until then it sells, spends and says nothing on its own.")
+        later, open = "New here? Choose what ZodUI may do for you.", "welcome"
+    elseif general.lastVersion and general.lastVersion ~= ns.version and ns.NewsFor(general.lastVersion) then
         ns.Print("updated to v" .. ns.version .. ". |cffffd100/zod news|r says what is new.")
-        later = "ZodUI is updated to v" .. ns.version .. ". What's new in the window says what changed."
+        later, open = "ZodUI is updated to v" .. ns.version .. ".", "news"
         general.newsUnseen = true -- the window's What's new button is marked until opened
     end
-    if later and general.toasts and ns.Toast then ns.After(8, function() ns.Guard("notice", ns.Toast, later) end) end
+    if later and general.toasts and ns.Toast then
+        ns.After(8, function()
+            ns.Guard("notice", ns.Toast, later, { kind = "info", hold = open == "welcome" and 15 or nil,
+                hint = open == "welcome" and "Click: choose." or "Click: see what changed.", click = function() ns.Show(open) end })
+        end)
+    end
     general.lastVersion = ns.version
     if general.greet and away and away > 3600 then
         ns.After(6, function() -- once the login noise has passed
@@ -728,8 +824,8 @@ ns.COMMANDS = {
     { "/zod <page>", "Open a page: session, history, loot, runs, gold, rep, alts, items, notes, remind, goals..." },
     { "/zod rem, /zod his ...", "A page from the first three letters of its name" },
     { "/zod <module> on | off", "Switch a module, for example /zod databar on" },
-    { "/zod modules", "The modules and whether they are on" },
-    { "/zod setup", "Every module's switch on one page" },
+    { "/zod modules", "Every module's switch on one page; /zod modules list says them in chat" },
+    { "/zod welcome", "Choose what ZodUI may do for you: sell, repair, say loot in guild chat" },
     { "/zod find <text>", "Search pages, settings and what the modules hold" },
     { "/zod report", "Today in chat; /zod report party or guild says it there" },
     { "/zod played", "Time played on all characters" },
@@ -749,7 +845,7 @@ ns.COMMANDS = {
     { "/zod recap", "This week and last week in numbers, and what waits; /zod recap guild says last week there" },
     { "/zod handouts", "Hand-me-downs in your bags, and whom each is for" },
     { "/zod top", "This week's levels, quests, dungeons and purple finds of your guild's ZodUI players" },
-    { "/zod dungeons", "The dungeons worth running at your level for their quests; /zod dungeons sfk: one dungeon's quests and where each starts; /zod dungeons panel: on the screen or off" },
+    { "/zod dungeons", "The dungeons worth running at your level for their quests; /zod dungeons list: in chat; /zod dungeons sfk: one dungeon's quests and where each starts; /zod dungeons panel: on the screen or off" },
     { "/zod quests", "Where to hand in and do the quests in your log, in walking order; /zod quests panel shows or hides it on the screen" },
     { "/zod prep", "Your quests for the dungeon you are in, and who in your group has which; /zod prep share offers yours" },
     { "/zod travel", "Your hearthstone and the portals offered in chat now; /zod travel uc for one city" },
@@ -780,6 +876,9 @@ ns.COMMANDS = {
     { "/zod reset", "Put the windows back where they started" },
 }
 
+-- Commands beside a module's own, by their first word: short forms, and those of plugins (API.lua).
+ns.pluginCommands = {}
+
 -- The client can hand back a value as "secret": any test, compare or string call on it from addon code errors.
 -- Plain gives nil for one. The readers below fall back to the last plain value seen, so your own name, level
 -- and class never come back secret or missing once ZodUI has read them once.
@@ -788,6 +887,210 @@ function ns.Plain(v)
     return v
 end
 
+-- What the game knows of an item, by id or link; nothing while it is not loaded yet.
+function ns.ItemInfo(item)
+    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
+    if get and item then return get(item) end
+end
+
+---------------------------------------------------------------------------
+-- Players' names. On Forever the second part of a name is a surname, and the game writes it more than one way
+-- ("Bob-Smith", "Bob Smith"); elsewhere it is a realm ("Bob-Living Flame"). First names can be shared. So names are
+-- compared by PersonKey, shown by ShortName, and whispered to exactly as the game wrote them.
+---------------------------------------------------------------------------
+
+-- "Living Flame" and "LivingFlame" are one realm.
+local function Bare(s) return (s:gsub("[%s%-']", ""):lower()) end
+
+local bareRealm = {} -- a realm as the game gives it -> as Bare gives it
+-- Whether `s` is your realm. The client has two names for one ("Big Realm", "CAMWOWEU5Realm2PvP"); either counts.
+local function OwnRealm(s)
+    s = Bare(s)
+    for i = 1, 3 do
+        local realm
+        if i == 1 then realm = GetNormalizedRealmName and Plain(GetNormalizedRealmName())
+        elseif i == 2 then realm = GetRealmName and Plain(GetRealmName())
+        else realm = ns.db and ns.db.realm end
+        if type(realm) == "string" and realm ~= "" then
+            bareRealm[realm] = bareRealm[realm] or Bare(realm)
+            if bareRealm[realm] == s then return true end
+        end
+    end
+    return false
+end
+
+-- "Bob Smith", "Bob-Smith" and "Bob-Smith-<your realm>" all as "Bob-Smith"; "Bob" and "Bob-<your realm>" as "Bob".
+-- For comparing and for keys; nil for a secret, an empty name or something that is not text.
+function ns.PersonKey(name)
+    name = Plain(name)
+    if not name then return nil end
+    local first, rest = name:match("^%s*([^%s%-]+)[%s%-]*(.-)%s*$")
+    if not first then return nil end
+    if rest ~= "" and OwnRealm(rest) then return first end
+    for at in rest:gmatch("()%-") do
+        if OwnRealm(rest:sub(at)) then
+            rest = rest:sub(1, at - 1)
+            break
+        end
+    end
+    if rest == "" then return first end
+    return first .. "-" .. rest:gsub("%s+", "-")
+end
+
+-- "Bob", or "Bob-Smith" with the second part UnitName gives; nil when the unit has no name yet.
+function ns.UnitKey(unit)
+    if not UnitName then return nil end
+    local name, second = UnitName(unit)
+    name, second = Plain(name), Plain(second)
+    if not name or name == "" or name == UNKNOWNOBJECT then return nil end
+    return ns.PersonKey(second and second ~= "" and (name .. "-" .. second) or name)
+end
+
+-- Whether names have surnames here: one of your characters has one.
+function ns.HasSurnames()
+    if ns.char and ns.char.surname then return true end
+    for _, c in pairs(ns.db and ns.db.chars or {}) do
+        if type(c) == "table" and c.surname then return true end
+    end
+    return false
+end
+
+-- Your own name with its surname ("Zod Shock"), or "Zod" where there is none.
+function ns.MyFullName()
+    local name = ns.MyName()
+    if name and ns.char and ns.char.surname then return name .. " " .. ns.char.surname end
+    return name
+end
+
+-- Whether `name` is you. The GUID a chat line comes with settles it. A first name alone counts as you: a caller to
+-- whom another player of your first name matters looks at the second value, true when that was all there was to go by.
+function ns.IsMe(name, guid)
+    guid = Plain(guid)
+    local mine = UnitGUID and Plain(UnitGUID("player"))
+    if guid and mine and guid:find("^Player%-") then return guid == mine, false end
+    local key, me = ns.PersonKey(name), ns.PersonKey(ns.MyFullName())
+    if not key or not me then return false, false end
+    key, me = key:lower(), me:lower()
+    if key == me then return true, false end
+    if not key:find("-", 1, true) and key == me:match("^[^%-]+") then return true, true end
+    return false, false
+end
+
+-- A PersonKey as text: "Bob Smith" where names have surnames, else as it is ("Bob", or "Bob-Elsewhere" from another
+-- realm).
+function ns.NameText(key)
+    if type(key) == "string" and ns.HasSurnames() then return ns.ShortName(key) end
+    return key
+end
+
+function ns.NamesText(keys)
+    local out = {}
+    for i, key in ipairs(keys or {}) do out[i] = ns.NameText(key) end
+    return out
+end
+
+-- Whether `name` is in your group. The game is asked by name first; it may not know the name in the form it has here,
+-- so the group's own names are looked through too.
+function ns.InGroup(name)
+    if (UnitInParty and ns.Plain(UnitInParty(name))) or (UnitInRaid and ns.Plain(UnitInRaid(name))) then return true end
+    if not (IsInGroup and IsInGroup()) then return false end
+    local key = ns.PersonKey(name)
+    local raid = IsInRaid and IsInRaid()
+    for i = 1, raid and 40 or 4 do
+        if key and ns.UnitKey((raid and "raid" or "party") .. i) == key then return true end
+    end
+    return false
+end
+
+-- Finds a player in `map`, a table by PersonKey. A first name alone finds the only one who has it, and no one when
+-- several do. Returns the entry and its key.
+function ns.FindPerson(map, name)
+    local key = ns.PersonKey(name)
+    if not key then return nil end
+    if map[key] ~= nil then return map[key], key end
+    if key:find("-", 1, true) then return nil end
+    local found
+    for k in pairs(map) do
+        if k:sub(1, #key + 1) == key .. "-" then
+            if found then return nil end
+            found = k
+        end
+    end
+    if found then return map[found], found end
+end
+
+-- A name typed at the start of `text`, and the words after it: "bob good tank" is "Bob" and "good tank". A surname is
+-- taken from "Bob-Smith", and from "Bob Smith" when known("Bob-Smith") says so, or, where names have surnames, when it
+-- has a capital and "Bob" alone is not known. The name is a PersonKey; nil when the text starts with no name.
+function ns.ReadName(text, known)
+    text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local word, rest = text:match("^(%S+)%s*(.*)$")
+    if not word or #word > 48 or word:find("[%c|~:]") then return nil end
+    local function Capital(s) return s:find("^%a+$") and (s:sub(1, 1):upper() .. s:sub(2):lower()) or s end
+    local first, second = word:match("^([^%-]+)%-?(.*)$")
+    if not first then return nil end
+    first = Capital(first)
+    if second ~= "" then return ns.PersonKey(first .. "-" .. (second:find("^%l+$") and Capital(second) or second)), rest end
+    local next_, after = rest:match("^([^%s%c|~:]+)%s*(.*)$")
+    if next_ then
+        local full = first .. "-" .. Capital(next_)
+        if known and known(full) then return full, after end
+        if ns.HasSurnames() and next_:find("^%u%l+$") and not (known and known(first)) then return full, after end
+    end
+    return first, rest
+end
+
+-- A name for a list on the screen: "Bob Smith" where names have surnames, else "Bob" without the realm. Not for a
+-- saved key or a whisper.
+function ns.ShortName(name)
+    if type(name) ~= "string" then return "?" end
+    if ns.HasSurnames() then
+        local key = ns.PersonKey(name)
+        return key and (key:gsub("%-", " ")) or name
+    end
+    return name:match("^[^%-]+") or name
+end
+
+-- Whether the open profession window is your own, not a linked one, the guild's or an NPC's.
+function ns.OwnTradeSkill()
+    local ui = C_TradeSkillUI
+    if not ui then return true end
+    return not ((ui.IsTradeSkillLinked and ui.IsTradeSkillLinked()) or (ui.IsTradeSkillGuild and ui.IsTradeSkillGuild())
+        or (ui.IsNPCCrafting and ui.IsNPCCrafting()))
+end
+
+-- Whether the game has chat locked for addons right now.
+function ns.ChatLocked()
+    return C_ChatInfo ~= nil and C_ChatInfo.InChatMessagingLockdown ~= nil and ns.Plain(C_ChatInfo.InChatMessagingLockdown()) and true or false
+end
+
+-- What can wait also waits for a fight to end.
+function ns.ChatHeld()
+    return InCombatLockdown and InCombatLockdown() or ns.ChatLocked()
+end
+
+-- Says a line in chat, and whether it went out. While chat is locked it does not; you are told, unless `quiet`.
+function ns.Say(text, channel, target, quiet)
+    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
+    if not send then return false end
+    if ns.ChatLocked() then
+        if not quiet then ns.Print("chat is locked right now, so nothing was sent.") end
+        return false
+    end
+    send(text, channel, nil, target)
+    return true
+end
+
+-- Whether a module is on; when it is not, chat says how to switch it on.
+function ns.NeedsOn(m)
+    if m.enabled then return true end
+    ns.Print(m.title .. " is off. /zod " .. m.key .. " on switches it on.")
+    return false
+end
+
+-- The line a page shows instead of its lists while its module is off.
+function ns.OffText(m) return "The " .. m.title .. " module is off. Switch it on under Settings." end
+
 local kept = {}
 local function Kept(key, v)
     if not (issecretvalue and issecretvalue(v)) and v ~= nil then kept[key] = v end
@@ -795,6 +1098,23 @@ local function Kept(key, v)
 end
 
 function ns.Level() return Kept("level", UnitLevel and UnitLevel("player")) or 1 end
+ns.MAX_LEVEL = 60 -- the level nothing comes after
+
+-- Counts the XP you gain, over a level-up too. Start() when the module does; then Gain() at every PLAYER_XP_UPDATE.
+function ns.XPMeter()
+    local xp, max
+    local meter = {}
+    function meter.Start() xp, max = UnitXP("player") or 0, UnitXPMax("player") or 0 end
+    function meter.Gain()
+        local oldXP, oldMax = xp, max
+        meter.Start()
+        if not oldXP then return 0 end
+        local gain = xp - oldXP
+        return gain < 0 and gain + oldMax or gain -- less than before: the rest of the old level, then the new one
+    end
+    return meter
+end
+
 function ns.MyName() return Kept("name", UnitName and UnitName("player")) end
 function ns.MyClass() -- the class name and its file tag ("WARLOCK")
     if not UnitClass then return nil, nil end
@@ -844,18 +1164,51 @@ local function Help()
     print("  |cffffd100/zod|r  open or close the window")
     print("  |cffffd100/zod settings|r  open Settings; |cffffd100/zod session|r, |cffffd100loot|r, |cffffd100gold|r, |cffffd100alts|r, |cffffd100rep|r, |cffffd100notes|r open that page")
     print("  |cffffd100/zod <module> on|off|r  switch a module, for example /zod databar on")
-    print("  |cffffd100/zod modules|r  list the modules and whether they are on")
+    print("  |cffffd100/zod modules|r  every module's switch on one page")
     print("  |cffffd100/zod remind 20 check the auction|r  a reminder in 20 minutes")
     print("  |cffffd100/zod where|r  where you stand; |cffffd100/zod where party|r or |cffffd100guild|r says it there")
     print("  |cffffd100/zod export|r, |cffffd100/zod import|r  copy your settings as text, or take over someone's")
     print("  |cffffd100/zod find linen|r  look through pages, settings, items, to-dos, reminders, goals and characters")
     print("  |cffffd100/zod unlock|r, |cffffd100/zod lock|r  drag the notices, the info bar and the loot rolls where you want them")
-    print("  |cffffd100/zod setup|r  every module's switch on one page; |cffffd100/zod news|r  what each version added")
+    print("  |cffffd100/zod welcome|r  what ZodUI may do for you; |cffffd100/zod news|r  what each version added")
     print("  |cffffd100/zod test|r  show a sample notice; |cffffd100/zod notices|r  the last ones again")
     print("  |cffffd100/zod version|r  the version and how many modules are on")
     print("  |cffffd100/zod errors|r  what failed since login")
     print("  |cffffd100/zod reset|r  put the windows back where they started")
     print("  |cffffd100/zod commands|r  every command as buttons")
+end
+
+-- How many letters to change, add or leave out to get from one word to the other.
+local function Apart(a, b)
+    local row = {}
+    for j = 0, #b do row[j] = j end
+    for i = 1, #a do
+        local diagonal = row[0]
+        row[0] = i
+        for j = 1, #b do
+            local cost = a:byte(i) == b:byte(j) and 0 or 1
+            diagonal, row[j] = row[j], math.min(row[j] + 1, row[j - 1] + 1, diagonal + cost)
+        end
+    end
+    return row[#b]
+end
+
+-- The command, page or module most like a mistyped word; nil when none is close.
+local function Nearest(word)
+    if #word < 3 then return nil end
+    local best, least
+    local function Try(name)
+        local d = Apart(word, name)
+        if d <= math.max(1, math.floor(#word / 3)) and (not least or d < least or (d == least and name < best)) then best, least = name, d end
+    end
+    for _, c in ipairs(ns.COMMANDS) do
+        for name in c[1]:gmatch("/zod (%l+)") do Try(name) end
+    end
+    for key, page in pairs(ns.pages or {}) do
+        if key ~= "find" then Try(page.key) end
+    end
+    for key in pairs(ns.modules) do Try(key) end
+    return best
 end
 
 SLASH_ZODUI1 = "/zod"
@@ -882,6 +1235,8 @@ SlashCmdList["ZODUI"] = function(msg)
             ns.Print(#ns.errors .. " kind(s) of error since login:")
             for _, key in ipairs(ns.errors) do print("  " .. errorCount[key] .. "x  " .. key) end
         end
+    elseif a == "modules" and b ~= "list" then
+        ns.Show("setup")
     elseif a == "modules" then
         ns.Print("modules:")
         for _, m in ipairs(ns.order) do
@@ -910,9 +1265,8 @@ SlashCmdList["ZODUI"] = function(msg)
         elseif b == "party" or b == "group" or b == "guild" then
             local channel = b == "guild" and ((IsInGuild and IsInGuild()) and "GUILD" or nil)
                 or ((IsInRaid and IsInRaid()) and "RAID" or ((IsInGroup and IsInGroup()) and "PARTY" or nil))
-            local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-            if channel and send then
-                send(text, channel)
+            if channel then
+                ns.Say(text, channel)
             else
                 ns.Print("you are not in " .. (b == "guild" and "a guild" or "a group") .. ". " .. text)
             end
@@ -985,19 +1339,15 @@ SlashCmdList["ZODUI"] = function(msg)
     elseif a == "lock" then
         ns.Lock()
     elseif a == "test" then
-        ns.Alert("This is what a ZodUI notice looks like.")
-    elseif ns.pluginCommands and ns.pluginCommands[a] then
+        ns.Alert("This is what a ZodUI notice looks like.", { now = true, kind = "info", page = "home" })
+    elseif ns.pluginCommands[a] then
         ns.Guard(a .. " command", ns.pluginCommands[a], (raw:match("^%S*%s*(.-)$")))
     elseif b == "" and ns.pages and ns.pages[a] then
         ns.Show(a)
     elseif ns.modules[a] and ns.modules[a].Slash and b ~= "on" and b ~= "off" then
         -- A module with a command of its own; it gets what was typed, capitals and all.
         local m = ns.modules[a]
-        if m.enabled then
-            ns.Guard(a .. " command", m.Slash, m, (raw:match("^%S*%s*(.-)$")))
-        else
-            ns.Print(m.title .. " is off. /zod " .. a .. " on switches it on.")
-        end
+        if ns.NeedsOn(m) then ns.Guard(a .. " command", m.Slash, m, (raw:match("^%S*%s*(.-)$"))) end
     elseif ns.modules[a] then
         local m = ns.modules[a]
         if b == "on" then
@@ -1015,8 +1365,9 @@ SlashCmdList["ZODUI"] = function(msg)
     elseif b == "" and #a >= 3 and ns.PageFor and ns.PageFor(a) then
         ns.Show(ns.PageFor(a)) -- the first letters of a page: /zod rem
     else
-        ns.Print("unknown command '" .. a .. "'.")
-        Help()
+        local near = Nearest(a)
+        ns.Print("unknown command '" .. a .. "'." .. (near and (" Did you mean |cffffd100/zod " .. near .. "|r?") or "")
+            .. " |cffffd100/zod commands|r shows them all.")
     end
 end
 
@@ -1046,7 +1397,7 @@ BINDING_NAME_ZODUI_GUIDE_BACK = "Dungeon guide: step back"
 function ZodUI_Guide(verb) -- as /zod guide, /zod guide next, /zod guide back
     local guide = ns.modules.guide
     if not (guide and guide.enabled) then
-        ns.Print("the Dungeon guide module is off. Switch it on under Settings.")
+        ns.Print(ns.OffText(ns.modules.guide))
         return
     end
     if guide.Slash then ns.Guard("guide key", guide.Slash, guide, verb) end

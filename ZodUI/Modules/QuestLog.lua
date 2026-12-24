@@ -48,7 +48,7 @@ function M:Card()
         title = "Quests done",
         lines = {
             { "Today", n .. (xp > 0 and ("  |cff999999" .. ns.Comma(xp) .. " XP|r") or "") },
-            { "In all", #list },
+            { #list >= KEEP and "The last" or "In all", #list },
             { "Last", list[1].name },
         },
         button = { "All", function() ns.Show("questlog") end },
@@ -65,9 +65,7 @@ ns.AddPage({
     key = "questlog", title = "Quests done", order = 13, group = "This character", module = "questlog",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Quests done module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         page.list = T.Table(f, { { "Quest", w - 480 }, { "When", 110 }, { "Lvl", 40, "RIGHT" }, { "XP", 80, "RIGHT" },

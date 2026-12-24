@@ -68,7 +68,7 @@ function M:Count(t)
             if key == ns.charKey then
                 mine.bags, mine.bank = bags, bank
             elseif bags + bank > 0 then
-                others[#others + 1] = { name = char.name or key, class = char.class, n = bags + bank }
+                others[#others + 1] = { name = ns.CharLabel(char, key), class = char.class, n = bags + bank }
             end
         end
     end
@@ -147,25 +147,35 @@ ns.AddPage({
         page.off:SetWidth(w)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
-        page.sum:SetWidth(w)
+        page.sum:SetWidth(w - 254)
+        page.mode = T.Tabs(f, { { false, "What you have" }, { true, "Every faction" } }, 120, function(v)
+            M.db.all = v or nil -- kept across /reload
+            page:Refresh()
+        end)
+        page.mode:SetPoint("TOPRIGHT", 0, 0)
         page.list = T.Table(f, { { "Item", 220 }, { "A turn-in", 70, "RIGHT" }, { "You", 130, "RIGHT" },
-            { "Your other characters", w - 220 - 70 - 130 - 90 }, { "Turn-ins", 90, "RIGHT" } }, w, ns.PAGE_H - 26, nil, true)
-        page.list:SetPoint("TOPLEFT", 0, -26)
+            { "Your other characters", w - 220 - 70 - 130 - 90 }, { "Turn-ins", 90, "RIGHT" } }, w, ns.PAGE_H - 34, nil, true)
+        page.list:SetPoint("TOPLEFT", 0, -34)
         page.list.linkOf = function(d) return d and ("item:" .. d) or nil end
     end,
     Refresh = function(page)
         local on = M.enabled and ItemsOn()
         page.off:SetShown(not on)
-        page.off:SetText(not M.enabled and "The Turn-ins module is off. Switch it on under Settings."
+        page.off:SetText(not M.enabled and ns.OffText(M)
             or "Turn-ins counts with the Items module, which is off. Switch Items on under Settings.")
         page.sum:SetShown(on)
         page.list:SetShown(on)
+        page.mode:SetShown(on)
         if not on then return end
+        local all = M.db.all or false
+        page.mode:Pick(all)
         local byItem = {}
-        for _, h in ipairs(M:Have()) do byItem[h.t.item] = h end
+        local has = {} -- factions someone has something for
+        for _, h in ipairs(M:Have()) do byItem[h.t.item], has[h.t.faction] = h, true end
         local rows, faction, turns = {}, nil, 0
         for _, t in ipairs(M.LIST) do
-            if t.faction ~= faction then
+            local show = all or has[t.faction]
+            if show and t.faction ~= faction then
                 faction = t.faction
                 local r = Standing(t.fid)
                 local label = _G["FACTION_STANDING_LABEL" .. tostring(r)]
@@ -178,12 +188,12 @@ ns.AddPage({
             end
             if h and #h.others > 4 then who[#who + 1] = "|cff999999+" .. (#h.others - 4) .. "|r" end
             turns = turns + (h and h.turns or 0)
-            rows[#rows + 1] = { "  " .. ItemName(t), t.per, h and Mine(h.mine) or "-", table.concat(who, ",  "),
-                h and h.turns > 0 and T.Paint(tostring(h.turns), T.GREEN) or (h and "0" or ""), data = t.item }
+            if show then rows[#rows + 1] = { "  " .. ItemName(t), t.per, h and Mine(h.mine) or "-", table.concat(who, ",  "),
+                h and h.turns > 0 and T.Paint(tostring(h.turns), T.GREEN) or (h and "0" or ""), data = t.item } end
         end
         page.sum:SetText(turns > 0 and ("Enough for " .. turns .. (turns == 1 and " turn-in" or " turn-ins")
             .. " across your characters. The bank counts as of your last visit there.")
             or "Nothing for a turn-in yet. Bags are counted as they change, the bank when you open it.")
-        page.list:SetRows(rows)
+        page.list:SetRows(rows, "None of your characters has anything for a turn-in. Every faction lists what each one takes.")
     end,
 })

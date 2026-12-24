@@ -148,6 +148,9 @@ local function Load(eui, saved, noFrames)
         return w
     end
     function InCombatLockdown() return combat end
+    instance = instance or "none"
+    function IsInInstance() return instance ~= "none", instance end
+    date, time = os.date, os.time
     class = "DRUID"
     function UnitClass() return "Name", class end
     RAID_CLASS_COLORS = { DRUID = { r = 1, g = 0.5, b = 0.04 } }
@@ -665,7 +668,8 @@ local cfg = eui.plugin.cfg
 ok(eui.plugin.id == "ZodUI_Ellesmere" and #cfg.label <= 32 and not cfg.label:find("^E[lU]"), "plugin id and label")
 ns = Load(eui)
 cfg = eui.plugin.cfg
-ok(#cfg.modules == 5 and cfg.modules[1].key == "Look" and cfg.modules[5].key == "Plates", "five modules, Look first, Nameplates last")
+ok(#cfg.modules == 7 and cfg.modules[1].key == "Look" and cfg.modules[5].key == "Plates" and cfg.modules[7].key == "Snapshots",
+    "seven modules, Look first, Nameplates, Situations, Snapshots last")
 local function Back() -- some lists end on a look or a metal the next rows can't use: back to where the rest begins
     ns.UseTheme("ashen")
     ns.db.suite.metal = "scarlet"
@@ -1633,8 +1637,8 @@ do
     ok(t.textSlotTop == nil and t.textSlotTopLeft == "levelName", "a level already shown is not shown twice")
     t = ns.ApplyPlates({}, "kwertty")
     ok(t.textSlotBottomRight == "level" and t.textSlotLeft == "enemyName", "KwerTTY has its own level")
-    t = ns.ApplyPlates({}, "puzzlebox")
-    ok(t.textSlotCenter == "levelName", "the name in the middle gets its level")
+    t = ns.ApplyPlates({}, "platynator")
+    ok(t.textSlotTop == "levelName" and t.textSlotCenter == "healthNumber", "the name above gets its level")
     t = ns.ApplyPlates({ classificationSlot = "none" }, "jaywi")
     ok(t.classificationSlot == "none" or t.classificationSlot == "topleft", "Jaywi's mark")
     t = ns.ApplyPlates({ cornerRadius = 8 }, "halo")
@@ -1665,13 +1669,13 @@ do
     local e = ns.EUI
     local np = { healthBarHeight = 30, textSlotTop = "enemyName", textSlotLeft = "none", friendlyNameOnly = false }
     function e.DecodeImportString() return { data = { addons = { EllesmereUINameplates = ns.Copy(np) } } } end
-    ns.UsePlates("okidoki")
+    ns.UsePlates("jundies")
     local x = e.exportArgs
     ok(x[1] == "Mine" and x[2].EllesmereUINameplates and x[2].EllesmereUIUnitFrames == nil, "only the nameplates")
     local got = e.encoded.data.addons.EllesmereUINameplates
-    ok(e.import.profileName == "Mine" and got.textSlotLeft == "levelName" and got.healthBarHeight == 24 and got.healthBarWidth == 85 and got.friendlyNameOnly == false,
-        "Okidoki on the profile in use, the friendly plates as they were")
-    ok(ns.db.plates.style == "okidoki" and ns.db.platesBackup.Mine.healthBarHeight == 30, "chosen; the profile's own nameplates kept")
+    ok(e.import.profileName == "Mine" and got.textSlotLeft == "levelName" and got.healthBarHeight == 24 and got.healthBarWidth == 87 and got.friendlyNameOnly == false,
+        "Jundies on the profile in use, the friendly plates as they were")
+    ok(ns.db.plates.style == "jundies" and ns.db.platesBackup.Mine.healthBarHeight == 30, "chosen; the profile's own nameplates kept")
     function e.DecodeImportString() return { data = { addons = { EllesmereUINameplates = ns.Copy(got) } } } end
     ns.UsePlates("look")
     got = e.encoded.data.addons.EllesmereUINameplates
@@ -1680,11 +1684,11 @@ do
     ok(ns.db.plates.style == "look", "an unknown style changes nothing")
     function e.DecodeImportString() return { data = { addons = {} } } end
     printed = {}
-    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.UsePlates("n8") end)
     ok(printed[1] and printed[1]:find("Nameplates module is off"), "no nameplates module: says so")
 
     -- A look's profile wears the chosen nameplates too, whatever the look gives them
-    ns.db.plates.style = "quazii"
+    ns.db.plates.style = "pixel"
     Slash("tww")
     function e.DecodeImportString()
         return { data = { addons = { EllesmereUIUnitFrames = { player = {}, target = {} }, EllesmereUIRaidFrames = {},
@@ -1692,8 +1696,8 @@ do
     end
     Quiet(function() Slash("profile tww") end)
     got = e.encoded.data.addons.EllesmereUINameplates
-    ok(e.exportArgs[2].EllesmereUINameplates and got.healthBarHeight == 24 and got.bgColor.r < 0.05 and got.caster == nil
-        and got.textSlotLeft == "levelName", "TWW's profile with Quazii's nameplates")
+    ok(e.exportArgs[2].EllesmereUINameplates and got.healthBarHeight == 26 and got.bgColor.r < 0.05 and got.caster == nil
+        and got.textSlotTopLeft == "levelName", "TWW's profile with Better Pixel Perfect's nameplates")
     ns.db.plates.style = "look"
     Slash("ashen")
     function e.DecodeImportString()
@@ -1704,12 +1708,12 @@ do
     ok(got.textSlotTop == "levelName" and got.classificationHideRare == false, "every look: the level and the marks")
 
     -- Kept apart from the profiles: a reset and a profile switch leave them
-    ns.db.plates.style = "bert"
+    ns.db.plates.style = "n8"
     ns.Reset()
-    ok(ns.db.plates.style == "bert" and ns.db.platesBackup.Mine, "a reset keeps the gallery")
+    ok(ns.db.plates.style == "n8" and ns.db.platesBackup.Mine, "a reset keeps the gallery")
     e.profileName = "Other"
     ns.CheckProfile()
-    ok(ns.db.plates.style == "bert", "the same nameplates in another profile")
+    ok(ns.db.plates.style == "n8", "the same nameplates in another profile")
     e.profileName = nil
 
     -- The page: two choices, a button and a card for each style
@@ -1773,17 +1777,17 @@ do
     local np = store.addons.EllesmereUINameplates
     ok(ns.CanLive(), "this EUI takes changes live")
 
-    Quiet(function() ns.UsePlates("okidoki") end)
+    Quiet(function() ns.UsePlates("jundies") end)
     ok(e.import == nil and e.applied == 1 and e.refreshes == 1, "a style: on at once, no import, no reload")
     ok(np.textSlotLeft == "levelName" and np.healthBarTexture == "eui" and np.friendlyNameOnly == true and np.useBlizzardStyle == true,
-        "Okidoki on, what it leaves out back to EUI's, the player's own and the style flag as they were")
+        "Jundies on, what it leaves out back to EUI's, the player's own and the style flag as they were")
     ok(ns.db.preview and ns.db.preview.profile == "Mine" and ns.db.preview.before.EllesmereUINameplates.healthBarHeight == 30
         and ns.db.preview.plates.style == "look", "on trial: the settings and the choice from before kept")
     local bar
     for _, f in ipairs(frames) do if f.keep and f.undo then bar = f end end
-    ok(bar and bar.shown and ns.db.preview.label:find("Okidoki", 1, true), "the bar shows what is on trial")
+    ok(bar and bar.shown and ns.db.preview.label:find("Jundies", 1, true), "the bar shows what is on trial")
 
-    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.UsePlates("n8") end)
     ok(ns.db.preview.before.EllesmereUINameplates.healthBarHeight == 30 and ns.db.preview.plates.style == "look", "a second change: still the first's before")
     Quiet(function() ns.LiveUndo() end)
     ok(ns.db.preview == nil and np.healthBarHeight == 30 and np.healthBarTexture == "mine" and ns.db.plates.style == "look" and not bar.shown,
@@ -1810,12 +1814,12 @@ do
 
     -- In a fight nothing changes; a failed build leaves no preview
     combat = true
-    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.UsePlates("n8") end)
     ok(ns.db.preview == nil and ns.db.plates.style == "look", "not in combat")
     combat = false
     local real = e.DecodeImportString
     e.DecodeImportString = function() return { data = { addons = {} } } end
-    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.UsePlates("n8") end)
     ok(ns.db.preview == nil and ns.db.plates.style == "look", "nothing could be made: the choice as it was, no preview")
     e.DecodeImportString = real
 
@@ -1838,15 +1842,161 @@ do
     ok(store.addons.EllesmereUIUnitFrames.player.healthBarTexture == "beautiful", "Reapply look undone")
 
     -- A preview left at a reload: undone at the next login
-    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.UsePlates("n8") end)
     local saved = ZodUIEllesmereDB
     ok(saved.preview, "the preview is saved")
     ns = Load(e, saved)
     ok(ns.db.preview == nil and np.healthBarHeight == 21 and np.textSlotLeft ~= "levelName" and ns.db.plates.style == "look", "not kept before the reload: undone at login (to the kept 70%)")
     -- Switching profile keeps a change on trial with the profile it was made in
-    Quiet(function() ns.UsePlates("bert") end)
+    Quiet(function() ns.UsePlates("n8") end)
     Quiet(function() ns.SwitchTo("Halo") end)
     ok(ns.db.preview == nil and e.profileName == "Halo", "a profile switch keeps it")
+end
+
+-- The five tools on the live path: your own nameplates, tuning, a new look profile, situations, snapshots
+do
+    local e = EUIMock()
+    local function Store()
+        return { addons = {
+            EllesmereUINameplates = { healthBarHeight = 30, healthBarWidth = 60, textSlotTop = "none", textSlotLeft = "enemyName", textSlotRight = "healthPercent",
+                bgColor = { r = 0.2, g = 0.1, b = 0.1 }, friendlyNameOnly = true, useForeverStyle = true, zodScale = 0.9, _x = 1,
+                borderColor = { r = 0.3, g = 0.3, b = 0.3, a = 0.5 } },
+            EllesmereUIUnitFrames = { player = { cornerRadius = 8, borderColor = { r = 0, g = 0, b = 0, a = 0.7 } }, target = {} },
+            EllesmereUIRaidFrames = { cornerRadius = 8, party_cornerRadius = 8, borderColor = { r = 0, g = 0, b = 0 } } } }
+    end
+    e.profiles = { Mine = Store(), Other = Store() }
+    local function Active() return e.profiles[e.GetActiveProfileName()] end
+    function e.GetProfileList() return {}, e.profiles end
+    function e.SwitchProfile(n) if e.profiles[n] then e.profileName = n end end
+    function e.GetActiveProfileData() return Active() end
+    function e.ExportProfile(name, folders) e.exportArgs = { name, folders } return "str" end
+    function e.DecodeImportString()
+        local a = {}
+        for folder in pairs(e.exportArgs[2]) do a[folder] = ns.Copy(e.profiles[e.exportArgs[1]].addons[folder]) end
+        return { data = { addons = a } }
+    end
+    function e.ApplyProfileData(d)
+        for folder, t in pairs(d.addons) do
+            local live = Active().addons[folder]
+            wipe(live)
+            for k, v in pairs(t) do live[k] = ns.Copy(v) end
+        end
+    end
+    function e.RefreshAllAddons() end
+    function e.SaveCurrentAsProfile(n) e.profiles[n] = ns.Copy(Active()) e.profileName = n end
+    function e.DeleteProfile(n) e.profiles[n] = nil end
+    ns = Load(e)
+
+    -- 1. Your own nameplates: saved as a card, only the style's settings, at the size they are now
+    local key = ns.SaveMyPlates("  Mine plates ")
+    local mine = ns.PLATES[key]
+    ok(key and mine and mine.name == "Mine plates" and mine.mine and mine.set.healthBarHeight == 30 and mine.set.friendlyNameOnly == nil
+        and mine.set.useForeverStyle == nil and mine.set._x == nil and mine.set.zodScale == 0.9, "your plates saved: the style's own settings only")
+    local keys = ns.PlateKeys()
+    ok(keys[#keys] == key and ns.db.plates.style == key and ns.db.plates.scale == 90, "its card last, in use, at its own size")
+    ok(mine.preview.name == "left" and mine.preview.health == "right" and math.abs(mine.preview.bg.r - 0.2) < 0.001, "its card drawn as it is")
+    ok(ns.SaveMyPlates("   ") == nil, "no name, nothing saved")
+    local t = ns.ApplyPlates({ friendlyNameOnly = false }, key)
+    ok(t.healthBarHeight == 30 and t.friendlyNameOnly == false and t.zodScale == 0.9, "put on again: as saved, the player's own kept")
+    local saved = ZodUIEllesmereDB
+    ns = Load(e, saved)
+    ok(ns.PLATES[key] and ns.PLATES[key].name == "Mine plates", "your styles come back at login")
+    ns.db.situations.rules.raid.plates = key
+    ns.DeleteMyPlates(key)
+    ok(ns.PLATES[key] == nil and ns.db.myPlates[key] == nil and ns.db.plates.style == "look" and ns.db.situations.rules.raid.plates == "keep",
+        "deleted: gone from the gallery and the rules")
+
+    -- 2. Tuning: on the chosen kinds of frame, live and on trial; undone with the rest
+    local A = Active().addons
+    ns.LiveStart({ EllesmereUIUnitFrames = true, EllesmereUINameplates = true }) -- as the page does: the settings from before first
+    ns.db.tune.corner, ns.db.tune.border, ns.db.tune.color, ns.db.tune.bar = 3, 2, "gold", "sm:TWW Flat"
+    ns.db.tune.where.raid = false
+    Quiet(function() ns.UseTune("tuned") end)
+    ok(A.EllesmereUIUnitFrames.player.cornerRadius == 3 and A.EllesmereUIUnitFrames.player.borderSize == 2
+        and A.EllesmereUIUnitFrames.player.borderColor.a == 0.7 and A.EllesmereUIUnitFrames.player.borderColor.r > 0.8
+        and A.EllesmereUIUnitFrames.player.healthBarTexture == "sm:TWW Flat", "the unit frames tuned, the outline's alpha kept")
+    ok(A.EllesmereUINameplates.cornerRadius == 3 and A.EllesmereUINameplates.castBarTexture == "sm:TWW Flat" and A.EllesmereUIRaidFrames.cornerRadius == 8,
+        "the nameplates too; the raid frames left out")
+    ok(ns.db.preview and ns.db.preview.label == "tuned", "on trial")
+    Quiet(function() ns.LiveUndo() end)
+    ok(A.EllesmereUIUnitFrames.player.cornerRadius == 8 and ns.db.tune.corner == nil and ns.db.tune.where.raid == true, "undone: the frames and the tuning as they were")
+    ns.db.tune.corner = 5
+    t = ns.ApplyPlates({}, "jundies")
+    local payload = ns.BuildPlatesPayload()
+    ok(payload.data.addons.EllesmereUINameplates.cornerRadius == 5, "the tuning stays on a gallery style")
+    ns.db.tune.corner = nil
+    ok(ns.Tuned({ bar = "x" }) and not ns.Tuned({ where = {} }), "tuned or not")
+
+    -- 3. A look's new profile, live: a copy of the profile in use, the look on it, on trial; undone, gone again
+    ns.db.made.enamel = nil
+    ok(ns.CanMakeLive(), "this EUI makes a profile live")
+    Quiet(function() ns.UseLookProfile("enamel") end)
+    ok(e.import == nil and e.profileName == "Enamel" and ns.db.made.enamel == "Enamel" and ns.db.theme == "enamel", "made live and switched to, with its look")
+    ok(ns.db.preview and ns.db.preview.made and ns.db.preview.made.from == "Mine", "on trial, knowing where it came from")
+    ok(e.profiles.Mine.addons.EllesmereUIUnitFrames.player.cornerRadius == 8 and e.profiles.Enamel.addons.EllesmereUIUnitFrames.player.cornerRadius == 3,
+        "the look on the copy, the profile it came from as it was")
+    Quiet(function() ns.LiveUndo() end)
+    ok(e.profileName == "Mine" and e.profiles.Enamel == nil and ns.db.made.enamel == nil and ns.db.preview == nil, "undone: back, the copy deleted")
+    Quiet(function() ns.UseLookProfile("enamel") end)
+    Quiet(function() ns.LiveKeep() end)
+    ok(e.profiles.Enamel and ns.db.made.enamel == "Enamel" and ns.OurProfile("enamel") == "Enamel", "kept: the look's own profile")
+    e.SwitchProfile("Mine")
+    ns.Apply()
+
+    -- 4. Situations: at a change of place, its profile and nameplates; never in a fight; by hand stays until you leave
+    local s = ns.db.situations
+    s.on, s.rules.party = true, nil
+    s.rules.dungeon.profile, s.rules.dungeon.plates = "Other", "n8"
+    instance = "party"
+    Quiet(function() ns.CheckSituation() end)
+    ok(e.profileName == "Other" and ns.db.plates.style == "n8" and ns.db.preview == nil, "a dungeon: its profile and its nameplates, for good")
+    ok(Active().addons.EllesmereUINameplates.textSlotLeft == "levelName" and Active().addons.EllesmereUINameplates.healthBarHeight == 29,
+        "the nameplates on the profile (N8's 32 at the 90% left from your style)")
+    e.SwitchProfile("Mine")
+    ns.Apply()
+    Quiet(function() ns.CheckSituation() end)
+    ok(e.profileName == "Mine", "a profile chosen by hand in the same place stays")
+    instance = "none"
+    combat = true
+    Quiet(function() ns.CheckSituation() end)
+    instance = "raid"
+    s.rules.raid.profile = "Other"
+    Quiet(function() ns.CheckSituation() end)
+    ok(e.profileName == "Mine", "not in a fight")
+    combat = false
+    Quiet(function() Fire("PLAYER_REGEN_ENABLED") end)
+    ok(e.profileName == "Other", "once it is over")
+    s.rules.world.profile = "Gone"
+    instance = "none"
+    printed = {}
+    Quiet(function() ns.CheckSituation() end)
+    ok(e.profileName == "Other" and printed[1] and printed[1]:find("is gone", 1, true), "a profile that is gone: left out, said")
+    s.on = false
+    instance = "party"
+    Quiet(function() ns.CheckSituation() end)
+    ok(e.profileName == "Other", "off: nothing switches")
+    instance = "none"
+
+    -- 5. Snapshots: the chosen modules saved, put back on trial, the rest left alone
+    e.SwitchProfile("Mine")
+    ns.Apply()
+    A = Active().addons
+    ns.db.snapWhich.uf, ns.db.snapWhich.raid, ns.db.snapWhich.plates = false, true, false
+    ok(ns.SaveSnapshot("raid before"), "a snapshot saved")
+    local snap = ns.db.snapshots[1]
+    ok(snap.addons.EllesmereUIRaidFrames and snap.addons.EllesmereUINameplates == nil and snap.profile == "Mine", "only the raid frames")
+    A.EllesmereUIRaidFrames.cornerRadius = 1
+    A.EllesmereUINameplates.healthBarHeight = 11
+    Quiet(function() ns.RestoreSnapshot(1) end)
+    ok(A.EllesmereUIRaidFrames.cornerRadius == 8 and A.EllesmereUINameplates.healthBarHeight == 11 and ns.db.preview, "put back on trial; the nameplates left alone")
+    Quiet(function() ns.LiveUndo() end)
+    ok(A.EllesmereUIRaidFrames.cornerRadius == 1, "undone")
+    ns.db.snapWhich.raid = false
+    ok(not ns.SaveSnapshot("none"), "no module: no snapshot")
+    ns.DeleteSnapshot(1)
+    ok(#ns.db.snapshots == 0, "deleted")
+    ns.Reset()
+    ok(type(ns.db.situations) == "table" and type(ns.db.myPlates) == "table", "a reset keeps them")
 end
 
 print(("%d checks, %d failed"):format(checks, fails))

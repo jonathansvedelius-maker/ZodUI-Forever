@@ -44,10 +44,7 @@ local drawing
 -- Routes and your edits
 ---------------------------------------------------------------------------
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 function M.Guide(key) return ns.GUIDES and ns.GUIDES[key] end
 

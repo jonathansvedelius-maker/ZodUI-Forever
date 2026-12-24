@@ -6,7 +6,7 @@ local T = ns.T
 -- minutes away); anything longer starts a new one.
 
 local M = ns:NewModule("session", {
-    title = "Session & XP",
+    title = "Session",
     desc = "Counts the XP, quests and deaths of this play session, works out XP per hour and the time left to the next level, and keeps a log of how long every level took.",
     defaults = { enabled = true, announce = true, screenshot = false },
     options = {
@@ -17,7 +17,8 @@ local M = ns:NewModule("session", {
 })
 
 local RESUME = 600 -- seconds away after which a new session starts
-local S, lastXP, lastMax, lastTick
+local S, lastTick
+local meter = ns.XPMeter()
 
 local function Fresh()
     return { start = time(), last = time(), xp = 0, gains = 0, quests = 0, questXP = 0, deaths = 0, levels = 0, kills = 0, money = GetMoney() }
@@ -40,7 +41,7 @@ function M:OnEnable()
     end
     S.kills = S.kills or 0
     S.money = S.money or GetMoney() -- a session from before this version
-    lastXP, lastMax = UnitXP("player") or 0, UnitXPMax("player") or 0
+    meter.Start()
     lastTick = time()
 end
 
@@ -88,14 +89,11 @@ ns.Every(10, Tick, M)
 M:On("PLAYER_LOGOUT", Tick)
 
 M:On("PLAYER_XP_UPDATE", function()
-    local cur, max = UnitXP("player") or 0, UnitXPMax("player") or 0
-    local delta = cur - lastXP
-    if delta < 0 then delta = delta + lastMax end -- the bar wrapped: a level was gained
+    local delta = meter.Gain()
     if delta > 0 then
         S.xp = S.xp + delta
         S.gains = S.gains + 1
     end
-    lastXP, lastMax = cur, max
     ns.Refresh()
 end)
 
@@ -167,10 +165,8 @@ ns.AddPage({
     key = "session", title = "Session", order = 10, group = "This character", module = "session",
     Build = function(page, f)
         local half = (ns.PAGE_W - 10) / 2
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Session & XP module is off. Switch it on under Settings.")
-        page.stats = T.Table(f, { { "This session", half - 100 }, { "", 90, "RIGHT" } }, half, ns.PAGE_H - 34)
+        page.off = T.OffNote(f, M)
+        page.stats = T.Table(f, { { "This session", half - 100 }, { "", 90, "RIGHT" } }, half, ns.PAGE_H - 34, nil, true)
         page.stats:SetPoint("TOPLEFT", 0, 0)
         page.levels = T.Table(f, { { "Level", 60 }, { "Reached", half - 190 }, { "Play time", 120, "RIGHT" } }, half, ns.PAGE_H - 34)
         page.levels:SetPoint("TOPLEFT", half + 10, 0)
@@ -188,42 +184,45 @@ ns.AddPage({
 
         local perHour, eta, left = M:Rate()
         local avg = S.gains > 0 and S.xp / S.gains or 0
-        local rows = {
-            { "Time played", ns.Duration(time() - S.start) },
-            { "XP earned", ns.Comma(S.xp) },
-            { "XP per hour", perHour > 0 and ns.Comma(perHour) or "-" },
-            { "Time to next level", eta and ns.Duration(eta) or "-" },
-            { "XP to next level", left > 0 and ns.Comma(left) or "-" },
-            { "Kills or hand-ins to next level", (avg > 0 and left > 0) and ("about " .. math.ceil(left / avg)) or "-" },
-            { "Quests handed in", S.quests },
-            { "XP from quests", ns.Comma(S.questXP) },
-            { "Levels gained", S.levels },
-            { "Deaths", S.deaths },
-            { "Played on this character", ns.Duration(ns.chardb.played or 0) },
-        }
         local rested = GetXPExhaustion and GetXPExhaustion() or 0
-        local gold = M:GoldRate()
-        local best = ns.chardb.bestRate
-        local level = ns.Level() or 0
-        local last = ns.chardb.levels and ns.chardb.levels[level]
+        local gold, best, kill = M:GoldRate(), ns.chardb.bestRate, S.killXP or 0
+        local last = ns.chardb.levels and ns.chardb.levels[ns.Level() or 0]
         local sum, n = 0, 0
         for _, e in pairs(ns.chardb.levels or {}) do
             if e.took then sum, n = sum + e.took, n + 1 end
         end
-        table.insert(rows, 4, { "Gold per hour", gold ~= 0 and ((gold > 0 and "+" or "") .. ns.Money(gold, true)) or "-" })
-        table.insert(rows, 5, { "Best XP per hour", best and ns.Comma(best) or "-" })
-        table.insert(rows, 8, { "Rested XP left", rested > 0 and ns.Comma(rested) or "-" })
-        table.insert(rows, 10, { "Kills that gave XP", S.kills })
-        local kill = S.killXP or 0
-        table.insert(rows, 9, { "XP from kills", ns.Comma(kill) })
-        table.insert(rows, 11, { "Other XP (exploring and such)", ns.Comma(math.max(0, S.xp - kill - S.questXP)) })
+        local function Head(text) return { T.Paint(text, T.GOLD), "" } end
+        local rows = {
+            Head("Pace"),
+            { "Time played", ns.Duration(time() - S.start) },
+            { "XP per hour", perHour > 0 and ns.Comma(perHour) or "-" },
+            { "Best XP per hour", best and ns.Comma(best) or "-" },
+            { "Gold per hour", gold ~= 0 and ((gold > 0 and "+" or "") .. ns.Money(gold, true)) or "-" },
+            Head("Next level"),
+            { "Time to next level", eta and ns.Duration(eta) or "-" },
+            { "XP to next level", left > 0 and ns.Comma(left) or "-" },
+            { "Kills or hand-ins to next level", (avg > 0 and left > 0) and ("about " .. math.ceil(left / avg)) or "-" },
+            { "Rested XP left", rested > 0 and ns.Comma(rested) or "-" },
+            Head("Where the XP came from"),
+            { "XP earned", ns.Comma(S.xp) },
+            { "XP from kills", ns.Comma(kill) },
+            { "XP from quests", ns.Comma(S.questXP) },
+            { "Other XP (exploring and such)", ns.Comma(math.max(0, S.xp - kill - S.questXP)) },
+            { "Kills that gave XP", S.kills },
+            { "Quests handed in", S.quests },
+            { "Levels gained", S.levels },
+            { "Deaths", S.deaths },
+            Head("This character"),
+            { "Played on this character", ns.Duration(ns.chardb.played or 0) },
+            { "Last level took", last and last.took and ns.Duration(last.took) or "-" },
+            { "A level on average", n > 0 and ns.Duration(sum / n) or "-" },
+        }
         local toTop, top = M:XPToTop()
         local pace = (perHour > 0 and perHour) or best
         if toTop then
-            rows[#rows + 1] = { "Level " .. top .. " in", pace and pace > 0 and ("about " .. ns.Duration(toTop / pace * 3600)) or "-" }
+            rows[#rows + 1] = { "Played time to level " .. top .. (perHour > 0 and " at this session's pace" or " at your best pace"),
+                pace and pace > 0 and ("about " .. ns.Duration(toTop / pace * 3600)) or "-" }
         end
-        rows[#rows + 1] = { "Last level took", last and last.took and ns.Duration(last.took) or "-" }
-        rows[#rows + 1] = { "A level on average", n > 0 and ns.Duration(sum / n) or "-" }
         page.stats:SetRows(rows)
 
         local log = {}

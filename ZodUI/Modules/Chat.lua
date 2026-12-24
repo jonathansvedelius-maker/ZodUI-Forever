@@ -93,9 +93,9 @@ local function PaintWords(msg, lower)
     return msg, found
 end
 
-local function Mine(author)
-    if type(author) ~= "string" or not myName or (issecretvalue and issecretvalue(author)) then return false end
-    return (author:match("^[^%-]+") or ""):lower() == myName
+-- guid: the twelfth value a chat line comes with.
+local function Mine(author, ...)
+    return (ns.IsMe(author, (select(10, ...))))
 end
 
 local function Filter(_, event, msg, author, ...)
@@ -111,7 +111,7 @@ local function Filter(_, event, msg, author, ...)
         end
     end
     local changed = false
-    if M.db.highlight and not event:find("INFORM", 1, true) and not Mine(author) then
+    if M.db.highlight and not event:find("INFORM", 1, true) and not Mine(author, ...) then
         local new, found = M.Highlight(msg, lower)
         if found > 0 then msg, changed = new, true end
     end
@@ -153,9 +153,7 @@ local function Plain(v)
     return type(v) == "string" and not (issecretvalue and issecretvalue(v))
 end
 
-local function Short(author)
-    return (author:match("^[^%-]+") or author)
-end
+local Short = ns.ShortName
 
 for _, event in ipairs({ "CHAT_MSG_WHISPER", "CHAT_MSG_BN_WHISPER" }) do
     M:On(event, function(_, _, msg, author)
@@ -169,8 +167,8 @@ local NAMED = { CHAT_MSG_SAY = "say", CHAT_MSG_YELL = "yell", CHAT_MSG_PARTY = "
     CHAT_MSG_RAID = "raid", CHAT_MSG_RAID_LEADER = "raid", CHAT_MSG_GUILD = "guild", CHAT_MSG_OFFICER = "officer",
     CHAT_MSG_CHANNEL = "channel", CHAT_MSG_INSTANCE_CHAT = "instance" }
 for event, where in pairs(NAMED) do
-    M:On(event, function(self, _, msg, author)
-        if not (Plain(msg) and Plain(author)) or Mine(author) then return end
+    M:On(event, function(self, _, msg, author, ...)
+        if not (Plain(msg) and Plain(author)) or Mine(author, ...) then return end
         if namePattern and M.Highlight(msg) ~= msg then Keep(mentions, { time(), Short(author), msg, where }) end
         if WATCHED[event] and #self.db.words > 0 and self.db.watchSound and Watched(msg) then
             local now = GetTime()

@@ -13,7 +13,8 @@ local M = ns:NewModule("history", {
 local KEEP = 120 -- days
 local BARS = 14
 local TICK = 10
-local lastXP, lastMax, lastMoney
+local lastMoney
+local meter = ns.XPMeter()
 local chartMode = "xp" -- or "played"
 
 local function Data()
@@ -43,16 +44,14 @@ local function Keys()
 end
 
 function M:OnEnable()
-    lastXP, lastMax, lastMoney = UnitXP("player") or 0, UnitXPMax("player") or 0, GetMoney()
+    meter.Start()
+    lastMoney = GetMoney()
     local days, keys = Data().days, Keys()
     for i = KEEP + 1, #keys do days[keys[i]] = nil end
 end
 
 M:On("PLAYER_XP_UPDATE", function()
-    local xp, max = UnitXP("player") or 0, UnitXPMax("player") or 0
-    local gain = xp - (lastXP or xp)
-    if gain < 0 then gain = (lastMax or 0) - (lastXP or 0) + xp end -- a level-up
-    lastXP, lastMax = xp, max
+    local gain = meter.Gain()
     if gain > 0 then
         local day = Day()
         day.xp = day.xp + gain
@@ -97,9 +96,7 @@ ns.AddPage({
     key = "history", title = "History", order = 12, group = "This character", module = "history",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The History module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
 
         local chart = T.Panel(f, T.PANEL)
         chart:SetSize(w, 150)
@@ -109,12 +106,11 @@ ns.AddPage({
         chart.title:SetPoint("TOPLEFT", 10, -8)
         chart.title:SetText("XP a day, the last two weeks")
         chartMode = M.db.chartMode or "xp" -- kept across /reload
-        chart.mode = T.Button(chart, "Show play time", 120, function()
-            chartMode = chartMode == "xp" and "played" or "xp"
-            M.db.chartMode = chartMode ~= "xp" and chartMode or nil
+        chart.mode = T.Tabs(chart, { { "xp", "XP" }, { "played", "Play time" } }, 74, function(v)
+            chartMode = v
+            M.db.chartMode = v ~= "xp" and v or nil
             page:Refresh()
         end)
-        chart.mode:SetSize(120, 20)
         chart.mode:SetPoint("TOPRIGHT", -6, -5)
         chart.top = T.Text(chart, "GameFontHighlightSmall", T.MUTED)
         chart.top:SetPoint("TOPRIGHT", chart.mode, "TOPLEFT", -10, -3)
@@ -157,7 +153,7 @@ ns.AddPage({
 
         local days, chart = Data().days, page.chart
         local field = chartMode
-        chart.mode.label:SetText(field == "xp" and "Show play time" or "Show XP")
+        chart.mode:Pick(field)
         chart.title:SetText(field == "xp" and "XP a day, the last two weeks" or "Play time a day, the last two weeks")
         local most = 0
         for i = 1, BARS do
@@ -208,7 +204,7 @@ ns.AddPage({
         for _, key in ipairs(Keys()) do
             local day = days[key]
             local rate = day.played >= 600 and day.xp > 0 and day.xp / day.played * 3600
-            rows[#rows + 1] = { key == today and T.Paint("Today", T.GREEN) or key, day.played >= 60 and ns.Duration(day.played) or "-",
+            rows[#rows + 1] = { key == today and T.Paint("Today", T.GREEN) or ns.WhenCell(ns.DayTime(key), true), day.played >= 60 and ns.Duration(day.played) or "-",
                 day.xp > 0 and ns.Comma(day.xp) or "-", rate and ns.Comma(rate) or "-", day.quests > 0 and day.quests or "-",
                 day.levels > 0 and ("+" .. day.levels) or "-", Signed(day.gold), day.deaths > 0 and day.deaths or "-" }
         end

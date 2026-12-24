@@ -10,9 +10,10 @@ local ADDON, ns = ...
 
 local M = ns:NewModule("lootrules", {
     title = "Loot rules",
-    desc = "/zod rules says your group's loot rules in its chat; a Need on a Bind on Equip item against them is told to you and kept, and grouping with that player again reminds you.",
+    desc = "/zod rules says your group's loot rules in its chat; a Need on a Bind on Equip item against them is told to you and kept, and grouping with that player again reminds you. Needs Loot rolls to see it.",
     defaults = { enabled = true, boe = "greed", remind = true },
     options = {
+        { type = "note", text = "Only Everyone Greed is watched: who will wear an item now is not something ZodUI can know.", lines = 2 },
         { type = "cycle", key = "boe", label = "Bind on Equip items", choices = { { "greed", "Everyone Greed" },
             { "wear", "Need only to wear it now" } } },
         { type = "check", key = "remind", label = "Remind me when I group with someone who broke them before" },
@@ -22,15 +23,16 @@ local M = ns:NewModule("lootrules", {
 local KEEP = 100
 local agreed -- the rule said to this group, until it breaks up
 local seen = {}
+local LASTS = 12 * 3600 -- seconds an agreement is taken up again after a /reload or a lost connection
+local SETTLE = 10       -- seconds after login before "not in a group" is believed
+local settled = false
 
 local function Log()
     ns.db.lootBreaks = ns.db.lootBreaks or {}
     return ns.db.lootBreaks
 end
 
-local function Short(name)
-    return type(name) == "string" and (name:match("^[^%-]+") or name) or "?"
-end
+local Short = ns.ShortName
 
 function M:Text()
     local boe = self.db.boe == "greed" and "Bind on Equip items: Greed for everyone, no Need."
@@ -38,20 +40,48 @@ function M:Text()
     return "Loot rules: Need only on what you will wear now. " .. boe .. " Thanks!"
 end
 
+-- Who is in the group now, without you, by ns.PersonKey.
+local function Members()
+    local out, any = {}, false
+    if not (IsInGroup and IsInGroup() and GetNumGroupMembers) then return out, any end
+    local unit = (IsInRaid and IsInRaid()) and "raid" or "party"
+    for i = 1, GetNumGroupMembers() do
+        local key = ns.UnitKey(unit .. i)
+        if key and key ~= ns.PersonKey(ns.MyFullName()) then out[key], any = true, true end
+    end
+    return out, any
+end
+
+-- The agreement is kept with who was there, so it goes on after a /reload in the same group and not in another one.
+local function Remember()
+    if agreed then ns.chardb.lootAgreed = { rule = agreed, at = time(), with = Members() } end
+end
+
+local function TakeUp()
+    local kept = ns.chardb.lootAgreed
+    if type(kept) ~= "table" or agreed then return end
+    local now, any = Members()
+    if not any then return end
+    if time() - (kept.at or 0) < LASTS then
+        for name in pairs(now) do
+            if kept.with and kept.with[name] then agreed = kept.rule return end
+        end
+    end
+    ns.chardb.lootAgreed = nil
+end
+
 function M:Say()
     if not (IsInGroup and IsInGroup()) then ns.Print("you are not in a group. The rules would be: " .. self:Text()) return false end
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    if not send then return false end
-    send(self:Text(), (IsInRaid and IsInRaid()) and "RAID" or "PARTY")
+    if not ns.Say(self:Text(), (IsInRaid and IsInRaid()) and "RAID" or "PARTY") then return false end
     agreed = self.db.boe
+    Remember()
+    local rolls = ns.modules.rolls
+    if agreed == "greed" and rolls and not rolls.enabled then ns.Print("a Need against them will not be noticed. " .. ns.OffText(rolls)) end
     return true
 end
 
 local function BoE(link)
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if not get then return false end
-    local bind = select(14, get(link))
-    return bind == 2
+    return select(14, ns.ItemInfo(link)) == 2
 end
 
 -- A pick seen by Loot rolls.
@@ -60,9 +90,11 @@ function M:Pick(link, name, choice, mine)
     if mine or not agreed or not rolls or choice ~= rolls.NEED or agreed ~= "greed" then return end
     if not BoE(link) then return end
     local log = Log()
-    table.insert(log, 1, { at = time(), name = Short(name), link = link })
+    local _, key = ns.FindPerson(Members(), name) -- the loot line may leave the surname out
+    name = key or name
+    table.insert(log, 1, { at = time(), name = Short(name), key = key, link = link })
     while #log > KEEP do table.remove(log) end
-    ns.Alert(Short(name) .. " rolled Need on " .. link .. ", a Bind on Equip item, against the rules.", { kind = "error" })
+    ns.Alert(Short(name) .. " rolled Need on " .. link .. ", a Bind on Equip item, against the rules.", { kind = "error", page = "rolls", now = true })
 end
 
 local function Watch()
@@ -72,18 +104,24 @@ local function Watch()
         table.insert(rolls.watchers, function(...) if M.enabled then M:Pick(...) end end)
     end
 end
-function M:OnEnable() Watch() end
+function M:OnEnable()
+    Watch()
+    TakeUp()
+    ns.After(SETTLE, function()
+        settled = true
+        if not (IsInGroup and IsInGroup()) then ns.chardb.lootAgreed = nil end
+    end)
+end
 
--- Who in the group broke the rules before: name -> the last time.
+-- Who in the group broke the rules before: name on the screen -> the last time.
 function M:Known()
     local out = {}
     if not (IsInGroup and IsInGroup()) or not GetNumGroupMembers then return out end
-    local unit = (IsInRaid and IsInRaid()) and "raid" or "party"
-    local last = {}
-    for _, e in ipairs(Log()) do last[e.name] = last[e.name] or e end
-    for i = 1, GetNumGroupMembers() do
-        local name = UnitName and UnitName(unit .. i)
-        if type(name) == "string" and not (issecretvalue and issecretvalue(name)) and last[name] then out[name] = last[name] end
+    local group = Members()
+    for _, e in ipairs(Log()) do -- the newest first; older ones have no key
+        local _, key = ns.FindPerson(group, e.key or e.name)
+        local name = key and Short(key)
+        if name then out[name] = out[name] or e end
     end
     return out
 end
@@ -91,13 +129,16 @@ end
 M:On("GROUP_ROSTER_UPDATE", function(self)
     if not (IsInGroup and IsInGroup()) then
         agreed, seen = nil, {}
+        if settled then ns.chardb.lootAgreed = nil end
         return
     end
+    TakeUp()
+    Remember()
     if not self.db.remind then return end
     for name, e in pairs(self:Known()) do
         if not seen[name] then
             seen[name] = true
-            ns.Alert(name .. " rolled Need on " .. e.link .. " against the rules, " .. ns.When(e.at, true) .. ".", { kind = "error" })
+            ns.Alert(name .. " rolled Need on " .. e.link .. " against the rules, " .. ns.When(e.at, true) .. ".", { kind = "error", page = "rolls" })
         end
     end
 end)
@@ -117,7 +158,6 @@ function M:Slash(arg)
 end
 
 -- /zod rules, shorter than /zod lootrules.
-ns.pluginCommands = ns.pluginCommands or {}
 ns.pluginCommands.rules = function(rest)
-    if M.enabled then M:Slash(rest) else ns.Print("Loot rules is off. /zod lootrules on switches it on.") end
+    if ns.NeedsOn(M) then M:Slash(rest) end
 end

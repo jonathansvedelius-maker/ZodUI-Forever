@@ -21,9 +21,17 @@ local M = ns:NewModule("runs", {
 local RESUME = 300 -- seconds outside before a run counts as over
 local SHORTEST = 60 -- a visit shorter than this is not a run
 local KEEP = 200
-local lastXP, lastMax, lastMoney
+local LOOT_MOST = 60
+local REAL = 300 -- a shorter visit counts as a finished dungeon only when a boss fell
+local lastMoney
+local meter = ns.XPMeter()
 local byDungeon = false -- the page lists every run, or one line per dungeon
 local HOUR, LIMIT = 3600, 5
+
+-- Whether a run did the dungeon, rather than looked in: only those are the fastest and count as finished.
+function M.Real(run)
+    return (run.bosses or 0) > 0 or (run.took or 0) >= REAL
+end
 
 -- When each new run started in the last hour, for all characters: the limit is per account.
 local function Entries()
@@ -35,27 +43,29 @@ local function Entries()
     return list
 end
 
-local function Entered(name)
+local function Entered(name, at, quiet)
     local list = Entries()
-    list[#list + 1] = time()
+    list[#list + 1] = at
+    table.sort(list) -- one found out later belongs before those after it
     local n = #list
     if M.db.limit and n >= LIMIT - 1 then
         if n == LIMIT - 1 then
-            ns.Alert(n .. "th dungeon this hour. The game lets you enter " .. LIMIT .. ".", { kind = "warning" })
+            ns.Alert(n .. "th dungeon this hour. The game lets you enter " .. LIMIT .. ".", { kind = "warning", page = "runs", now = true })
         else
-            ns.Alert(n .. "th dungeon this hour: that is the limit. The oldest frees up in " .. ns.Duration(list[1] + HOUR - time()) .. ".", { kind = "error" })
+            ns.Alert(n .. "th dungeon this hour: that is the limit. The oldest frees up in " .. ns.Duration(list[1] + HOUR - time()) .. ".", { kind = "error", page = "runs", now = true })
         end
     end
-    if M.db.best then
+    if M.db.best and not quiet then
         local best, runs = nil, 0
         for _, r in ipairs(ns.chardb.runs and ns.chardb.runs.list or {}) do
-            if r.name == name then
+            if r.name == name and M.Real(r) then
                 runs = runs + 1
                 if not best or r.took < best then best = r.took end
             end
         end
         if best then ns.Print(name .. ": your fastest run here took " .. ns.Duration(best) .. " (" .. runs .. (runs == 1 and " run)." or " runs).")) end
     end
+    return at
 end
 
 local function Data()
@@ -93,37 +103,36 @@ end
 local ALLIES_MOST = 1000
 local WITH_MOST = 40
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
--- [name] = { n = runs together, dungeon, at, char, guid, note }
+-- [ns.PersonKey] = { n = runs together, dungeon, at, char, guid, note }
 local function Allies()
     ns.db.allies = ns.db.allies or {}
     return ns.db.allies
 end
 
-local function Short(name)
-    name = Plain(name)
-    if type(name) ~= "string" or name == "" then return nil end
-    return Ambiguate and Ambiguate(name, "none") or name
+-- What two entries for one player say together: the newer one's dungeon, both ones' runs, whichever has a note.
+local function JoinAllies(a, b)
+    if (b.at or 0) > (a.at or 0) then a, b = b, a end
+    a.n = (a.n or b.n) and (a.n or 0) + (b.n or 0) or nil
+    for k, v in pairs(b) do
+        if a[k] == nil then a[k] = v end
+    end
+    return a
 end
 
--- "bob" -> "Bob"
-local function CleanName(s)
-    s = (s or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if s == "" or s:find("[%s%c|]") then return nil end
-    local name, realm = s:match("^([^-]+)(.*)$")
-    if name:find("^%a+$") then name = name:sub(1, 1):upper() .. name:sub(2):lower() end
-    return name .. realm
-end
-
-local function UnitFullName(unit)
-    local name, realm = UnitName(unit)
-    name, realm = Plain(name), Plain(realm)
-    if type(name) ~= "string" or name == "" or name == UNKNOWNOBJECT then return nil end
-    return (type(realm) == "string" and realm ~= "") and (name .. "-" .. realm) or name
+-- Names kept before they were all kept one way: each goes under its PersonKey.
+local function TidyAllies()
+    local allies, wrong = Allies(), {}
+    for name in pairs(allies) do
+        local key = ns.PersonKey(name)
+        if key and key ~= name then wrong[name] = key end
+    end
+    for name, key in pairs(wrong) do
+        local a = allies[name]
+        allies[name] = nil
+        allies[key] = allies[key] and JoinAllies(allies[key], a) or a
+    end
 end
 
 -- Adds who is in the group now to the run.
@@ -135,13 +144,13 @@ local function AddGroup(run)
     else
         for i = 1, 4 do units[#units + 1] = "party" .. i end
     end
-    local me = ns.MyName()
     local n = 0
     for _ in pairs(run.with) do n = n + 1 end
     for _, unit in ipairs(units) do
-        local name = UnitFullName(unit)
-        if name and name ~= me and run.with[name] == nil and n < WITH_MOST then -- taintlint: allow SV002 SV005 (local UnitFullName, Plain() drops secrets)
-            run.with[name] = Plain(UnitGUID and UnitGUID(unit)) or false -- taintlint: allow SV005 (local UnitFullName, Plain() drops secrets)
+        local name = ns.UnitKey(unit)
+        local guid = name and Plain(UnitGUID and UnitGUID(unit)) or nil
+        if name and not ns.IsMe(name, guid) and run.with[name] == nil and n < WITH_MOST then
+            run.with[name] = guid or false
             n = n + 1
         end
     end
@@ -149,24 +158,37 @@ end
 
 local function Remember(run)
     local allies = Allies()
+    local byGuid = {}
+    for name, a in pairs(allies) do
+        if a.guid then byGuid[a.guid] = name end
+    end
     for name, guid in pairs(run.with or {}) do
+        local was = guid and byGuid[guid]
+        if was and was ~= name and allies[was] then -- the same player, known by another name until now
+            local a = allies[was]
+            allies[was] = nil
+            allies[name] = allies[name] and JoinAllies(allies[name], a) or a
+        end
         local a = allies[name] or {}
         allies[name] = a
         a.n, a.dungeon, a.at = (a.n or 0) + 1, run.name, run.start
         a.char = ns.char and ns.char.name or a.char
         if guid then a.guid = guid end
     end
-    local count, oldest, oldestAt = 0, nil, nil
+    local count, plain = 0, {}
     for name, a in pairs(allies) do
         count = count + 1
-        if not a.note and (not oldestAt or (a.at or 0) < oldestAt) then oldest, oldestAt = name, a.at or 0 end
+        if not a.note then plain[#plain + 1] = { name, a.at or 0 } end
     end
-    if count > ALLIES_MOST and oldest then allies[oldest] = nil end
+    if count > ALLIES_MOST then -- the longest ago go first; one with a note stays
+        table.sort(plain, function(a, b) return a[2] < b[2] end)
+        for i = 1, math.min(count - ALLIES_MOST, #plain) do allies[plain[i][1]] = nil end
+    end
 end
 
 -- "Deadmines, 3d ago (2 runs together)", or nil for someone you never ran with.
 function M:Companion(name)
-    local a = name and Allies()[name]
+    local a = name and ns.FindPerson(Allies(), name)
     if not a or not a.dungeon then return nil, a end
     local ago = time() - (a.at or time())
     local when = ns.Ago(ago)
@@ -182,29 +204,32 @@ end
 
 function M:UnitTooltip(tip)
     if not self.db.companions or not (UnitIsPlayer and Plain(UnitIsPlayer("mouseover"))) then return end
-    local name = UnitFullName("mouseover")
+    local name = ns.UnitKey("mouseover")
     local text, a = self:Companion(name)
     if text then tip:AddDoubleLine("Ran with you", text, 0.6, 0.6, 0.6, 1, 1, 1) end
     if a and a.note then tip:AddLine("Note: " .. a.note, 1, 0.82, 0, true) end
 end
 
+-- The name they are kept by: a first name alone becomes the whole one.
+local function Known(name) return ns.NameText(select(2, ns.FindPerson(Allies(), name)) or name) end
+
 local told = {} -- whispers: said once per person per session
 
 M:On("PARTY_INVITE_REQUEST", function(self, _, name)
     if not self.db.companions then return end
-    local short = Short(name)
+    local short = ns.PersonKey(name)
     local said = short and Said(short)
-    if said then ns.Print(short .. " invites you: " .. said .. ".") end
+    if said then ns.Print(Known(short) .. " invites you: " .. said .. ".") end
 end)
 
 M:On("CHAT_MSG_WHISPER", function(self, _, _, sender)
     if not self.db.companions then return end
-    local short = Short(sender)
+    local short = ns.PersonKey(sender)
     if not short or told[short] then return end
     local said = Said(short)
     if said then
         told[short] = true
-        ns.Print(short .. ": " .. said .. ".")
+        ns.Print(Known(short) .. ": " .. said .. ".")
     end
 end)
 
@@ -230,26 +255,38 @@ end
 
 -- /zod runs with Bob, /zod runs note Bob good tank
 function M:Slash(arg)
-    local verb, who, rest = arg:match("^(%S*)%s*(%S*)%s*(.-)$")
+    local verb, words = arg:match("^(%S*)%s*(.-)$")
     verb = verb:lower()
-    local name = CleanName(who)
+    local allies = Allies()
+    local name, rest = ns.ReadName(words, function(key) return allies[key] ~= nil end)
+    if name and not allies[name] then name = select(2, ns.FindPerson(allies, name)) or name end -- "Bob", when only one is
     if (verb == "with" or verb == "note") and not name then
         ns.Print("use /zod runs with Bob, or /zod runs note Bob good tank.")
         return
     end
     if verb == "with" then
-        ns.Print(name .. ": " .. (Said(name) or "you have not run a dungeon together yet") .. ".")
+        ns.Print(ns.NameText(name) .. ": " .. (Said(name) or "you have not run a dungeon together yet") .. ".")
     elseif verb == "note" then
         self:SetNote(name, rest)
-        ns.Print(rest ~= "" and ("note on " .. name .. " kept.") or ("note on " .. name .. " removed."))
+        ns.Print(rest ~= "" and ("note on " .. ns.NameText(name) .. " kept.") or ("note on " .. ns.NameText(name) .. " removed."))
     else
         ns.Print("use /zod runs to open the page, /zod runs with Bob, or /zod runs note Bob good tank.")
     end
 end
 
+-- What was won in a raid, kept with it: the rolls themselves go when newer ones come. nil when there was nothing.
+local function Loot(run, took)
+    local raids = ns.modules.raids
+    if run.kind ~= "raid" or not (raids and raids.LootOf) then return nil end
+    local loot = raids.LootOf(run.start, run.start + took)
+    for i = #loot, LOOT_MOST + 1, -1 do loot[i] = nil end
+    return #loot > 0 and loot or nil
+end
+
 local function Finish(run)
     local data = Data()
     data.current = nil
+    data.last = run.uid and { name = run.name, uid = run.uid } or nil
     local took = (run.left or run.last or run.start) - run.start
     if took < SHORTEST then return end
     Remember(run)
@@ -257,7 +294,7 @@ local function Finish(run)
     for name in pairs(run.with or {}) do with[#with + 1] = name end
     table.sort(with)
     table.insert(data.list, 1, { name = run.name, kind = run.kind, at = run.start, took = took, xp = run.xp, gold = run.gold,
-        deaths = run.deaths, level = run.level, with = #with > 0 and with or nil })
+        deaths = run.deaths, level = run.level, with = #with > 0 and with or nil, bosses = run.bosses, loot = Loot(run, took) })
     while #data.list > KEEP do table.remove(data.list) end
     if M.db.report then
         local parts = { ns.Duration(took) }
@@ -266,6 +303,15 @@ local function Finish(run)
         if run.deaths > 0 then parts[#parts + 1] = run.deaths .. (run.deaths == 1 and " death" or " deaths") end
         ns.Print(run.name .. ": " .. table.concat(parts, ", ") .. ".")
     end
+end
+
+-- quiet: found out during the run, so the fastest time is not said.
+local function Start(name, kind, at, quiet)
+    local run = { name = name, kind = kind, start = at, xp = 0, gold = 0, deaths = 0, level = ns.Level() }
+    Data().current = run
+    run.entry = at
+    Entered(name, at, quiet)
+    return run
 end
 
 local function Check()
@@ -278,9 +324,9 @@ local function Check()
             run = nil
         end
         if not run then
-            run = { name = name, kind = kind, start = now, xp = 0, gold = 0, deaths = 0, level = ns.Level() }
-            data.current = run
-            Entered(name)
+            run = Start(name, kind, now)
+        elseif run.left and not run.back then -- back within five minutes: the same instance until something in it says otherwise
+            run.back = { at = now, left = run.left, xp = run.xp, gold = run.gold, deaths = run.deaths, bosses = run.bosses }
         end
         run.left, run.last = nil, now
         AddGroup(run)
@@ -292,8 +338,73 @@ local function Check()
     ns.Refresh()
 end
 
+---------------------------------------------------------------------------
+-- Which copy of the dungeon it is
+---------------------------------------------------------------------------
+-- The game counts instances, not visits. A creature's GUID holds the number of the copy it stands in
+-- ("Creature-0-server-instance-copy-npc-spawn"): another number after coming back is a new instance, the same number
+-- after a longer break is the old one. The one who resets is also told so in chat.
+
+local function CopyOf(unit)
+    local guid = UnitGUID and ns.Plain(UnitGUID(unit))
+    if type(guid) ~= "string" then return nil end
+    return guid:match("^Creature%-%d+%-(%d+%-%d+%-%d+)%-%d+%-%x+$")
+end
+
+function M:Look(unit)
+    local run, uid = Inside(), nil
+    if run then uid = CopyOf(unit) end
+    if not uid then return end
+    local data = Data()
+    if run.back and run.uid and run.uid ~= uid then
+        local back = run.back
+        local xp, gold, deaths = run.xp - back.xp, run.gold - back.gold, run.deaths - back.deaths
+        local bosses = (run.bosses or 0) - (back.bosses or 0)
+        run.xp, run.gold, run.deaths, run.bosses, run.left = back.xp, back.gold, back.deaths, back.bosses, back.left
+        Finish(run)
+        run = Start(run.name, run.kind, back.at, true)
+        run.xp, run.gold, run.deaths, run.last = xp, gold, deaths, time()
+        run.bosses = bosses > 0 and bosses or nil
+        AddGroup(run)
+    elseif not run.uid and run.entry and data.last and data.last.uid == uid then -- the instance from before the break
+        local list = Entries()
+        for i = #list, 1, -1 do
+            if list[i] == run.entry then table.remove(list, i) break end
+        end
+    end
+    run.uid, run.back, run.entry = uid, nil, nil
+    ns.Refresh()
+end
+
+-- A target and a mouseover come often; once the copy is known there is nothing more to look for.
+local function LookSoon(self, unit)
+    local run = Inside()
+    if run and (not run.uid or run.back) then self:Look(unit) end
+end
+M:On("PLAYER_TARGET_CHANGED", function(self) LookSoon(self, "target") end)
+M:On("UPDATE_MOUSEOVER_UNIT", function(self) LookSoon(self, "mouseover") end)
+
+local resetLine -- the game's "%s has been reset.", as a pattern
+M:On("CHAT_MSG_SYSTEM", function(_, _, text)
+    text = ns.Plain(text)
+    if type(text) ~= "string" or type(INSTANCE_RESET_SUCCESS) ~= "string" then return end
+    resetLine = resetLine or ("^" .. INSTANCE_RESET_SUCCESS:gsub("%%%d?%$?s", "\1"):gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("\1", "(.+)") .. "$")
+    local name, run = text:match(resetLine), Data().current
+    if name and run and run.left and run.name == name then
+        Finish(run)
+        ns.Refresh()
+    end
+end)
+
+M:On("ENCOUNTER_END", function(_, _, _, _, _, _, success)
+    local run = Inside()
+    if run and ns.Plain(success) == 1 then run.bosses = (run.bosses or 0) + 1 end
+end)
+
 function M:OnEnable()
-    lastXP, lastMax, lastMoney = UnitXP("player") or 0, UnitXPMax("player") or 0, GetMoney()
+    TidyAllies()
+    meter.Start()
+    lastMoney = GetMoney()
     Check()
 end
 
@@ -302,10 +413,7 @@ M:On("ZONE_CHANGED_NEW_AREA", Check)
 ns.Every(10, Check, M)
 
 M:On("PLAYER_XP_UPDATE", function()
-    local xp, max = UnitXP("player") or 0, UnitXPMax("player") or 0
-    local gain = xp - (lastXP or xp)
-    if gain < 0 then gain = (lastMax or 0) - (lastXP or 0) + xp end -- a level-up: the rest of the old level, then the new one
-    lastXP, lastMax = xp, max
+    local gain = meter.Gain()
     local run = Inside()
     if run and gain > 0 then run.xp = run.xp + gain end
 end)
@@ -329,17 +437,17 @@ function M:Find(part, add, has)
         if has(run.name) then
             local s = seen[run.name]
             if not s then
-                s = { n = 0, best = run.took }
+                s = { n = 0 }
                 seen[run.name] = s
                 names[#names + 1] = run.name
             end
             s.n = s.n + 1
-            if run.took < s.best then s.best = run.took end
+            if M.Real(run) and (not s.best or run.took < s.best) then s.best = run.took end
         end
     end
     for _, name in ipairs(names) do
         local s = seen[name]
-        add("Dungeon", name, s.n == 1 and ("1 run, " .. ns.Duration(s.best)) or (s.n .. " runs, fastest " .. ns.Duration(s.best)), "runs")
+        add("Dungeon", name, (s.n == 1 and "1 run" or (s.n .. " runs")) .. (s.best and ((s.n == 1 and ", " or ", fastest ") .. ns.Duration(s.best)) or ""), "runs")
     end
 end
 
@@ -354,7 +462,7 @@ function M:Card()
     local took = time() - run.start
     local rate = PerHour(run.xp, took)
     return {
-        title = "Dungeon run",
+        title = "Dungeon runs",
         lines = {
             { run.name, ns.Duration(took) },
             { "XP", ns.Comma(run.xp) .. (rate and ("  |cff999999" .. ns.Comma(rate) .. "/h|r") or "") },
@@ -372,12 +480,10 @@ local function Row(run, took, when)
 end
 
 ns.AddPage({
-    key = "runs", title = "Dungeons", order = 17, group = "This character", module = "runs",
+    key = "runs", title = "Dungeon runs", order = 17, group = "This character", module = "runs",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Dungeon runs module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.summary = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.summary:SetPoint("TOPLEFT", 0, -4)
         page.list = T.Table(f, { { "Dungeon", w - 540 }, { "Lvl", 40 }, { "When", 110 }, { "Time", 70, "RIGHT" }, { "XP", 80, "RIGHT" },
@@ -389,7 +495,13 @@ ns.AddPage({
         page.remove = T.Button(f, "Remove this run", 150, function()
             local list, chosen = Data().list, page.list.selected
             for i = #list, 1, -1 do
-                if list[i] == chosen then table.remove(list, i) end
+                if list[i] == chosen then
+                    table.remove(list, i)
+                    ns.Undo("Run removed: " .. tostring(chosen.name) .. ".", function()
+                        local now = Data().list
+                        table.insert(now, math.min(i, #now + 1), chosen)
+                    end)
+                end
             end
             page.list.selected = nil
             page:Refresh()
@@ -400,12 +512,14 @@ ns.AddPage({
             { "XP a run", 90, "RIGHT" }, { "Deaths", 60, "RIGHT" }, { "Last", 130, "RIGHT" } }, w, ns.PAGE_H - 26)
         page.each:SetPoint("TOPLEFT", 0, -26)
         byDungeon = M.db.byDungeon or false -- kept across /reload
-        page.mode = T.Button(f, "By dungeon", 110, function()
-            byDungeon = not byDungeon
-            M.db.byDungeon = byDungeon or nil
+        page.mode = T.Tabs(f, { { false, "Every run" }, { true, "By dungeon", "One line for each dungeon." } }, 90, function(v)
+            byDungeon = v
+            M.db.byDungeon = v or nil
             page:Refresh()
         end)
-        page.mode:SetPoint("TOPLEFT", w - 110, 0)
+        page.mode:SetPoint("TOPRIGHT", 0, 0)
+        page.summary:SetWidth(w - 194)
+        page.summary:SetWordWrap(false)
     end,
     Refresh = function(page)
         local on = M.enabled
@@ -416,20 +530,19 @@ ns.AddPage({
         page.each:SetShown(on and byDungeon)
         page.mode:SetShown(on)
         if not on then return end
-        page.mode.label:SetText(byDungeon and "Every run" or "By dungeon")
-        page.mode.tip = byDungeon and "Now: one line per dungeon. Click for every run." or "Now: every run. Click for one line per dungeon."
+        page.mode:Pick(byDungeon)
         local data, now = Data(), time()
         if byDungeon then
             local seen, each = {}, {}
             for _, r in ipairs(data.list) do
                 local s = seen[r.name]
                 if not s then
-                    s = { name = r.name, n = 0, took = 0, xp = 0, deaths = 0, best = r.took, last = r.at }
+                    s = { name = r.name, n = 0, took = 0, xp = 0, deaths = 0, last = r.at }
                     seen[r.name] = s
                     each[#each + 1] = s
                 end
                 s.n, s.took, s.xp, s.deaths = s.n + 1, s.took + r.took, s.xp + (r.xp or 0), s.deaths + (r.deaths or 0)
-                if r.took < s.best then s.best = r.took end
+                if M.Real(r) and (not s.best or r.took < s.best) then s.best = r.took end
                 if r.at > s.last then s.last = r.at end
             end
             table.sort(each, function(a, b)
@@ -438,7 +551,7 @@ ns.AddPage({
             end)
             local lines = {}
             for i, s in ipairs(each) do
-                lines[i] = { s.name, s.n, ns.Duration(s.best), ns.Duration(s.took / s.n), s.xp > 0 and ns.Comma(s.xp / s.n) or "-",
+                lines[i] = { s.name, s.n, s.best and ns.Duration(s.best) or "-", ns.Duration(s.took / s.n), s.xp > 0 and ns.Comma(s.xp / s.n) or "-",
                     s.deaths > 0 and s.deaths or "", ns.WhenCell(s.last) }
             end
             page.each:SetRows(lines, "No runs yet on this character.")
@@ -452,7 +565,7 @@ ns.AddPage({
         local fastest, count = {}, {}
         for _, r in ipairs(data.list) do
             count[r.name] = (count[r.name] or 0) + 1
-            if not fastest[r.name] or r.took < fastest[r.name].took then fastest[r.name] = r end
+            if M.Real(r) and (not fastest[r.name] or r.took < fastest[r.name].took) then fastest[r.name] = r end
         end
         for _, r in ipairs(data.list) do
             local row = Row(r, r.took, ns.WhenCell(r.at))
@@ -468,7 +581,7 @@ ns.AddPage({
             page.summary:SetText("A run is logged when you leave a dungeon or raid." .. entered)
         else
             local rate = PerHour(xp, total)
-            page.summary:SetText(n .. (n == 1 and " run, " or " runs, ") .. ns.Duration(total) .. " inside"
+            page.summary:SetText((n >= KEEP and "The last " or "") .. n .. (n == 1 and " run, " or " runs, ") .. ns.Duration(total) .. " inside"
                 .. (rate and (", " .. ns.Comma(rate) .. " XP an hour on average") or "") .. "." .. entered)
         end
         page.list:SetRows(rows, "No runs yet on this character.")

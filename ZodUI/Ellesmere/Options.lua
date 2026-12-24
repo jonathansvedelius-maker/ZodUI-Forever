@@ -19,8 +19,17 @@ end
 local HALO = { theme = "halo", enabled = true, style = "none", size = 12, outset = 4, alpha = 100, portraitSize = 50, portraitX = -2, portraitY = 0,
     portraits = { player = true, target = true }, styles = { target = "same", focus = "same", boss = "same" }, suite = { gem = "class" } }
 
+-- Enamel and TWW, chosen by hand as Halo: their own line on every frame, and one colour on the target and the focus.
+local ENAMEL = { theme = "enamel", enabled = true, style = "line", size = 12, outset = 3, alpha = 100, shadows = true,
+    portraits = { player = false, target = false, focus = false }, styles = { target = "blue", focus = "coral", boss = "coral" } }
+local TWW = { theme = "tww", enabled = true, style = "line", size = 12, outset = 3, alpha = 100,
+    portraits = { player = false, target = false, focus = false }, styles = { target = "green", focus = "same", boss = "green" } }
+
+-- defaults: the look's own preset, what its "defaults" button puts on.
 local PRESETS = {
-    { header = "LOOKS", "Halo: soft dark outlines", HALO },
+    { header = "LOOKS", "Halo: soft dark outlines", HALO, defaults = true },
+    { "Enamel: graphite tiles, a blue target", ENAMEL },
+    { "TWW: black lines, a green target", TWW },
     { header = "PRESETS", "Full", { enabled = true, style = "corners", size = 28, outset = 6, alpha = 100, portraitSize = 50, portraitX = -2,
         portraits = { player = true, target = true } } },
     { "Subtle", { enabled = true, style = "slim", size = 12, outset = 4, alpha = 100, portraits = { player = false, target = false } } },
@@ -320,6 +329,21 @@ local function Button(text, label, fn, tip, off, offTip)
     return Half("labeledButton", text, { buttonText = label, onClick = fn, tooltip = tip, disabled = off, disabledTooltip = offTip })
 end
 
+-- A Delete that asks first: the first click turns it into the question, a second one within a few seconds goes through.
+local sure = {}
+local function DeleteButton(text, id, fn, tip)
+    local asked = sure.id == id and GetTime() - sure.at < 6
+    return Button(text, asked and "Sure? Click again" or "Delete", function()
+        if sure.id == id and GetTime() - sure.at < 6 then
+            sure.id = nil
+            fn()
+        else
+            sure.id, sure.at = id, GetTime()
+        end
+        Rebuild()
+    end, tip)
+end
+
 -- Rows, one under the other: a header, two halves side by side, a wide button.
 local function Rows(parent, y)
     local W, rows = EUI().Widgets, {}
@@ -352,10 +376,6 @@ local function Rows(parent, y)
     -- Halves two to a row; an odd one out gets a blank beside it.
     function rows.Pairs(list)
         for i = 1, #list, 2 do rows.Dual(list[i], list[i + 1]) end
-    end
-    function rows.Wide(text, fn)
-        local _, h = W:WideButton(parent, text, y, fn)
-        y = y - (h or 0)
     end
     function rows.Space(h) y = y - h end
     function rows.Y() return y end
@@ -398,8 +418,6 @@ local function SetStyles(main, styles)
     ns.Apply()
     Rebuild()
 end
-
-local function Article(name) return name:match("^[AEIOU]") and "an " or "a " end
 
 ---------------------------------------------------------------------------
 -- The look cards: one for each look, the one in use framed in the accent. Drawn by us (EUI has no card widget), so the search
@@ -529,8 +547,14 @@ function PAGES.Look(p)
     p.Header(theme.name:upper() .. "'S ELLESMEREUI PROFILE")
     p.Dual(
         Button(have and ("Profile \"" .. have .. "\"") or ("No " .. theme.name .. " profile yet"), have and "Switch to it" or "Make one",
-            function() SwitchOrMake(key, function() ns.UseLookProfile(key) end) end,
-            "Made from the profile in use the first time (EllesmereUI asks you to confirm), under a name no profile has. Then a click switches to it. No profile is written over."),
+            function()
+                local live = not have and ns.CanMakeLive() -- an import leaves the page alone: EUI's window is on its import page then
+                SwitchOrMake(key, function() ns.UseLookProfile(key) end)
+                if live then Rebuild() end
+            end,
+            ns.CanMakeLive() and not have
+                and "Made at once from the profile in use, under a name no profile has, with the look on it: keep it or undo it in the bar at the top of the screen. Undone, you are back on the profile you were in. No profile is written over."
+                or "Made from the profile in use the first time (EllesmereUI asks you to confirm), under a name no profile has. Then a click switches to it. No profile is written over."),
         have and Button("Colours, bars and borders", "Reapply look", function() ns.UpdateLookProfile(key) end,
             "Puts the look's latest colours, bars, borders and corners back on its profile. Your layout, sizes and everything else stay as you left them."
             .. (ns.CanLive() and " It shows at once: keep it or undo it in the bar at the top of the screen." or "")) or nil)
@@ -539,6 +563,94 @@ function PAGES.Look(p)
     p.Dual(Toggle("Show ornaments", DB, "enabled", "Off hides everything this addon draws. Textures you chose in EllesmereUI stay."),
         Dropdown("Look", looks, lookOrder, function() return ns.db.theme end, UseLook,
             "The same as the cards above. /zodeui look switches to the next one."))
+end
+
+---------------------------------------------------------------------------
+-- Tune: the look's corners, outline, outline colour and bar a little different on this profile (Profile.lua, ApplyTune). Each change
+-- shows at once, on trial in the bar; a slider a moment after it stops.
+---------------------------------------------------------------------------
+
+local function TuneLabel()
+    local t, parts = ns.db.tune, {}
+    if t.corner then parts[#parts + 1] = "corners " .. t.corner end
+    if t.border then parts[#parts + 1] = "outline " .. t.border .. " px" end
+    if t.color then parts[#parts + 1] = (ns.TUNE_COLORS[t.color] or {}).name or t.color end
+    if t.bar then parts[#parts + 1] = t.bar:gsub("^sm:", "") end
+    return ns.Theme().name .. " tuned" .. (#parts > 0 and (": " .. table.concat(parts, ", ")) or "")
+end
+local tuning
+local function TuneLater()
+    if tuning then return end
+    tuning = true
+    C_Timer.After(0.3, function()
+        tuning = nil
+        ns.UseTune(TuneLabel())
+    end)
+end
+-- A tuning value: on trial at once (sliders a moment later). The settings from before go in the preview first. An EUI that
+-- takes nothing live gets it at the next Reapply look.
+local function SetTune(field, v, later)
+    if InCombatLockdown() then return ns.Print("not in combat.") end
+    if not ns.CanLive() then ns.db.tune[field] = v return Refresh() end
+    local want = {}
+    for k, folder in pairs(ns.TUNE_FOLDERS) do
+        if ns.db.tune.where[k] ~= false then want[folder] = true end
+    end
+    if next(want) and not ns.LiveStart(want) then return end
+    ns.db.tune[field] = v
+    if later then TuneLater() else ns.UseTune(TuneLabel()) Refresh() end
+end
+local function NoLive() return not ns.CanLive() end
+local LIVE_TIP = "This option needs an EllesmereUI that takes changes live."
+
+-- The bar textures of every look, by their names in EllesmereUI.
+local function Bars()
+    local values, order = { look = "The look's own" }, { "look" }
+    for _, k in ipairs(LookKeys()) do
+        for name in pairs(ns.themes[k].bars or {}) do
+            local v = "sm:" .. name
+            if not values[v] then values[v], order[#order + 1] = name, v end
+        end
+    end
+    return values, order
+end
+
+function PAGES.Tune(p)
+    local theme = ns.Theme()
+    local look = theme.profile or {}
+    local soft = look.soft or {}
+    p.Header(theme.name:upper() .. " ON THIS PROFILE")
+    p.Dual(Half("slider", "Corner radius", { min = 0, max = 12, step = 1,
+            tooltip = "How round the corners of the frames, the nameplates and the raid frames are. EllesmereUI rounds its own solid, glow and shadow outlines.",
+            getValue = function() return ns.db.tune.corner or soft.frames or 0 end, setValue = function(v) SetTune("corner", v, true) end }),
+        Half("slider", "Outline (px)", { min = 0, max = 4, step = 1,
+            tooltip = "How thick the outline round the frames, the nameplates and the raid frames is.",
+            getValue = function() return ns.db.tune.border or look.borderSize or 1 end, setValue = function(v) SetTune("border", v, true) end }))
+    local colors, colorOrder = { look = "The look's own" }, { "look" }
+    for _, k in ipairs(ns.TUNE_COLOR_ORDER) do colors[k], colorOrder[#colorOrder + 1] = ns.TUNE_COLORS[k].name, k end
+    local bars, barOrder = Bars()
+    p.Dual(Dropdown("Outline colour", colors, colorOrder, function() return ns.db.tune.color or "look" end,
+            function(v) SetTune("color", v ~= "look" and v or nil) end, "The outline's colour. Its see-through stays as the look has it."),
+        Dropdown("Bar texture", bars, barOrder, function() return ns.db.tune.bar or "look" end,
+            function(v) SetTune("bar", v ~= "look" and v or nil) end, "The health bars' texture, every look's to choose from."))
+    p.Header("WHERE")
+    local function Where(text, key)
+        return Half("toggle", text, { tooltip = "The tuning on these. Off: they stay as they are.",
+            getValue = function() return ns.db.tune.where[key] ~= false end,
+            setValue = function(v) ns.db.tune.where[key] = v and true or false Refresh() end })
+    end
+    p.Dual(Where("Unit frames", "uf"), Where("Nameplates", "plates"))
+    p.Dual(Where("Raid and party frames", "raid"), Blank())
+    p.Header("BACK")
+    local key, have = ns.db.theme, ns.OurProfile(ns.db.theme)
+    p.Dual(Button("The look as it came", "Reset", function()
+            local t = ns.db.tune
+            t.corner, t.border, t.color, t.bar = nil, nil, nil, nil
+            if have and EUI().GetActiveProfileName() == have then ns.UpdateLookProfile(key) end
+            Rebuild()
+        end, have and "Forgets the tuning and puts the look's own colours, bars and borders back on its profile, on trial in the bar."
+            or "Forgets the tuning. The frames keep what is on them until the look is put on again (Look, Reapply look)."),
+        Half("label", "The tuning stays with this profile and goes on again with Reapply look."))
 end
 
 -- The presets of the look in use. Ashen Light's are its painted styles, grouped as in the list they came in; the others have
@@ -571,7 +683,7 @@ end
 -- A look's own defaults: its preset under LOOKS, or one made from its sizes.
 local function LookDefaults(key)
     for i, preset in ipairs(PRESETS) do
-        if preset[2].theme == key then return function() UsePreset(i) end end
+        if preset.defaults and preset[2].theme == key then return function() UsePreset(i) end end
     end
     return function()
         ns.UseTheme(key)
@@ -610,12 +722,33 @@ function PAGES.Presets(p)
             Dropdown("One line on every frame", lines, lineOrder,
                 function() return ns.db.style end, function(v) SetStyles(v, {}) end, "The same style on all frames. Each frame's own is under Unit frames."))
     end
+    p.Header("LOOK PRESETS")
+    local looks = {}
+    for i, preset in ipairs(PRESETS) do
+        if preset[2].theme and ns.themes[preset[2].theme] then
+            looks[#looks + 1] = Button(preset[1], "Use it", function() UsePreset(i) end,
+                "The look and its line, sizes and portraits as chosen for it. In the profile in use; the look's own profile is under Look.")
+        end
+    end
+    p.Pairs(looks)
     p.Header("OTHER LOOKS")
     local others = {}
     for _, k in ipairs(LookKeys()) do
         if k ~= key then others[#others + 1] = Button(ns.themes[k].name, "Switch to it", function() UseLook(k) end, BLURB[k] or ns.themes[k].blurb) end
     end
     p.Pairs(others)
+    -- Your own EllesmereUI profiles (not those ZodUI made for a look): a switch, as EllesmereUI's own list does
+    local active = EUI().GetActiveProfileName and EUI().GetActiveProfileName()
+    local mine = {}
+    for _, name in ipairs(ns.ProfileNames(true)) do
+        mine[#mine + 1] = name == active and Half("label", name .. " (in use)")
+            or Button(name, "Switch to it", function() ns.SwitchTo(name) Rebuild() end,
+                "Your EllesmereUI profile, as it is. ZodUI's settings follow it: each profile keeps its own.")
+    end
+    if #mine > 0 then
+        p.Header("MY ELLESMEREUI PROFILES")
+        p.Pairs(mine)
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -823,7 +956,7 @@ end
 
 local function PlateCards(p)
     if EUI().IsSearchPrebuild and EUI().IsSearchPrebuild() then return end
-    local keys = ns.PLATE_ORDER
+    local keys = ns.PlateKeys()
     local parent = p.Parent()
     local pad = EllesmereUI.CONTENT_PAD or PAD
     local total = (parent:GetWidth() or 0) - pad * 2
@@ -878,6 +1011,114 @@ function PAGES.Nameplates(p)
         "The style in use again, with the level, the marks and the size as set here. EllesmereUI asks to confirm, then to reload."))
     p.Header("CHOOSE NAMEPLATES")
     PlateCards(p)
+    p.Header("YOUR OWN")
+    p.Dual(Button("The nameplates \"" .. name .. "\" has now", "Save as a style",
+            function() ns.AskName("Save these nameplates as a style called:", "My nameplates", function(text)
+                local key, why = ns.SaveMyPlates(text)
+                if not key then return ns.Print("not saved: " .. why .. ".") end
+                ns.Print("saved as \"" .. ns.PLATES[key].name .. "\": its card is last in the gallery.")
+                Rebuild()
+            end) end,
+            "Whatever you have set on the nameplates in EllesmereUI becomes a card here, on every profile. Its size now is its 100%.",
+            NoLive, LIVE_TIP),
+        Blank())
+    local mine = {}
+    for _, key in ipairs(ns.PlateKeys()) do
+        local style = ns.PLATES[key]
+        if style.mine then
+            mine[#mine + 1] = DeleteButton(style.name, key, function() ns.DeleteMyPlates(key) end,
+                style.from .. ". Deleting it leaves the nameplates in game as they are.")
+        end
+    end
+    p.Pairs(mine)
+end
+
+---------------------------------------------------------------------------
+-- Situations (Situations.lua): a profile and nameplates for each kind of place
+---------------------------------------------------------------------------
+
+-- A name typed in a small window, then fn(name).
+StaticPopupDialogs["ZODUI_ELLESMERE_NAME"] = {
+    text = "%s", button1 = ACCEPT or "Save", button2 = CANCEL or "Cancel", hasEditBox = true, maxLetters = 40,
+    OnShow = function(self, data)
+        local box = self.GetEditBox and self:GetEditBox() or self.editBox or self.EditBox
+        if box then box:SetText(data and data.default or "") box:HighlightText() end
+    end,
+    OnAccept = function(self, data)
+        local box = self.GetEditBox and self:GetEditBox() or self.editBox or self.EditBox
+        if box and data then data.fn(box:GetText()) end
+    end,
+    EditBoxOnEnterPressed = function(box)
+        local popup = box:GetParent()
+        local data = popup and popup.data
+        if data then data.fn(box:GetText()) end
+        if popup then popup:Hide() end
+    end,
+    EditBoxOnEscapePressed = function(box) local popup = box:GetParent() if popup then popup:Hide() end end,
+    timeout = 0, whileDead = true, hideOnEscape = true,
+}
+function ns.AskName(text, default, fn)
+    StaticPopup_Show("ZODUI_ELLESMERE_NAME", text, nil, { default = default, fn = fn })
+end
+
+local function SituationsOff() return not ns.db.situations.on end
+local SITUATIONS_TIP = "This option needs the rules on: Situations, Switch by where I am."
+
+function PAGES.Situations(p)
+    local s = ns.db.situations
+    p.Header("BY WHERE I AM")
+    p.Dual(Half("toggle", "Switch by where I am", { tooltip = "When you come into another kind of place, its profile and nameplates below go on. Never in a fight: then once it is over.",
+            getValue = function() return s.on end,
+            setValue = function(v) s.on = v and true or false if s.on then ns.CheckSituation(true) end Refresh() end }),
+        Half("toggle", "Say so in the chat", { tooltip = "A line in the chat when a rule switches something.", disabled = SituationsOff,
+            disabledTooltip = SITUATIONS_TIP, getValue = function() return s.tell end, setValue = function(v) s.tell = v and true or false end }))
+    local profiles, profileOrder = { keep = "Leave as it is" }, { "keep" }
+    for _, n in ipairs(ns.ProfileNames()) do profiles[n], profileOrder[#profileOrder + 1] = n, n end
+    local plates, plateOrder = { keep = "Leave as they are" }, { "keep" }
+    for _, k in ipairs(ns.PlateKeys()) do plates[k], plateOrder[#plateOrder + 1] = ns.PLATES[k].name, k end
+    local here = ns.Situation()
+    for _, kind in ipairs(ns.SITUATIONS) do
+        local rule = s.rules[kind[1]]
+        p.Header(kind[2]:upper() .. (kind[1] == here and " (YOU ARE HERE)" or ""))
+        p.Dual(Dropdown("Profile", profiles, profileOrder, function() return profiles[rule.profile] and rule.profile or "keep" end,
+                function(v) rule.profile = v if kind[1] == here then ns.CheckSituation(true) end Refresh() end,
+                "The EllesmereUI profile here. ZodUI's look follows it, as when you switch by hand.", SituationsOff, SITUATIONS_TIP),
+            Dropdown("Nameplates", plates, plateOrder, function() return plates[rule.plates] and rule.plates or "keep" end,
+                function(v) rule.plates = v if kind[1] == here then ns.CheckSituation(true) end Refresh() end,
+                "The nameplate style here, from the gallery, with your level, marks and size.", Either(SituationsOff, NoLive), SITUATIONS_TIP))
+    end
+end
+
+---------------------------------------------------------------------------
+-- Snapshots (Snapshots.lua): single modules saved and put back
+---------------------------------------------------------------------------
+
+function PAGES.Snapshots(p)
+    p.Header("TAKE A SNAPSHOT OF")
+    local which = {}
+    for _, k in ipairs(ns.SNAP_KINDS) do
+        which[#which + 1] = Half("toggle", k[3], { tooltip = "Its settings go in the next snapshot.",
+            getValue = function() return ns.db.snapWhich[k[1]] and true or false end,
+            setValue = function(v) ns.db.snapWhich[k[1]] = v and true or false end })
+    end
+    which[#which + 1] = Button("Of this profile, now", "Save",
+        function() ns.AskName("Call the snapshot:", date("%d %b %H:%M"), function(text)
+            local ok, why = ns.SaveSnapshot(text)
+            if not ok then return ns.Print("no snapshot: " .. why .. ".") end
+            Rebuild()
+        end) end, "The chosen modules' settings as they are now. Kept for every profile.", NoLive, LIVE_TIP)
+    p.Pairs(which)
+    p.Header("SAVED")
+    if #ns.db.snapshots == 0 then
+        p.Dual(Half("label", "No snapshots yet."), Blank())
+        return
+    end
+    for i, snap in ipairs(ns.db.snapshots) do
+        p.Dual(Button(snap.name .. "  |cff888888" .. table.concat(ns.SnapKinds(snap.addons), ", ") .. ", " .. date("%d %b %H:%M", snap.at or 0)
+                .. ", " .. tostring(snap.profile) .. "|r", "Put back", function() ns.RestoreSnapshot(i) end,
+                "Back on the profile in use, at once: keep it or undo it in the bar at the top of the screen. The other modules stay.", NoLive, LIVE_TIP),
+            DeleteButton("", snap, function() ns.DeleteSnapshot(i) end))
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -885,7 +1126,7 @@ end
 ---------------------------------------------------------------------------
 
 ns.MODULES = {
-    { key = "Look", title = "Look", pages = { "Look", "Presets" },
+    { key = "Look", title = "Look", pages = { "Look", "Tune", "Presets" },
         description = "Which look ZodUI paints, its presets and its own EllesmereUI profile." },
     { key = "Frames", title = "Unit frames", pages = { "Frames", "Portraits" },
         description = "The ornament on each frame, which frames get one, and the portraits." },
@@ -895,6 +1136,10 @@ ns.MODULES = {
         description = "Light that tells you something: low health, aggro, a target nearly dead." },
     { key = "Plates", title = "Nameplates", pages = { "Nameplates" },
         description = "A style for EllesmereUI's nameplates, apart from the look: your old profiles and others' from Plater." },
+    { key = "Situations", title = "Situations", pages = { "Situations" },
+        description = "A profile and nameplates for each kind of place: dungeon, raid, battleground, the world." },
+    { key = "Snapshots", title = "Snapshots", pages = { "Snapshots" },
+        description = "Unit frames, raid frames or nameplates saved apart, to put back later without the rest." },
 }
 
 function ns.RegisterOptions()

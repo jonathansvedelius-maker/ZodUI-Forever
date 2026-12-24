@@ -43,7 +43,7 @@ local function Set(list)
 end
 
 local REGION = "SetPoint ClearAllPoints SetAllPoints GetPoint GetNumPoints SetSize SetWidth SetHeight GetWidth GetHeight Show Hide SetShown IsShown "
-    .. "IsVisible GetParent SetAlpha GetAlpha IsMouseOver GetCenter GetLeft GetTop "
+    .. "IsVisible GetParent SetAlpha GetAlpha IsMouseOver GetCenter GetLeft GetTop GetRight GetBottom "
 local FRAME = REGION .. "SetScript GetScript HookScript RegisterEvent UnregisterEvent CreateFontString CreateTexture SetFrameStrata SetFrameLevel GetFrameLevel "
     .. "EnableMouse IsMouseEnabled EnableMouseWheel SetMovable SetClampedToScreen RegisterForDrag StartMoving StopMovingOrSizing GetEffectiveScale "
     .. "SetScale GetScale CreateAnimationGroup IsEventRegistered SetClipsChildren CreateLine SetParent "
@@ -78,22 +78,40 @@ local EVENTS = Set("ADDON_LOADED PLAYER_LOGIN PLAYER_LOGOUT PLAYER_ENTERING_WORL
     .. "GUILD_INVITE_REQUEST PETITION_SHOW MAIL_SHOW MAIL_CLOSED PLAYER_EQUIPMENT_CHANGED MAIL_SEND_INFO_UPDATE CHAT_MSG_SKILL "
     .. "TRADE_SKILL_SHOW TRADE_SKILL_LIST_UPDATE UPDATE_INSTANCE_INFO HEARTHSTONE_BOUND LOOT_OPENED LOOT_READY LOOT_CLOSED UNIT_SPELLCAST_SENT UNIT_SPELLCAST_SUCCEEDED TRAINER_SHOW "
     .. "TRAINER_CLOSED TAXIMAP_OPENED TAXIMAP_CLOSED AUCTION_HOUSE_SHOW AUCTION_HOUSE_CLOSED START_LOOT_ROLL CANCEL_LOOT_ROLL "
-    .. "UNIT_HAPPINESS UNIT_PET UNIT_PET_EXPERIENCE PET_UI_UPDATE ENCOUNTER_END BOSS_KILL ZONE_CHANGED ZONE_CHANGED_INDOORS "
+    .. "UNIT_HAPPINESS UNIT_PET UNIT_PET_EXPERIENCE PET_UI_UPDATE ENCOUNTER_END CHAT_MSG_SYSTEM BOSS_KILL ZONE_CHANGED ZONE_CHANGED_INDOORS "
     .. "PET_STABLE_SHOW PET_STABLE_UPDATE GUILD_RECIPE_KNOWN_BY_MEMBERS GROUP_ROSTER_UPDATE "
     .. "CONFIRM_XP_LOSS HARDCORE_DEATHS PLAYER_TARGET_CHANGED UPDATE_MOUSEOVER_UNIT QUEST_ACCEPTED CALENDAR_UPDATE_EVENT_LIST "
-    .. "CHAT_MSG_ADDON GUILD_ROSTER_UPDATE TRADE_SHOW TRADE_ACCEPT_UPDATE TRADE_CLOSED PLAYER_ROLES_ASSIGNED "
+    .. "CHAT_MSG_ADDON GUILD_ROSTER_UPDATE UNIT_QUEST_LOG_CHANGED TRADE_SHOW TRADE_ACCEPT_UPDATE TRADE_CLOSED PLAYER_ROLES_ASSIGNED "
     .. "PLAYER_SOFT_INTERACT_CHANGED NAME_PLATE_UNIT_ADDED NAME_PLATE_UNIT_REMOVED PLAYER_CAMPING PLAYER_QUITING UNIT_AURA QUEST_REMOVED")
 
 local M = {}
 
+-- The frames that have (had) an OnUpdate, in the order they were made: a frame's tick looks at these only.
+W.updaters = {}
+W.unknownEvents = {}
+W.kinds = {} -- [kind] = the widgets of it, in the order they were made
+local function Updates(frame)
+    if frame.updates then return end
+    frame.updates = true
+    local list = W.updaters
+    local at = #list + 1
+    while at > 1 and list[at - 1].made > frame.made do at = at - 1 end
+    W.updaters = {} -- a new list: a tick under way finishes the one it has
+    for i = 1, at - 1 do W.updaters[i] = list[i] end
+    W.updaters[at] = frame
+    for i = at, #list do W.updaters[i + 1] = list[i] end
+end
+
 function M:SetScript(name, fn)
     assert(SCRIPTS[self.kind] and SCRIPTS[self.kind][name], self.kind .. " has no script " .. tostring(name))
     assert(fn == nil or type(fn) == "function", name .. " is not a function")
+    if name == "OnUpdate" and fn then Updates(self) end
     self.scripts[name] = fn
 end
 function M:GetScript(name) return self.scripts[name] end
 function M:HookScript(name, fn)
     assert(SCRIPTS[self.kind] and SCRIPTS[self.kind][name], self.kind .. " has no script " .. tostring(name))
+    if name == "OnUpdate" then Updates(self) end
     local before = self.scripts[name]
     self.scripts[name] = before and function(...) before(...) return fn(...) end or fn
 end
@@ -107,6 +125,7 @@ function M:SetAttribute(name, value)
 end
 function M:GetAttribute(name) return self.attrs and self.attrs[name] end
 function M:RegisterEvent(event)
+    if not EVENTS[event] then W.unknownEvents[event] = true end -- ns.On catches the error: the tests look here
     if not EVENTS[event] then error("Attempt to register unknown event \"" .. tostring(event) .. "\"", 2) end
     self.events[event] = true
 end
@@ -146,7 +165,7 @@ function M:IsVisible()
     local r = self
     while r do
         if not r.shown then return false end
-        r = r.parent
+        r = rawget(r, "parent")
     end
     return true
 end
@@ -194,6 +213,8 @@ function M:SetEndPoint(point, rel, x, y)
 end
 function M:GetLeft() return 100 end
 function M:GetTop() return 600 end
+function M:GetRight() return 700 end
+function M:GetBottom() return 100 end
 function M:SetScrollChild(child) self.scrollChild = child end
 function M:SetVerticalScroll(v) self.scroll = v end
 function M:GetVerticalScroll() return self.scroll or 0 end
@@ -267,9 +288,15 @@ function M:GetTextColor() local c = self.color or { 1, 1, 1 } return c[1], c[2],
 
 local function Noop() end
 
+local isMethod = {} -- [key] = whether it is written like a method: asked for millions of times
 local meta = {
     __index = function(self, k)
-        if type(k) ~= "string" or not k:match("^%u") then return nil end
+        local method = isMethod[k]
+        if method == nil then
+            method = type(k) == "string" and k:match("^%u") ~= nil
+            isMethod[k] = method
+        end
+        if not method then return nil end
         local ok = METHODS[self.kind][k] or (BACKDROP[k] and self.template == "BackdropTemplate")
         if not ok then
             if BACKDROP[k] then error(k .. " on a " .. self.kind .. " made without BackdropTemplate", 2) end
@@ -284,6 +311,10 @@ function World.New(kind, parent, template, name)
     local w = setmetatable({ kind = kind, parent = parent, template = template, name = name, scripts = {}, events = {},
         points = {}, shown = true, lines = {} }, meta)
     W.frames[#W.frames + 1] = w
+    w.made = #W.frames
+    local kin = W.kinds[kind] or {}
+    W.kinds[kind] = kin
+    kin[#kin + 1] = w
     return w
 end
 
@@ -314,7 +345,7 @@ SlashCmdList = {}
 unpack = unpack or table.unpack
 math.atan2 = math.atan2 or math.atan
 tinsert = table.insert
-function time() return W.clock end
+function time(t) return t and os.time(t) or W.clock end
 function date(fmt, t) return os.date(fmt, t or W.clock) end
 function GetTime() return W.uptime end
 function debugprofilestop() return os.clock() * 1000 end
@@ -372,7 +403,8 @@ function GetPetExperience()
 end
 C_Spell = { GetSpellName = function(id) return id == 6991 and "Feed Pet" or nil end }
 function GetBindingKey(binding) return W.bindings and W.bindings[binding] or nil end
-function GetInboxNumItems() return #(W.inbox or {}) end
+-- The letters shown, and how many there are in all: W.inboxTotal when more wait.
+function GetInboxNumItems() return #(W.inbox or {}), W.inboxTotal or #(W.inbox or {}) end
 function GetInboxHeaderInfo(i)
     local m = W.inbox[i]
     return nil, nil, "Bob", "Hi", m.money or 0, m.cod or 0, 1, m.items or 0
@@ -384,7 +416,7 @@ function TakeInboxMoney(i)
 end
 function AutoLootMailItem(i)
     Called("AutoLootMailItem", i)
-    W.inbox[i].items = 0
+    W.inbox[i].items = math.max(0, (W.inbox[i].items or 0) - (W.bagRoom or 99)) -- W.bagRoom: how many fit
 end
 function UnitRace() return "Undead", "Scourge", 5 end
 function UnitLevel() return W.level end
@@ -933,3 +965,30 @@ LOOT_ROLL_WON = "%s won: %s"
 LOOT_ROLL_YOU_WON = "You won: %s"
 LOOT_ROLL_ALL_PASSED = "Everyone passed on: %s"
 LOOT_ROLL_INELIGIBLE_REASON2 = "You cannot need this item."
+
+-- A misspelt game function reads as nil, and ZodUI, written to cope with a client that lacks one, goes on without a word.
+-- So every name ZodUI asks for must be known: one of the stub's, one a test sets, or one of these, which the stub leaves out.
+W.absent = Set("Auctionator COMBATLOG_XPGAIN_FIRSTPERSON C_BattleNet C_MapExplorationInfo C_RecentAllies C_SpecializationInfo "
+    .. "C_SpellBook C_TooltipInfo C_VoiceChat CanViewGuildRecipes EnumerateFrames ForeverDungeonJournal_NS ForeverLevelingBiS_API "
+    .. "GetAddOnMemoryUsage GetGuildTradeSkillInfo GetInventoryItemLink GetItemStats GetNormalizedRealmName GetNumGuildTradeSkill "
+    .. "GetQuestGreenRange GetQuestUiMapID GroupLootFrame2 GroupLootFrame3 GroupLootFrame4 InboxFrame IsFlying IsMounted "
+    .. "IsMouseButtonDown IsPlayerSpell NaowhForever QuestieLoader RAID_CLASS_COLORS UNKNOWNOBJECT UnitCanAttack UnitFactionGroup "
+    .. "UnitFullName UnitIsDeadOrGhost UnitOnTaxi SendMail UnitSetRole UpdateAddOnMemoryUsage ZodUIDB ZodUICharDB ZodUILoadDB bit geterrorhandler")
+W.known, W.unknown = {}, {}
+for name in pairs(_G) do W.known[name] = true end
+setmetatable(_G, {
+    __newindex = function(t, name, value)
+        W.known[name] = true
+        rawset(t, name, value)
+    end,
+    __index = function(_, name) W.unknown[name] = true end,
+})
+-- The names asked for that nobody knows. The game's texts (LOOT_ROLL_PASSED_AUTO and the like) differ between clients.
+function W.Misspelt()
+    local list = {}
+    for name in pairs(W.unknown) do
+        if not W.known[name] and not W.absent[name] and not name:find("^[A-Z][A-Z0-9_]+") then list[#list + 1] = name end
+    end
+    table.sort(list)
+    return list
+end

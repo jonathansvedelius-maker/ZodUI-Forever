@@ -62,7 +62,7 @@ function M:OnEnable()
     for key, char in pairs(ns.db.chars) do
         if key ~= ns.charKey and not char.fullSaid and self:FullIn(char) == 0 and (char.level or 0) > 0 then
             char.fullSaid = true -- said once, until that character plays again
-            full[#full + 1] = char.name or key
+            full[#full + 1] = ns.CharLabel(char, key)
         end
     end
     if RequestRaidInfo then RequestRaidInfo() end -- the answer is UPDATE_INSTANCE_INFO
@@ -104,6 +104,7 @@ end)
 
 -- Profession cooldowns, read from the open profession window: [recipe] = { name, ready = when }.
 local function ScanCooldowns()
+    if not ns.OwnTradeSkill() then return end -- a linked window shows someone else's
     local list = ns.char.cooldowns or {}
     ns.char.cooldowns = list
     local trade = C_TradeSkillUI
@@ -144,7 +145,7 @@ function M:Cooldowns()
     local list = {}
     for key, char in pairs(ns.db.chars) do
         for id, cd in pairs(char.cooldowns or {}) do
-            list[#list + 1] = { who = char.name or key, name = cd.name, ready = cd.ready, cd = cd, char = char }
+            list[#list + 1] = { who = ns.CharLabel(char, key), name = cd.name, ready = cd.ready, cd = cd, char = char }
         end
     end
     table.sort(list, function(a, b)
@@ -229,7 +230,7 @@ function M:Find(part, add, has)
     end
     table.sort(found, function(a, b) return (a.name or "") < (b.name or "") end)
     for _, char in ipairs(found) do
-        add("Character", char.name, "level " .. (char.level or "?") .. (char.zone and (", " .. char.zone) or "")
+        add("Character", ns.CharLabel(char, "?"), "level " .. (char.level or "?") .. (char.zone and (", " .. char.zone) or "")
             .. (char.hearth and (", hearth " .. char.hearth) or ""), "alts")
     end
     for _, c in ipairs(self:Cooldowns()) do
@@ -242,7 +243,7 @@ function M:Hints(add)
         if c.ready <= time() then add(c.name .. " is ready on " .. c.who, 60, "alts") end
     end
     for key, char in pairs(ns.db.chars) do
-        if key ~= ns.charKey and self:FullIn(char) == 0 then add((char.name or key) .. " is fully rested", 40, "alts") end
+        if key ~= ns.charKey and self:FullIn(char) == 0 then add(ns.CharLabel(char, key) .. " is fully rested", 40, "alts") end
     end
 end
 
@@ -257,7 +258,7 @@ function M:Card()
         local char = others[i]
         local rested = self:Rested(char)
         local full = self:FullIn(char)
-        lines[i] = { "|c" .. ns.ClassHex(char.class) .. (char.name or "?") .. "|r  |cff999999" .. (char.level or "?") .. "|r",
+        lines[i] = { "|c" .. ns.ClassHex(char.class) .. ns.CharLabel(char, "?") .. "|r  |cff999999" .. (char.level or "?") .. "|r",
             rested and (math.floor(rested * 100) .. "% rested" .. (full and ("  |cff999999" .. FullText(full) .. "|r") or "")) or "" }
     end
     if #lines == 0 then lines[1] = { "Your other characters show up here", "" } lines[2] = { "once they have logged in.", "" } end
@@ -268,9 +269,7 @@ ns.AddPage({
     key = "alts", title = "Characters", order = 30, group = "All characters", module = "alts",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Characters module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.list = T.Table(f, { { "Character", 100 }, { "Lvl", 34 }, { "Left in", 120 }, { "Rested", 120, "RIGHT" },
             { "Gold", 90, "RIGHT" }, { "Professions", w - 548 }, { "Seen", 84, "RIGHT" } }, w, ns.PAGE_H - 78)
         page.list:SetPoint("TOPLEFT", 0, 0)
@@ -281,7 +280,7 @@ ns.AddPage({
         page.forget = T.Button(f, "Forget this character", 170, function()
             local key = page.list.selected
             if key and key ~= ns.charKey then -- the one you play cannot be forgotten
-                ns.db.chars[key] = nil
+                ns.ForgetChar(key)
                 page.list.selected = nil
                 page:Refresh()
             end
@@ -307,11 +306,16 @@ ns.AddPage({
         page.cds:SetWidth(w)
         page.cds:SetWordWrap(false)
         sortBy = SORTS[M.db.sortBy or 1] and M.db.sortBy or 1 -- kept across /reload
-        page.sort = T.Button(f, "Sort: Level", 130, function()
-            sortBy = sortBy % #SORTS + 1
-            M.db.sortBy = sortBy ~= 1 and sortBy or nil
-            page:Refresh()
+        page.sort = T.Button(f, "Sort: Level", 130, function(self)
+            local choices = {}
+            for i, sort in ipairs(SORTS) do choices[i] = { i, sort[2] } end
+            T.Menu(self, choices, sortBy, function(i)
+                sortBy = i
+                M.db.sortBy = i ~= 1 and i or nil
+                page:Refresh()
+            end)
         end)
+        page.sort.tip = "Click to choose"
         page.sort:SetPoint("BOTTOMRIGHT", 0, 0)
     end,
     Refresh = function(page)
@@ -327,7 +331,6 @@ ns.AddPage({
         page.cds:SetShown(on)
         if not on then return end
         page.sort.label:SetText("Sort: " .. SORTS[sortBy][2])
-        page.sort.tip = "Click to sort by " .. SORTS[sortBy % #SORTS + 1][2]:lower() .. " instead."
 
         local rows = {}
         for key, char in pairs(ns.db.chars) do
