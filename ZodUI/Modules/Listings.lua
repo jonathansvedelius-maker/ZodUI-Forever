@@ -14,7 +14,7 @@ local ADDON, ns = ...
 
 local M = ns:NewModule("listings", {
     title = "Group listings",
-    desc = "List your group, or yourself, for a dungeon on every layer: other ZodUI players see it on the Chat board and in Group match. /zod lfg sfk tank heal, /zod lfg stop.",
+    desc = "List your group, or yourself, for a dungeon on every layer: other ZodUI players see it on the Chat board (which has to be on to keep them) and in Group match. /zod lfg sfk tank heal, /zod lfg stop.",
     defaults = { enabled = true },
     options = {
         { type = "note", text = "Joins a hidden chat channel (ZodUIGroups) a few seconds after login; turning this off leaves it. Only ZodUI players see the listings.", lines = 2 },
@@ -29,7 +29,17 @@ local JOIN_AFTER = 10
 local ROLES = { { "t", "tank" }, { "h", "heal" }, { "d", "dps" } }
 local ROLE_WORDS = { tank = "t", tanks = "t", heal = "h", heals = "h", healer = "h", dps = "d", dd = "d" }
 
-local lastPost, mine, hooked, toldFull
+local lastPost, hooked, toldFull
+
+-- Your listing, for as long as others see it: { key, at }. Kept, so it can be taken down after a /reload too.
+local function Mine()
+    local l = ns.chardb.listing
+    if l and time() - (l.at or 0) >= FRESH then
+        ns.chardb.listing = nil
+        return nil
+    end
+    return l
+end
 local BY_KEY = {}
 for _, d in ipairs(ns.Ads.DUNGEONS) do BY_KEY[d.key] = d end
 
@@ -50,7 +60,6 @@ end
 local function Filter(_, _, _, _, _, channelString, _, _, _, _, baseName)
     return Ours(baseName) or Ours(channelString)
 end
-M.Filter = Filter
 
 function M:OnEnable()
     ns.After(JOIN_AFTER, Join)
@@ -145,9 +154,7 @@ function M:List()
 end
 
 local function Send(text)
-    local id = M.Channel()
-    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-    send(text, "CHANNEL", nil, id)
+    ns.Say(text, "CHANNEL", M.Channel())
 end
 
 local function Ready()
@@ -156,7 +163,7 @@ local function Ready()
         ns.Print("joining the group channel; try again in a moment.")
         return false
     end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and C_ChatInfo.InChatMessagingLockdown() then
+    if ns.ChatLocked() then
         ns.Print("chat is locked right now, so nothing was listed.")
         return false
     end
@@ -181,7 +188,8 @@ function M:Post(d, roles)
     local level = UnitLevel and ns.Level() or 1
     local size = grouped and (GetNumGroupMembers and GetNumGroupMembers() or 1) or 1
     Send(M.Encode(d.key, want, roles, level, size))
-    lastPost, mine, toldFull = GetTime(), d.key, nil
+    lastPost, toldFull = GetTime(), nil
+    ns.chardb.listing = { key = d.key, at = time() }
     local names = RoleNames(roles)
     local what
     if want == "m" then
@@ -194,25 +202,27 @@ function M:Post(d, roles)
 end
 
 function M:Stop()
-    if not mine then ns.Print("you have nothing listed.") return false end
+    if not Mine() then ns.Print("you have nothing listed.") return false end
     if not Ready() then return false end
     Send(TAG .. " stop")
-    mine = nil
+    ns.chardb.listing = nil
     ns.Print("your listing is taken down.")
     return true
 end
 
 M:On("GROUP_ROSTER_UPDATE", function(self)
-    if mine and not toldFull and lastPost and GetTime() - lastPost < FRESH and GetNumGroupMembers and GetNumGroupMembers() >= 5
+    if not toldFull and Mine() and GetNumGroupMembers and GetNumGroupMembers() >= 5
         and not (IsInRaid and IsInRaid()) then
         toldFull = true
         ns.Print("your group is full: /zod lfg stop takes your listing down.")
     end
 end)
 
-function M.Forget() lastPost, mine, toldFull = nil, nil, nil end
+function M.Forget() lastPost, toldFull, ns.chardb.listing = nil, nil, nil end
 
 local function Show()
+    local board = ns.modules.board
+    if board and not board.enabled then ns.Print("listings are kept on the Chat board. " .. ns.OffText(board)) return end
     local list = M:List()
     if #list == 0 then
         ns.Print("no group listings from ZodUI players right now. /zod lfg sfk tank heal lists yours.")
@@ -221,7 +231,7 @@ local function Show()
     ns.Print("group listings, every layer:")
     for i = 1, math.min(10, #list) do
         local ad = list[i]
-        print("  |Hplayer:" .. ad.author .. "|h[" .. (ad.author:match("^[^%-]+") or ad.author) .. "]|h: " .. ad.text:gsub(" %[ZodUI, any layer%]$", ""))
+        print("  |Hplayer:" .. ad.author .. "|h[" .. ns.ShortName(ad.author) .. "]|h: " .. ad.text:gsub(" %[ZodUI, any layer%]$", ""))
     end
 end
 
@@ -251,5 +261,4 @@ function M:Slash(arg)
 end
 
 -- /zod lfg, shorter than /zod listings.
-ns.pluginCommands = ns.pluginCommands or {}
-ns.pluginCommands.lfg = function(arg) if M.enabled then M:Slash(arg) else ns.Print("Group listings is off. /zod listings on switches it on.") end end
+ns.pluginCommands.lfg = function(arg) if ns.NeedsOn(M) then M:Slash(arg) end end

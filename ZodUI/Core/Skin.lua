@@ -39,11 +39,11 @@ end
 -- Looks: Ashen Light, Halo, TWW (key "signal") and Enamel
 ---------------------------------------------------------------------------
 
--- ZodUI wears one of three looks, to go with ZodUI_Ellesmere's looks for EllesmereUI: Ashen Light, gold frames on dark slate;
--- Halo, a dark outline with round corners on flat dark surfaces, no gold and no gems; and Signal, flat and square, one hairline
--- edge, grey until something matters. Settings > General > Look picks
--- one, or follows ZodUI_Ellesmere's (api.FollowLook). Like the accent, it is put on in place at login, before any frame is
--- built: a new look shows after /reload.
+-- ZodUI wears one of four looks, to go with ZodUI_Ellesmere's looks for EllesmereUI: Ashen Light, gold frames on dark slate;
+-- Halo, a dark outline with round corners on flat dark surfaces, no gold and no gems; Enamel, graphite tiles lit from above; and
+-- TWW, flat and square with one hairline edge (key "signal"). Settings > General > Look picks one, or follows
+-- ZodUI_Ellesmere's (api.FollowLook). Like the accent, it is put on in place at login, before any frame is built: a new look
+-- shows after /reload.
 local HALO = "Interface\\AddOns\\ZodUI\\Media\\Halo\\" -- drawn by tools/halo.py
 T.HALO = HALO
 local SIGNAL = "Interface\\AddOns\\ZodUI\\Media\\Signal\\" -- drawn by tools/signal.py
@@ -86,7 +86,7 @@ local SIGNAL_WINDOW = { bgFile = T.WHITE, edgeFile = SIGNAL .. "EdgeWindow", edg
 local SIGNAL_PALETTE = {
     WINDOW = { 0.071, 0.075, 0.086 }, PANEL = { 0.090, 0.098, 0.110 }, SURFACE = { 0.141, 0.153, 0.173 },
     HOVER = { 0.20, 0.215, 0.24 }, BORDER = { 0.165, 0.176, 0.20 }, -- the hairline: #2A2D33
-    TEXT = { 0.906, 0.914, 0.925 }, DIM = { 0.62, 0.64, 0.68 }, MUTED = { 0.50, 0.52, 0.56 },
+    TEXT = { 0.906, 0.914, 0.925 }, DIM = { 0.62, 0.64, 0.68 }, MUTED = { 0.54, 0.56, 0.60 },
 }
 local SIGNAL_STATES = {
     normal = { { 0.141, 0.153, 0.173 }, { 0.165, 0.176, 0.20 }, { 0.906, 0.914, 0.925 } },
@@ -109,7 +109,7 @@ local ENAMEL_WINDOW = { bgFile = T.WHITE, edgeFile = ENAMEL .. "EdgeWindow", edg
 local ENAMEL_PALETTE = {
     WINDOW = { 0.067, 0.071, 0.078 }, PANEL = { 0.122, 0.125, 0.137 }, SURFACE = { 0.157, 0.161, 0.176 },
     HOVER = { 0.204, 0.212, 0.231 }, BORDER = { 0.039, 0.039, 0.043 }, -- a near-black edge, as the tiles' shadow side
-    TEXT = { 0.957, 0.945, 0.918 }, DIM = { 0.702, 0.682, 0.643 }, MUTED = { 0.486, 0.467, 0.435 },
+    TEXT = { 0.957, 0.945, 0.918 }, DIM = { 0.702, 0.682, 0.643 }, MUTED = { 0.60, 0.58, 0.545 },
 }
 local ENAMEL_STATES = {
     normal = { { 0.204, 0.212, 0.231 }, { 0.039, 0.039, 0.043 }, { 0.957, 0.945, 0.918 } },
@@ -377,7 +377,7 @@ end
 -- The pages with an icon of their own, Media\Icons\<page key>; a plugin's page gets the Modules one.
 local HAS_ICON = {}
 for key in ("home session history questlog cleanup kills loot deaths rolls runs zones story coach milestones gold rep "
-    .. "alts items notes remind goals gather raids loans board widgets commands setup settings"):gmatch("%S+") do HAS_ICON[key] = true end
+    .. "alts items notes remind goals gather raids loans dungeons turnins groupquests mapsearch board widgets commands setup settings"):gmatch("%S+") do HAS_ICON[key] = true end
 
 function T.PageIcon(key)
     return T.ICONS .. (key and HAS_ICON[key] and key or "setup")

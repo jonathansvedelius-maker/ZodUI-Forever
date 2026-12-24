@@ -67,8 +67,7 @@ function M:For(name)
 end
 
 local function ItemName(id)
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name = get and id and get(id)
+    local name = ns.ItemInfo(id)
     return type(name) == "string" and name or nil
 end
 

@@ -1,12 +1,14 @@
 // Runs ZodUI outside the game: loads the files the .toc lists into a Lua VM with a
 // stubbed WoW API (stub.lua) and drives them through test.lua.
-//   node tools/run.js
-// The Lua VM (fengari) is installed by `npm ci` in tools.
+//   node tools/run.js              every test
+//   node tools/run.js kept counts  only these files of tools/tests
+// test.lua is one play session; each file in tools/tests runs in a Lua of its own (see tests/_world.lua).
+// The Lua VM (fengari) is installed by `npm ci` in tools. With LuaJIT on the PATH (or its path in LUAJIT) the same
+// tests run there in a few seconds; --fengari keeps to the slow one.
 const fs = require("fs");
 const path = require("path");
 
-const fengari = require("fengari");
-const { lua, lauxlib, lualib, to_luastring, to_jsstring } = fengari;
+const vm = require("./vm.js");
 
 const addonDir = path.resolve(__dirname, "..");
 const tocName = fs.readdirSync(addonDir).find((f) => f.toLowerCase().endsWith(".toc"));
@@ -66,20 +68,28 @@ if (ashen.size < 8 || halo.size < 4 || signal.size < 4 || enamel.size < 4) {
     process.exit(1);
 }
 
-const L = lauxlib.luaL_newstate();
-lualib.luaL_openlibs(L);
-
-function run(code, name) {
-    if (lauxlib.luaL_loadbuffer(L, to_luastring(code), null, to_luastring("@" + name)) !== lua.LUA_OK
-        || lua.lua_pcall(L, 0, 0, 0) !== lua.LUA_OK) {
-        console.log("ERROR in " + name + ": " + to_jsstring(lua.lua_tostring(L, -1)));
+const quote = (file) => "[==========[" + fs.readFileSync(path.join(addonDir, file), "utf8") + "]==========]";
+const tool = (file) => ({ name: path.basename(file), code: fs.readFileSync(path.join(__dirname, file), "utf8") });
+const world = [
+    { name: "files", code: "ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}" },
+    { name: "companion", code: "COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}" },
+    tool("stub.lua"),
+];
+const args = process.argv.slice(2);
+const only = args.filter((a) => !a.startsWith("--"));
+let ok = true;
+if (args.includes("--bench")) ok = vm.run([...world, tool("bench.lua")]); // its numbers compare only on the same VM
+else {
+    const tests = fs.readdirSync(path.join(__dirname, "tests")).filter((f) => f.endsWith(".lua") && !f.startsWith("_"))
+        .filter((f) => !only.length || only.includes(f.replace(".lua", "")));
+    if (only.length && tests.length !== only.length) {
+        console.log("No such file in tools/tests: " + only.join(" "));
         process.exit(1);
     }
+    const fast = !args.includes("--fengari");
+    console.log("Lua: " + vm.which(fast));
+    for (const f of tests) ok = vm.run([...world, tool("tests/_world.lua"), tool("tests/" + f)], fast) && ok;
+    if (!only.length) ok = vm.run([...world, tool("test.lua")], fast) && ok;
+    console.log(ok ? "Every test passed" : "SOME TESTS FAILED");
 }
-
-const quote = (file) => "[==========[" + fs.readFileSync(path.join(addonDir, file), "utf8") + "]==========]";
-run("ADDON_FILES = {\n" + files.map((f) => `  { "${f}", ${quote(f)} },`).join("\n") + "\n}", "files");
-run("COMPANION_FILES = {\n" + companion.map((f) => `  { "${f}", ${quote("LoadTimer/" + f)} },`).join("\n") + "\n}", "companion");
-run(fs.readFileSync(path.join(__dirname, "stub.lua"), "utf8"), "stub.lua");
-const script = process.argv.includes("--bench") ? "bench.lua" : "test.lua";
-run(fs.readFileSync(path.join(__dirname, script), "utf8"), script);
+process.exit(ok ? 0 : 1);

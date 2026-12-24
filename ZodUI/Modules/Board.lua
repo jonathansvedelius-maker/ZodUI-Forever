@@ -27,9 +27,7 @@ local byKey = {} -- author and text -> the ad, so a repeat is found without look
 local KINDS = { sell = "Selling", buy = "Buying", service = "Service", group = "Group" }
 local COLOURS = { sell = "ff40d040", buy = "ff66bbff", service = "ffffd100", group = "ffff8040" }
 
-local function Short(name)
-    return type(name) == "string" and (name:match("^[^%-]+") or name) or "?"
-end
+local Short = ns.ShortName
 
 local SERVICES_MOST = 200
 
@@ -63,9 +61,9 @@ function M:Services(query)
     return out
 end
 
-function M:Add(text, author)
+function M:Add(text, author, guid)
     if type(author) ~= "string" or (issecretvalue and (issecretvalue(author) or issecretvalue(text))) then return nil end
-    if Short(author) == (UnitName and ns.MyName()) then return nil end
+    if ns.IsMe(author, guid) then return nil end
     local ad = ns.Ads.Parse(text, UnitLevel and ns.Level())
     if not ad then return nil end
     local plain = ns.Ads.Plain(text)
@@ -115,10 +113,10 @@ function M:List(kind, query)
     return out
 end
 
-M:On("CHAT_MSG_CHANNEL", function(self, _, text, author, _, _, _, _, zone)
+M:On("CHAT_MSG_CHANNEL", function(self, _, text, author, _, _, _, _, zone, _, _, _, _, guid)
     -- World channels only: General, Trade, LookingForGroup and the like, not a custom one.
     if type(zone) == "number" and zone == 0 then return end
-    if self:Add(text, author) then ns.Refresh() end
+    if self:Add(text, author, guid) then ns.Refresh() end
 end)
 
 function M:Find(part, add, has)
@@ -148,9 +146,7 @@ ns.AddPage({
     key = "board", title = "Chat board", order = 45, group = "Planning", module = "board",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Chat board module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         local body = CreateFrame("Frame", nil, f)
         body:SetAllPoints(f)
         page.body = body
@@ -179,7 +175,7 @@ ns.AddPage({
         page.list = T.Table(body, { { "When", 80 }, { "Who", 120 }, { "Kind", 80 }, { "What they said", w - 280 } }, w, ns.PAGE_H - 34)
         page.list:SetPoint("TOPLEFT", 0, -34)
         page.list.onClick = function(ad)
-            if ad and ChatFrame_SendTell then ChatFrame_SendTell(Short(ad.author)) end
+            if ad and ChatFrame_SendTell then ChatFrame_SendTell(ns.HasSurnames() and ad.author or ns.PersonKey(ad.author)) end
         end
     end,
     Refresh = function(page)

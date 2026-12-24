@@ -78,7 +78,7 @@ function M:Lines(city)
         local shown = {}
         for i = 1, math.min(3, #portals) do
             local ad = portals[i]
-            shown[i] = "|Hplayer:" .. ad.author .. "|h[" .. (ad.author:match("^[^%-]+") or ad.author) .. "]|h"
+            shown[i] = "|Hplayer:" .. ad.author .. "|h[" .. ns.ShortName(ad.author) .. "]|h"
         end
         lines[#lines + 1] = "Portals" .. (city and (" to " .. city) or "") .. " offered now: " .. table.concat(shown, ", ") .. "."
     elseif ns.modules.board and ns.modules.board.enabled then

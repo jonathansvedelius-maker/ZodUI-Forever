@@ -29,7 +29,7 @@ end
 
 M:On("CHAT_MSG_LOOT", function(self, _, msg, _, _, _, who)
     if not self.db.loot or type(msg) ~= "string" or (issecretvalue and issecretvalue(msg)) then return end
-    if type(who) == "string" and who ~= "" and who ~= ns.MyName() and not who:find("^" .. (ns.MyName() or "") .. "%-") then return end
+    if type(who) == "string" and who ~= "" and not ns.IsMe(who) then return end
     local hex, name = msg:match("|cff(%x%x%x%x%x%x)|Hitem:.-|h%[(.-)%]|h")
     if hex and EPIC[hex:lower()] then Shoot(name) end
 end)

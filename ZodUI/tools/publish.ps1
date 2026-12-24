@@ -6,7 +6,10 @@
 #   .\ZodUI\tools\publish.ps1                 commit, push and release what is committed in the private repo
 #   .\ZodUI\tools\publish.ps1 -NoRelease      commit and push only
 #
-# Only committed work is published: commit in ZodUI first.
+# Only committed work is published: commit in ZodUI first. The zips are built from the files in the folder, so a
+# release stops when those differ from the commit. Nothing is published before every test has passed: ZodUI's, then
+# ZodUI_Ellesmere's, which also check what it counts on in the EllesmereUI installed here. They need node, and
+# `npm ci` run once in ZodUI\tools.
 # A folder of the public repo that is no longer in `$addons` is left as it is: remove it there by hand (git rm in
 # public\<Repo>) before publishing, as was done for UndeadRoute when it was retired with ZodUI 0.77.0.
 
@@ -30,6 +33,19 @@ function Succeeds([scriptblock]$cmd) {
     $old = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try { & $cmd *> $null; return $LASTEXITCODE -eq 0 } catch { return $false } finally { $ErrorActionPreference = $old }
+}
+
+foreach ($name in $addons) {
+    $changed = @(git -C (Join-Path $Root $name) status --porcelain)
+    if ($LASTEXITCODE -ne 0) { throw "${name}: git could not tell whether everything is committed; nothing was published." }
+    if ($changed.Count -gt 0 -and -not $NoRelease) {
+        throw "${name}: commit or remove these first, nothing was published:`n$($changed -join "`n")"
+    }
+}
+foreach ($tests in @('ZodUI\tools\run.js', 'ZodUI\Ellesmere\tools\run.js')) {
+    Write-Host "testing: $tests"
+    & node (Join-Path $Root $tests)
+    if ($LASTEXITCODE -ne 0) { throw "$tests failed; nothing was published." }
 }
 
 $login = (gh api user --jq .login).Trim()

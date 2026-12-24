@@ -36,8 +36,7 @@ end
 local function NameOf(id)
     local known = ns.db.itemNames and ns.db.itemNames[id]
     if known and known.name then return known.name end
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    return get and (get(id)) or nil
+    return (ns.ItemInfo(id))
 end
 
 -- An item from what was typed: its id, a link, or (part of) the name of an
@@ -60,7 +59,7 @@ local function Resolve(text)
 end
 ns.ResolveItem = Resolve -- Vendor's sell and keep lists use it too
 
-local MAX_LEVEL = 80
+local MAX_LEVEL = ns.MAX_LEVEL
 
 local function CheckLevel(quiet, level)
     local want = ns.chardb.levelGoal
@@ -68,7 +67,7 @@ local function CheckLevel(quiet, level)
     if (level or ns.Level() or 0) >= want then
         if not ns.chardb.levelDone then
             ns.chardb.levelDone = true
-            if M.db.alert and not quiet then ns.Alert("Goal reached: level " .. want .. ".", { kind = "success" }) end
+            if M.db.alert and not quiet then ns.Alert("Goal reached: level " .. want .. ".", { kind = "success", page = "goals" }) end
         end
     else
         ns.chardb.levelDone = nil
@@ -82,7 +81,7 @@ local function CheckGold(quiet)
     if GetMoney() >= want then
         if not ns.chardb.goldDone then
             ns.chardb.goldDone = true
-            if M.db.alert and not quiet then ns.Alert("Goal reached: " .. ns.Money(want, true) .. " saved.", { kind = "success" }) end
+            if M.db.alert and not quiet then ns.Alert("Goal reached: " .. ns.Money(want, true) .. " saved.", { kind = "success", page = "goals" }) end
         end
     else
         ns.chardb.goldDone = nil
@@ -96,7 +95,7 @@ local function Check(quiet)
         if have >= goal.want then
             if not goal.done then
                 goal.done = true
-                if M.db.alert and not quiet then ns.Alert("Goal reached: " .. goal.want .. " " .. goal.name .. ".", { kind = "success" }) end
+                if M.db.alert and not quiet then ns.Alert("Goal reached: " .. goal.want .. " " .. goal.name .. ".", { kind = "success", page = "goals" }) end
             end
         else
             goal.done = nil
@@ -161,9 +160,21 @@ function M:Remove(id)
     end
 end
 
--- Removes the goals that are reached. Returns how many.
+-- The page shows the goals that are reached: Next up need not say them any more.
+local function Seen()
+    local c = ns.chardb
+    if c.goldDone then c.goldDone = "seen" end
+    if c.levelDone then c.levelDone = "seen" end
+    for _, goal in ipairs(List()) do
+        if goal.done then goal.done = "seen" end
+    end
+end
+
+-- Removes the goals that are reached. Returns how many, and the function that puts them back (ns.Undo).
 function M:RemoveReached()
-    local n = 0
+    local n, c, was = 0, ns.chardb, {}
+    local gold, goldDone, level, levelDone = c.goldGoal, c.goldDone, c.levelGoal, c.levelDone
+    for i, goal in ipairs(List()) do was[i] = goal end
     if ns.chardb.goldGoal and GetMoney() >= ns.chardb.goldGoal then
         self:Remove("gold")
         n = n + 1
@@ -180,7 +191,12 @@ function M:RemoveReached()
         end
     end
     ns.Refresh()
-    return n
+    return n, function()
+        c.goldGoal, c.goldDone, c.levelGoal, c.levelDone = gold, goldDone, level, levelDone
+        local now = List()
+        for i = #now, 1, -1 do now[i] = nil end
+        for i, goal in ipairs(was) do now[i] = goal end
+    end
 end
 
 -- /zod goals 60 linen cloth (or linen cloth 60)
@@ -265,9 +281,7 @@ ns.AddPage({
     key = "goals", title = "Goals", order = 42, group = "Planning", module = "goals",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Goals module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         local body = CreateFrame("Frame", nil, f)
         body:SetAllPoints(f)
         page.body = body
@@ -322,7 +336,8 @@ ns.AddPage({
         page.hint = T.Text(body, "GameFontHighlightSmall", T.MUTED)
         page.hint:SetPoint("LEFT", page.remove, "RIGHT", 10, 0)
         page.reached = T.Button(body, "Remove the reached ones", 190, function()
-            M:RemoveReached()
+            local n, back = M:RemoveReached()
+            if n > 0 then ns.Undo(n .. (n == 1 and " goal removed." or " goals removed."), back) end
             page.list.selected = nil
             message = ""
             page:Refresh()
@@ -334,6 +349,7 @@ ns.AddPage({
         page.off:SetShown(not on)
         page.body:SetShown(on)
         if not on then return end
+        Seen()
         page.said:SetText(message ~= "" and message
             or "An item's name (one your characters have had in their bags) or id, and how many. Or gold and an amount, or level and a level.")
         local rows = {}
@@ -365,9 +381,10 @@ ns.AddPage({
 })
 
 function M:Hints(add)
-    if ns.chardb.goldDone then add("Goal reached: " .. ns.Money(ns.chardb.goldGoal, true) .. " saved", 30, "goals") end
-    if ns.chardb.levelDone then add("Goal reached: level " .. ns.chardb.levelGoal, 30, "goals") end
+    -- Said until the Goals page has been open with it on (Seen).
+    if ns.chardb.goldDone == true then add("Goal reached: " .. ns.Money(ns.chardb.goldGoal, true) .. " saved", 30, "goals") end
+    if ns.chardb.levelDone == true then add("Goal reached: level " .. ns.chardb.levelGoal, 30, "goals") end
     for _, goal in ipairs(List()) do
-        if goal.done then add("Goal reached: " .. goal.want .. " " .. goal.name, 30, "goals") end
+        if goal.done == true then add("Goal reached: " .. goal.want .. " " .. goal.name, 30, "goals") end
     end
 end

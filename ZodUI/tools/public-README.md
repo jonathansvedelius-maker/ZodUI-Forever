@@ -38,11 +38,18 @@ An optional extra, **ZodUI_Ellesmere**: four looks for EllesmereUI's unit frames
 
 ## Install (English)
 
-Download `ZodUI-….zip` from **[Releases](../../releases/latest)** and unpack it into `World of Warcraft\_forever_\Interface\AddOns\`, so you get `AddOns\ZodUI`. ForeverDungeonJournal (dungeon maps and `/zod dungeons`) and Questie with QuestieDB (where your quests are, `/zod quests`) are recommended; Forever Leveling BiS and Codex Forever are optional. In the game: `/zod`. Optional: unpack `ZodUILoad-….zip` from the same release too (its folder is `!!!ZodUILoad`, so the game loads it first), and `/zod load` shows which addons load slowest. Also optional, for EllesmereUI users: `ZodUI_Ellesmere-….zip` gives your unit frames four looks, painted Ashen Light, soft Halo, raised Enamel and green TWW, each with an EllesmereUI profile of its own (`/zodeui`), and ZodUI's own window follows the look (Settings > General > Look).
+1. Download `ZodUI-….zip` from **[Releases](../../releases/latest)**.
+2. Unpack it into `World of Warcraft\_forever_\Interface\AddOns\`. You should get the folder `AddOns\ZodUI`, not `AddOns\ZodUI-0.64.0\ZodUI`.
+3. These addons add to it:
+   - **Recommended:** ForeverDungeonJournal, for the dungeon maps and the dungeon quests (`/zod dungeons`).
+   - **Recommended:** Questie with QuestieDB, which tells ZodUI's quest overview where quests are handed in and done (`/zod quests`).
+   - **Optional:** Forever Leveling BiS (hand-me-downs and upgrades in Loot shout) and Codex Forever (Alt-click an item).
+   - **Optional:** `ZodUILoad-….zip` from the same release, to see which addons load slowest (`/zod load`). Its folder is `!!!ZodUILoad`, so the game loads it first.
+   - **Optional:** `ZodUI_Ellesmere-….zip` from the same release, if you use EllesmereUI: four looks for your unit frames, each with an EllesmereUI profile of its own (`/zodeui`). ZodUI's own window follows the look (Settings > General > Look).
+4. Start the game, click **AddOns** at the character screen and check that everything is on.
+5. In the game: `/zod` opens ZodUI.
 
-## Undead Route is retired
-
-Undead Route, the leveling route that used to ship here, ends with ZodUI 0.77.0. Questie and the quest tracker already show where to go; what was its own (which dungeons are worth running, and where their quests start) is now `/zod dungeons` in ZodUI. You can delete `AddOns\UndeadRoute`.
+**Update:** delete the old `ZodUI` folder and unpack the new one.
 
 ## License
 

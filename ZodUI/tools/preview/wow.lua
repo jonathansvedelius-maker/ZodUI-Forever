@@ -137,6 +137,24 @@ function M:SetHeight(h) self.h = h gen = gen + 1 end
 function M:GetWidth() return Resolve(self).w end
 function M:GetHeight() return Resolve(self).h end
 function M:GetParent() return self.parent end
+function M:SetParent(parent)
+    if parent == self.parent then return end
+    for i, c in ipairs(self.parent.children) do
+        if c == self then table.remove(self.parent.children, i) break end
+    end
+    self.parent = parent
+    parent.children[#parent.children + 1] = self
+    H:adopt(self.id, parent.id)
+    self.dirty = true
+    gen = gen + 1
+end
+-- From the screen's bottom left, as in the game.
+function M:GetLeft() return Resolve(self).l end
+function M:GetRight() local r = Resolve(self) return r.l + r.w end
+function M:GetTop() return H.h - Resolve(self).t end
+function M:GetBottom() local r = Resolve(self) return H.h - r.t - r.h end
+function M:GetScale() return 1 end
+function M:GetEffectiveScale() return 1 end
 function M:SetShown(s)
     s = s and true or false
     if s == self.shown then return end

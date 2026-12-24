@@ -66,9 +66,7 @@ ns.AddPage({
     key = "zones", title = "Zones", order = 18, group = "This character", module = "zones",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Zones module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         page.list = T.Table(f, { { "Zone", w - 420 }, { "Time there", 110, "RIGHT" }, { "Levels gained", 100, "RIGHT" },

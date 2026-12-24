@@ -22,16 +22,15 @@ local Bus = { PREFIX = PREFIX }
 ns.Bus = Bus
 
 local listeners = {} -- kind -> { fn, mod }
-local queue = {}     -- { text, to, tries }
+local queue = {}     -- { text, to, tries, done }
 local tokens = BURST
 local heard = {}     -- sender -> { n, from }
+local echoes = {}    -- text said to the guild or the group -> when: the game says it back to you too
+local ECHO_FOR = 30
 
 if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then C_ChatInfo.RegisterAddonMessagePrefix(PREFIX) end
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 -- Whether the network may talk: the module is on, you are in a guild and the client can send.
 function Bus.On()
@@ -55,19 +54,21 @@ function Bus.Clean(v)
     return (tostring(v == nil and "" or v):gsub("[%c|~]", ""):sub(1, FIELD_MOST))
 end
 
--- fn(sender, fields, channel, fullSender) for messages of `kind`, while `mod` (if given) is on.
+-- fn(sender, fields, channel, fullSender): sender to show and to keep things by, fullSender to whisper to. For messages of `kind`, while `mod` (if given) is on.
 function Bus.Listen(kind, fn, mod)
     listeners[kind] = { fn = fn, mod = mod }
 end
 
-local function Held()
-    if InCombatLockdown and InCombatLockdown() then return true end
-    if C_ChatInfo and C_ChatInfo.InChatMessagingLockdown and Plain(C_ChatInfo.InChatMessagingLockdown()) then return true end
-    return false
-end
+local Held = ns.ChatHeld
 
 local function Sent(result)
     return result == nil or result == true or result == 0
+end
+
+-- Takes a message off the queue and tells its sender whether it went out.
+local function Take(i, went)
+    local m = table.remove(queue, i)
+    if m and m.done then ns.Guard("network sent", m.done, went) end
 end
 
 function Bus.Flush()
@@ -75,16 +76,17 @@ function Bus.Flush()
     while tokens >= 1 and queue[1] do
         local m = queue[1]
         if not May(m) then
-            table.remove(queue, 1) -- left the guild or the group since: dropped
+            Take(1, false) -- left the guild or the group since: dropped
         else
         tokens = tokens - 1
         local channel = (m.to == "PARTY" and "PARTY") or (m.to and "WHISPER") or "GUILD"
         local ok = Sent(C_ChatInfo.SendAddonMessage(PREFIX, m.text, channel, m.to ~= "PARTY" and m.to or nil))
         if ok then
-            table.remove(queue, 1)
+            if channel ~= "WHISPER" then echoes[m.text] = GetTime and GetTime() or 0 end
+            Take(1, true)
         else
             m.tries = m.tries + 1
-            if m.tries >= TRIES then table.remove(queue, 1) end
+            if m.tries >= TRIES then Take(1, false) end
             return -- throttled: the next tick tries again
         end
         end
@@ -92,15 +94,16 @@ function Bus.Flush()
 end
 
 -- Sends a message of `kind` to the guild, to your group (`to` "PARTY"), or as a whisper to `to` (a full
--- name). Returns whether it was queued.
-function Bus.Send(kind, fields, to)
+-- name). Returns whether it was queued. A fight or locked chat can hold it a long time: done(went), if given, is
+-- called when it went out (true) or was given up (false).
+function Bus.Send(kind, fields, to, done)
     if not May({ to = to }) then return false end
     local parts = { VERSION, kind }
     for i = 1, math.min(#(fields or {}), MOST_FIELDS) do parts[#parts + 1] = Bus.Clean(fields[i]) end
     local text = table.concat(parts, "~")
     if #text > 255 then return false end
-    queue[#queue + 1] = { text = text, to = to, tries = 0 }
-    while #queue > QUEUE_MOST do table.remove(queue, 1) end
+    queue[#queue + 1] = { text = text, to = to, tries = 0, done = done }
+    while #queue > QUEUE_MOST do Take(1, false) end
     Bus.Flush()
     return true
 end
@@ -110,6 +113,17 @@ ns.Every(EVERY, function()
     if queue[1] then Bus.Flush() end
 end)
 ns.On("PLAYER_REGEN_ENABLED", function() Bus.Flush() end)
+
+-- Asks the guild, and calls finish(true) `wait` seconds after the question went out, when the answers are in, or
+-- finish(false) when it never did. Returns whether it was queued, and whether it is held for now.
+function Bus.Ask(kind, fields, wait, finish)
+    local went = false
+    local queued = Bus.Send(kind, fields, nil, function(ok)
+        went = true
+        if ok then ns.After(wait, function() finish(true) end) else finish(false) end
+    end)
+    return queued, queued and not went and Held()
+end
 
 -- A question's id, unique enough among the few open at once.
 local asked = 0
@@ -127,6 +141,20 @@ local function Split(text)
     return fields
 end
 
+-- Whether a message is your own, said back to you. The sender's name settles it, unless the game gives a first name
+-- alone, or your surname is not known: then it is yours if you just said the very same.
+local function Own(sender, text, now)
+    local me, guess = ns.IsMe(sender)
+    if me and not guess then return true end
+    for said, at in pairs(echoes) do
+        if now - at > ECHO_FOR then echoes[said] = nil end
+    end
+    if not echoes[text] then return false end
+    if guess then return true end
+    local first = ns.MyName()
+    return not (ns.char and ns.char.surname) and first ~= nil and ns.PersonKey(sender):sub(1, #first + 1) == first .. "-"
+end
+
 function Bus.Receive(prefix, text, channel, sender)
     if prefix ~= PREFIX then return end
     if channel == "PARTY" or channel == "RAID" then
@@ -137,9 +165,11 @@ function Bus.Receive(prefix, text, channel, sender)
         return
     end
     if Plain(text) == nil or Plain(sender) == nil or type(text) ~= "string" or type(sender) ~= "string" then return end
-    local short = Ambiguate and Ambiguate(sender, "none") or sender:match("^([^-]+)") or sender
-    if short == ns.MyName() then return end
+    local key = ns.PersonKey(sender)
+    if not key then return end
     local now = GetTime and GetTime() or 0
+    if Own(sender, text, now) then return end
+    local who = ns.NameText(key)
     local h = heard[sender]
     if not h or now - h.from >= 60 then
         h = { n = 0, from = now }
@@ -153,7 +183,7 @@ function Bus.Receive(prefix, text, channel, sender)
     if not l or (l.mod and not l.mod.enabled) then return end
     local rest = {}
     for i = 3, math.min(#fields, MOST_FIELDS + 2) do rest[#rest + 1] = fields[i] end
-    ns.Guard("network " .. fields[2], l.fn, short, rest, channel, sender)
+    ns.Guard("network " .. fields[2], l.fn, who, rest, channel, sender)
 end
 
 ns.On("CHAT_MSG_ADDON", function(_, _, prefix, text, channel, sender) Bus.Receive(prefix, text, channel, sender) end)

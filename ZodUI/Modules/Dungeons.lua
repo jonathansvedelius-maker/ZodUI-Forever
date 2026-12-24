@@ -269,7 +269,7 @@ local function Remind(self)
         end
     end
     if #new == 0 then return end
-    ns.Alert(("%s to pick up here. /zod dungeons"):format(Plural(#new, "dungeon quest")))
+    ns.Alert(("%s to pick up here."):format(Plural(#new, "dungeon quest")), { page = "dungeons" })
     for i = 1, math.min(TOLD, #new) do
         local h = new[i]
         local where = h.step.pickup or h.step.spot.label -- the journal's own words say the place too
@@ -346,7 +346,7 @@ function M:Rows(most)
 end
 
 ns.AddWidget({
-    key = "dungeons", title = "Dungeons worth running", module = "dungeons", every = 5,
+    key = "dungeons", title = "Dungeon quests", module = "dungeons", every = 5,
     empty = "No dungeon quests at your level.",
     defaults = { on = true, width = 270, rows = 10, combat = "fade" },
     Rows = function(_, _, most) return M:Rows(most) end,
@@ -368,7 +368,7 @@ function M:Slash(arg)
         return
     end
     local word = (arg or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if word ~= "" then
+    if word ~= "" and word:lower() ~= "list" and word:lower() ~= "panel" then
         local d = M.Named(word)
         if not d then ns.Print("no dungeon called '" .. word .. "'. Try sfk, bfd, wc or a full name.") return end
         local left = M.Left(d)
@@ -393,5 +393,45 @@ function M:Card()
         { "Quests to do", #top.left .. (top.inLog > 0 and ("  |cff999999" .. top.inLog .. " in log|r") or "") },
     }
     if #top.blues > 0 then lines[#lines + 1] = { "Blue rewards", tostring(#top.blues) } end
-    return { title = "Dungeon quests", lines = lines }
+    return { title = "Dungeon quests", lines = lines, button = { "All", function() ns.Show("dungeons") end } }
 end
+
+ns.AddPage({
+    key = "dungeons", title = "Dungeon quests", order = 17.1, group = "This character", module = "dungeons", under = "runs",
+    Build = function(page, f)
+        local w = ns.PAGE_W
+        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
+        page.off:SetPoint("TOPLEFT", 0, -4)
+        page.off:SetWidth(w)
+        page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
+        page.sum:SetPoint("TOPLEFT", 0, -4)
+        page.sum:SetWidth(w)
+        page.list = T.Table(f, { { "Dungeon and quest", 210 }, { "Where to pick it up", w - 210 - 150 - 80 }, { "Blue rewards", 150 },
+            { "", 80, "RIGHT" } }, w, ns.PAGE_H - 26, nil, true)
+        page.list:SetPoint("TOPLEFT", 0, -26)
+        page.list.onClick = function(e) if e.quest then M:Pin(e) end end
+    end,
+    Refresh = function(page)
+        local on = M.enabled and All() ~= nil
+        page.off:SetShown(not on)
+        page.off:SetText(not M.enabled and ns.OffText(M) or "This page reads the quests from the ForeverDungeonJournal addon, which is not installed.")
+        page.sum:SetShown(on)
+        page.list:SetShown(on)
+        if not on then return end
+        page.sum:SetText("At level " .. (ns.Level() or "?") .. ", the dungeon most worth running first. Click a quest for a waypoint to where you pick it up.")
+        local rows = {}
+        for _, r in ipairs(M:Rank()) do
+            local d = r.dungeon
+            rows[#rows + 1] = { T.Paint(d.name, T.GOLD) .. "  |cff999999" .. d.min .. "-" .. d.max .. (r.soon and ", soon" or "") .. "|r", "",
+                #r.blues > 0 and T.Paint(Plural(#r.blues, "blue reward"), T.BLUE) or "", Plural(#r.left, "quest"), data = {} }
+            for _, e in ipairs(r.left) do
+                local step = e.step
+                local where = not step and "" or (step.leads and ("First " .. step.name .. (step.spot and step.spot.label and (": " .. step.spot.label) or "")))
+                    or step.pickup or (step.spot and step.spot.label) or (step.inside and "Inside the dungeon") or "Not known"
+                rows[#rows + 1] = { "    " .. e.quest.name, where, #e.quest.blues > 0 and Names(e.quest.blues, 1) or "",
+                    not step and T.Paint("in log", T.GREEN) or (not e.ready and ("|cff999999from " .. e.quest.requires .. "|r")) or "", data = e }
+            end
+        end
+        page.list:SetRows(rows, "No dungeon in your level range has quests left for you.")
+    end,
+})

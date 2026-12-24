@@ -39,8 +39,8 @@ function api.PanelLines(color)
     ns.SetPanelLines(color)
 end
 
--- The look of another addon's that ZodUI's own may follow (Settings > General > Look): "ashen" or "halo". ZodUI_Ellesmere says
--- its look this way. May be called often; a change shows after /reload, which ZodUI offers.
+-- The look of another addon's that ZodUI's own may follow (Settings > General > Look): "ashen", "halo", "enamel" or
+-- "signal" (TWW). ZodUI_Ellesmere says its look this way. May be called often; a change shows after /reload, which ZodUI offers.
 function api.FollowLook(key)
     ns.FollowLook(key)
 end
@@ -81,7 +81,6 @@ end
 -- /zod <word> ...: fn(rest) gets what was typed after the word.
 function api.AddCommand(word, fn, help)
     word = word:lower()
-    ns.pluginCommands = ns.pluginCommands or {}
     ns.pluginCommands[word] = fn
     if help and ns.COMMANDS then ns.COMMANDS[#ns.COMMANDS + 1] = { "/zod " .. word, help } end
     if ns.AddAction then

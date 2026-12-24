@@ -31,10 +31,7 @@ local LOW_FOOD = 5
 local MOODS = { "Unhappy", "Content", "Happy" }
 local Pet = C_PetInfo or {}
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 local function HasPet()
     local _, class = ns.MyClass()
@@ -133,7 +130,6 @@ local function ScanStable()
     end
     ns.chardb.stableAt = time()
 end
-M.ScanStable = ScanStable
 
 -- The food in your bags the pet eats, best first (highest item level, then the smaller stack), and the total.
 local function Foods()
@@ -154,7 +150,7 @@ local function Foods()
                 if eats[id] then
                     local food = byID[id]
                     if not food then
-                        local name, _, _, level = C_Item.GetItemInfo(id)
+                        local name, _, _, level = ns.ItemInfo(id)
                         food = { id = id, count = 0, level = level or 0, name = name or ("item " .. id) }
                         byID[id] = food
                         list[#list + 1] = food
@@ -241,7 +237,7 @@ local function Check()
     end
 
     local dead = Plain(UnitIsDead("pet")) and true or false
-    if dead and M.db.dead and not said.dead then ns.Alert("Your pet has died.", { kind = "error" }) end
+    if dead and M.db.dead and not said.dead then ns.Alert("Your pet has died.", { kind = "error", now = true }) end
     said.dead = dead
 
     local foods, total = Foods()
@@ -402,5 +398,5 @@ function M:Card()
         parts[#parts + 1] = "XP " .. math.floor(xp / xpMax * 100) .. "%"
     end
     if #parts > 0 then lines[#lines + 1] = { "Training", table.concat(parts, "  ·  ") } end
-    return { title = "Pet", lines = lines }
+    return { title = "Pet coach", lines = lines }
 end

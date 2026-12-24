@@ -63,6 +63,25 @@ ns.AddPage({
 
 -- Newest first. One line per thing a player would notice.
 ns.NEWS = {
+    { "0.96.0", {
+        "A new install acts for nobody until told to: selling grey items, repairing, saying loot in guild chat and keeping your group role are yours to switch on, on the Welcome page (/zod welcome). Nothing you have now changes.",
+        "The list on the left is shorter: History and Loot hold their logs, and open them when you are there. Settings stays in sight at the foot, and a gear in the title bar opens the settings of the page you are on.",
+        "Click a notice to go where it points: a finished quest to its hand-in, a rare to a waypoint, the rest to their page. Right-click only puts it away. Notices that can wait are held until a fight is over (Settings > General > Notices).",
+        "Removed a to-do, the reminders that rang, a dungeon run or the goals you reached by mistake? The notice puts them back. A loan is marked paid only after a second click.",
+        "Dungeon quests has a page: every dungeon at your level with the quests you have left, where to pick each up and the blue rewards. Click a quest for a waypoint.",
+        "Pages that show a list in two ways have both as tabs at the top right, and settings with several choices open a list to pick from.",
+        "Enamel has its electric blue as accent and TWW its orange, unless you chose a colour of your own, and grey text is easier to read in both.",
+        "What's new shows the latest versions first, with a button for the rest. /zod modules opens the switches, and a mistyped command suggests the right one.",
+        "Players who share a first name are told apart by surname or realm, in the guild network, companions, lockouts, recipes and rested XP.",
+        "Dungeon runs: a reset copy of a dungeon is a run of its own, and a short look inside is no longer your fastest.",
+        "Guild loans: nothing gets lost while the other one is offline, and agreeing to a loan is no longer taken for agreeing it is paid back.",
+        "Auto-sell sells only what it listed, and guild repair and Take all say what really happened.",
+        "Weekly to-dos stay ticked over New Year, and this week and last week are right when the clocks change.",
+        "Levels without dying count from where ZodUI knows your deaths. Milestones you have stay.",
+        "Gold mailed between your own characters is neither earned nor spent, and this session's gold survives a /reload.",
+        "ZodUI does less work in the background, above all in busy chat and when you gain a level.",
+        "Restart the game to get the new icons (a /reload is not enough for new files).",
+    } },
     { "0.95.1", {
         "The Quests panel updates faster with QuestieDB. When only a kill or item count changes, it keeps the route and shows the new count. As you move, it remembers which quests share a camp.",
     } },
@@ -754,6 +773,30 @@ ns.NEWS = {
     } },
 }
 
+-- What a version says to this player: lines about EllesmereUI only when it is installed.
+local function Lines(entry)
+    if ns.AddOnLoaded("EllesmereUI") or ns.AddOnLoaded("ZodUI_Ellesmere") then return entry[2] end
+    local lines = {}
+    for _, line in ipairs(entry[2]) do
+        if not (line:find("^For EllesmereUI") or line:find("^New, for EllesmereUI") or line:find("^Fixed, for EllesmereUI")) then
+            lines[#lines + 1] = line
+        end
+    end
+    return lines
+end
+
+-- Whether the versions after `last` have anything to say to this player. A version not in the list counts as yes.
+function ns.NewsFor(last)
+    if ns.NEWS[1][1] ~= ns.version then return true end
+    for _, entry in ipairs(ns.NEWS) do
+        if entry[1] == last then return false end
+        if #Lines(entry) > 0 then return true end
+    end
+    return false
+end
+
+local NEWS_MOST = 10 -- versions shown before "Show older versions"
+
 ns.AddPage({
     key = "news", title = "What's new", order = 101, hidden = true,
     Build = function(page, f)
@@ -769,18 +812,27 @@ ns.AddPage({
         scroll:SetSize(w - 2, ns.PAGE_H - 46)
         child:SetWidth(w - 2)
         -- Each line as tall as it wraps to, so a long one does not run into the next; laid out again
-        -- when the text size changes.
-        local items = {}
-        for _, entry in ipairs(ns.NEWS) do
-            local head = T.Text(child, "GameFontNormal", T.GOLD)
-            head:SetText(entry[1] .. (entry[1] == ns.version and "  |cff999999this version|r" or ""))
-            items[#items + 1] = { head, 12, 22 }
-            for i, line in ipairs(entry[2]) do
-                local fs = T.Text(child, "GameFontHighlightSmall")
-                fs:SetWidth(w - 50)
-                fs:SetWordWrap(true)
-                fs:SetText(line)
-                items[#items + 1] = { fs, 22, nil, i == #entry[2] and 10 or 0 }
+        -- when the text size changes. The texts of older versions are made when they are asked for.
+        local items, at, shown = {}, 0, 0
+        local older
+        local function More(most)
+            while at < #ns.NEWS and shown < most do
+                at = at + 1
+                local entry = ns.NEWS[at]
+                local lines = Lines(entry)
+                if #lines > 0 then
+                    shown = shown + 1
+                    local head = T.Text(child, "GameFontNormal", T.GOLD)
+                    head:SetText(entry[1] .. (entry[1] == ns.version and "  |cff999999this version|r" or ""))
+                    items[#items + 1] = { head, 12, 22 }
+                    for i, line in ipairs(lines) do
+                        local fs = T.Text(child, "GameFontHighlightSmall")
+                        fs:SetWidth(w - 50)
+                        fs:SetWordWrap(true)
+                        fs:SetText(line)
+                        items[#items + 1] = { fs, 22, nil, i == #lines and 10 or 0 }
+                    end
+                end
             end
         end
         local function Layout()
@@ -790,11 +842,153 @@ ns.AddPage({
                 it[1]:SetPoint("TOPLEFT", it[2], -y)
                 y = y + (it[3] or (math.max(12, it[1]:GetStringHeight() or 12) + 6)) + (it[4] or 0)
             end
+            older:SetShown(at < #ns.NEWS)
+            if older:IsShown() then
+                older:ClearAllPoints()
+                older:SetPoint("TOPLEFT", 12, -y)
+                y = y + 30
+            end
             child:SetHeight(y)
             if scroll.Sync then scroll:Sync() end
         end
+        older = T.Button(child, "Show older versions", 170, function()
+            More(math.huge)
+            Layout()
+        end)
+        More(NEWS_MOST)
         Layout()
         ns.fontListeners = ns.fontListeners or {}
         table.insert(ns.fontListeners, Layout)
+    end,
+})
+
+---------------------------------------------------------------------------
+-- Welcome: what ZodUI may do on your behalf, and which parts you want. It opens by itself the first time the window does
+-- on a new install; later under Settings > General, or /zod welcome.
+---------------------------------------------------------------------------
+
+-- Each line: the module, its setting (none: the module itself) and the values for on and off.
+local ACTS = {
+    { "vendor", "sellJunk", "Sell your grey items when you open a vendor" },
+    { "vendor", "repair", "Repair all your gear when you open a vendor that repairs" },
+    { "vendor", "guildRepair", "Let the guild bank pay for that repair when it may" },
+    { "shout", "quality", "Say in guild chat when you loot something purple or better", 4, 0 },
+    { "groups", "keep", "Set your group role back when another addon changes it", "auto", "off" },
+    { "rolls", nil, "Show loot rolls as ZodUI's cards, in place of the game's roll boxes" },
+    { "guild", nil, "Tell guild members who run ZodUI which rares you see, and answer them about quests and recipes" },
+}
+
+-- The parts of ZodUI, for switching a whole area on or off. Every module by itself is on the Modules page.
+local AREAS = {
+    { "Quests and leveling", "The nearest hand-ins, dungeon quests, a leveling pace, map search", { "questplan", "dungeons", "coach", "route", "mapsearch", "groupquests" } },
+    { "Loot and gold", "What you loot, gather and earn, and what your characters carry", { "loot", "gather", "gold", "items" } },
+    { "Your characters", "Rested XP, professions and lockouts across characters, reputation", { "alts", "rep", "turnins", "handouts" } },
+    { "Dungeons and groups", "Runs, a guide with the route on the map, group ads that suit you", { "runs", "guide", "prep", "groups", "board", "listings" } },
+    { "Planning", "To-dos, reminders, goals, raid times and guild loans", { "notes", "remind", "goals", "raids", "loans" } },
+    { "A diary", "Play time, zones, kills, milestones and your story, day by day", { "history", "story", "kills", "zones", "milestones", "deaths", "questlog" } },
+}
+
+local function ActOn(act)
+    local m = ns.modules[act[1]]
+    if not (m and m.enabled) then return false end
+    if not act[2] then return true end
+    if act[4] == nil then return m.db[act[2]] and true or false end
+    return m.db[act[2]] ~= act[5]
+end
+
+local function SetAct(act, on)
+    local m = ns.modules[act[1]]
+    if not m then return end
+    if on and not m.enabled then m:Enable() end
+    if not act[2] then
+        if not on then m:Disable() end
+        return
+    end
+    local value = on
+    if act[4] ~= nil then value = on and act[4] or act[5] end
+    m.db[act[2]] = value
+    if m.OnOption and m.enabled then ns.Guard(m.key .. " option", m.OnOption, m, act[2], value) end
+end
+
+local function Known(keys)
+    local list = {}
+    for _, key in ipairs(keys) do list[#list + 1] = ns.modules[key] end
+    return list
+end
+
+ns.AddPage({
+    key = "welcome", title = "Welcome", order = 102, hidden = true,
+    Build = function(page, f)
+        local w = ns.PAGE_W
+        local title = T.Text(f, "GameFontNormalLarge", T.GOLD)
+        title:SetPoint("TOPLEFT", 0, -2)
+        title:SetText("What may ZodUI do for you?")
+        local intro = T.Text(f, "GameFontHighlightSmall", T.DIM)
+        intro:SetPoint("TOPLEFT", 0, -26)
+        intro:SetWidth(w)
+        intro:SetText("These act for you or tell others something, so they are yours to choose. A ticked line is on.")
+        page.acts, page.areas = {}, {}
+        local y = 50
+        for _, act in ipairs(ACTS) do
+            if ns.modules[act[1]] then
+                local check = T.Check(f, act[3], w, function(on)
+                    SetAct(act, on)
+                    ns.Refresh()
+                end)
+                check:SetPoint("TOPLEFT", 10, -y)
+                check.act = act
+                page.acts[#page.acts + 1] = check
+                y = y + 24
+            end
+        end
+        y = y + 16
+        local head = T.Text(f, "GameFontNormal", T.GOLD)
+        head:SetPoint("TOPLEFT", 0, -y)
+        head:SetText("Which parts do you want?")
+        y = y + 24
+        for _, area in ipairs(AREAS) do
+            local check = T.Check(f, area[1], 190, function(on)
+                for _, m in ipairs(Known(area[3])) do
+                    if on and not m.enabled and not m.db.conflict then m:Enable() elseif not on and m.enabled then m:Disable() end
+                end
+                ns.Refresh()
+            end)
+            check:SetPoint("TOPLEFT", 10, -y)
+            check.area = area
+            local desc = T.Text(f, "GameFontHighlightSmall", T.MUTED)
+            desc:SetPoint("TOPLEFT", 210, -y - 4)
+            desc:SetWidth(w - 210)
+            desc:SetWordWrap(false)
+            desc:SetText(area[2])
+            page.areas[#page.areas + 1] = check
+            y = y + 24
+        end
+        local done = T.Button(f, "Done", 120, function()
+            ns.db.general.welcomed = true
+            ns.Show("home")
+        end)
+        done:SetPoint("BOTTOMLEFT", 0, 0)
+        local modules = T.Button(f, "Every module", 120, function() ns.Show("setup") end)
+        modules:SetPoint("LEFT", done, "RIGHT", 6, 0)
+        local note = T.Text(f, "GameFontHighlightSmall", T.MUTED)
+        note:SetPoint("LEFT", modules, "RIGHT", 10, 0)
+        note:SetText("You can change all of it later under Settings.")
+    end,
+    Refresh = function(page)
+        ns.db.general.welcomed = true -- seen: it does not open by itself again
+        for _, check in ipairs(page.acts) do
+            check:SetChecked(ActOn(check.act))
+            local m = ns.modules[check.act[1]]
+            check.tip = m.db.conflict and not m.enabled and (m.db.conflict .. " does this already.") or nil
+        end
+        for _, check in ipairs(page.areas) do
+            local on, names = false, {}
+            for _, m in ipairs(Known(check.area[3])) do
+                on = on or m.enabled
+                names[#names + 1] = m.title .. (m.enabled and "" or " (off)")
+            end
+            check:SetChecked(on)
+            check.tip = table.concat(names, ", ") .. "."
+        end
     end,
 })

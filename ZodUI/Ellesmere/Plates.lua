@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- The nameplate gallery: a style for EllesmereUI's nameplates, chosen apart from the look. Each style is EUI's own nameplate
 -- settings and nothing else: the profile's nameplates go back to EUI's defaults (what is the player's own stays: friendly
--- plates, stacking, the click area) and the style's settings go on. Five come from the account's own EUI profiles (Halo's two: as the player had it, and the original, which is the profile
+-- plates, stacking, the click area) and the style's settings go on. Six come from the account's own EUI profiles (JaywiUI as the player tweaked it; Halo's two: as the player had it, and the original, which is the profile
 -- the looks were made from with Halo's touches put on)
 -- (PlatesData.lua); the rest are Plater and Platynator profiles redrawn in EUI's settings: their sizes, where the texts sit,
 -- the colours, the target arrows. Plater's mods and scripts are code of their own: EUI has no place for them, so they are not here.
@@ -10,7 +10,6 @@ local _, ns = ...
 
 local function C(r, g, b) return { r = r, g = g, b = b } end
 local function Copy(v) return ns.Copy(v) end
-local EXPRESSWAY = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.TTF"
 local BLACK = C(0, 0, 0)
 
 -- A Plater profile in EUI's terms. o: width and height of the health bar and the cast bar's height (Plater's sizes, a fifth
@@ -44,8 +43,7 @@ local function Plater(o)
     return s
 end
 
-ns.PLATE_ORDER = { "look", "halooriginal", "halo", "zodshock", "zodshock3", "jundies", "platynator", "jaywi", "quazii", "n8", "ayyui", "kretea", "kwertty",
-    "puzzlebox", "okidoki", "bert", "pixel" }
+ns.PLATE_ORDER = { "look", "halooriginal", "halo", "jaywimine", "zodshock", "zodshock3", "jundies", "platynator", "jaywi", "n8", "kwertty", "pixel" }
 
 -- preview: how the card draws it. fill and bg: the bar; name, health, level: where each text sits (top, topleft, left, center,
 -- right, bottomright); arrows: the target arrows.
@@ -85,45 +83,20 @@ ns.PLATES = {
         blurb = "A tall bar with the name and percent in it, simple arrows.",
         set = ns.PLATE_DATA.jaywi,
         preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.12, 0.12, 0.12), name = "left", health = "right", arrows = true, h = 24 } },
-    quazii = { name = "Quazii", from = "Plater profile \"Quazii S3\"",
-        blurb = "Near-black ground, name and percent in the bar, gold cast bar, thin arrows.",
-        set = Plater({ w = 138, h = 17, cast = 10, size = 13, text = { Left = "enemyName", Right = "healthPercentNoSign" }, castTarget = true,
-            arrows = "simple", bg = C(0.043, 0.043, 0.043), castColor = C(1, 0.859, 0), locked = C(0.494, 0.498, 0.502) }),
-        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.043, 0.043, 0.043), name = "left", health = "right", arrows = true, h = 17 } },
+    jaywimine = { name = "JaywiUI (tweaked)", from = "JaywiUI as you tweaked it in game on 13 December 2026",
+        blurb = "JaywiUI's tall bar on Halo Flat, level and name in it, smaller cast text, colours by threat and the kind of mob, simple arrows.",
+        set = ns.PLATE_DATA.jaywimine, exact = true, -- saved at the 90% size, which its zodScale says: at 90 it is as it was
+        preview = { fill = C(0.6745, 0, 0), bg = C(0.12, 0.12, 0.12), name = "left", level = "left", health = "right", arrows = true, h = 22 } },
     n8 = { name = "N8Plates", from = "Plater profile \"N8Plates 3.6\"",
         blurb = "Large and wide, name and percent in the bar, a tall green cast bar, brackets on the target.",
         set = Plater({ w = 210, h = 26, cast = 22, size = 11, text = { Left = "enemyName", Right = "healthPercentNoSign" },
             arrows = "bracket", bg = C(0.408, 0.404, 0.392), bgAlpha = 0.8, castColor = C(0, 1, 0.118), locked = C(0.761, 0.71, 0.698), dim = 70 }),
         preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.408, 0.404, 0.392), name = "left", health = "right", arrows = true, h = 24, w = 1.25 } },
-    ayyui = { name = "AyyUI", from = "Plater profile \"AyyUI - Plater S3\"",
-        blurb = "Small and see-through, name and percent in the bar.",
-        set = Plater({ w = 124, h = 14, cast = 10, size = 11, text = { Left = "enemyName", Right = "healthPercentNoSign" },
-            bg = C(0.212, 0.212, 0.212), bgAlpha = 0.49, castColor = C(1, 1, 0), locked = C(0.8, 0.302, 0.302), font = EXPRESSWAY, dim = 70 }),
-        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.212, 0.212, 0.212), name = "left", health = "right", h = 14, w = 0.85 } },
-    kretea = { name = "Kretea", from = "Plater profile \"Kretea S3\"",
-        blurb = "Flat and dark, name and percent in the bar, the spell's target by the cast bar.",
-        set = Plater({ w = 138, h = 13, cast = 10, size = 12, text = { Left = "enemyName", Right = "healthPercentNoSign" }, castTarget = true,
-            bg = C(0.043, 0.043, 0.043), castColor = C(1, 0.859, 0), locked = C(0.494, 0.498, 0.502), font = EXPRESSWAY }),
-        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.043, 0.043, 0.043), name = "left", health = "right", h = 13 } },
     kwertty = { name = "KwerTTY", from = "Plater profile \"KwerTTY\"",
         blurb = "Wide, name and percent in the bar, the level under it, a red cast bar.",
         set = Plater({ w = 172, h = 17, cast = 17, size = 13, text = { Left = "enemyName", Right = "healthPercentNoSign", BottomRight = "level" },
             castTarget = true, bg = C(0.114, 0.114, 0.114), castColor = C(0.875, 0.227, 0.176), locked = C(0.765, 0.765, 0.765) }),
         preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.114, 0.114, 0.114), name = "left", health = "right", level = "bottomright", h = 17, w = 1.1 } },
-    puzzlebox = { name = "Puzzlebox", from = "Plater profile \"Puzzlebox - Illidan\"",
-        blurb = "Compact, the name alone in the middle of the bar, a tall cast bar.",
-        set = Plater({ w = 126, h = 17, cast = 19, size = 11, text = { Center = "enemyName" }, bg = C(0.118, 0.118, 0.118), border = 2 }),
-        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.118, 0.118, 0.118), name = "center", h = 17, w = 0.85 } },
-    okidoki = { name = "Okidoki", from = "Plater profile \"Okidoki Plates\"",
-        blurb = "Level and name together in the bar, percent right, a tall green cast bar.",
-        set = Plater({ w = 132, h = 13, cast = 18, size = 11, text = { Left = "levelName", Right = "healthPercentNoSign" },
-            bg = BLACK, castColor = C(0, 1, 0.063), locked = C(0.761, 0.761, 0.761), more = { textSlotLeftLevelDiffOn = true } }),
-        preview = { fill = C(0.80, 0.14, 0.14), bg = BLACK, name = "left", level = "left", health = "right", h = 13, w = 0.9 } },
-    bert = { name = "Bert", from = "Plater profile \"Bert Plater Profile\"",
-        blurb = "Jundies' shape in larger text, double arrows.",
-        set = Plater({ w = 155, h = 18, cast = 8, size = 12, text = { Left = "enemyName", Right = "healthPercentNoSign" },
-            arrows = "double", bg = C(0.212, 0.212, 0.212), castColor = C(1, 1, 0), locked = C(0.8, 0.302, 0.302), font = EXPRESSWAY, dim = 70 }),
-        preview = { fill = C(0.80, 0.14, 0.14), bg = C(0.212, 0.212, 0.212), name = "left", health = "right", arrows = true, h = 15 } },
     pixel = { name = "Better Pixel Perfect", from = "Plater profile \"Better Pixel Perfect\"",
         blurb = "The name above the bar's left edge, the percent in it, a see-through ground.",
         set = Plater({ w = 154, h = 20, cast = 12, size = 12, text = { TopLeft = "enemyName", Left = "healthPercentNoSign" }, castTarget = true,
@@ -250,6 +223,7 @@ function ns.BuildPlatesPayload()
         for k, v in pairs(keep) do t[k] = v end
     end
     ns.ApplyPlates(t, key)
+    if ns.db.tune.where.plates ~= false then ns.ApplyTune({ EllesmereUINameplates = t }, ns.db.tune) end -- the look's tuning stays on
     return payload
 end
 
@@ -297,4 +271,99 @@ function ns.UsePlates(key, change)
     if key then ns.db.plates.style = key end
     if change then change() end
     ns.ImportBuilt(ns.BuildPlatesProfile, name)
+end
+
+---------------------------------------------------------------------------
+-- Your own styles: the nameplates of the profile in use, saved as a card of the gallery (ns.db.myPlates, the same on every
+-- profile). Only the style's own settings: not what is the player's own (Own) or EUI's bookkeeping. zodScale comes with them, so
+-- the size they were saved at is their 100 and the Size choice still works on them. key: "mine" and a number that is never used again.
+---------------------------------------------------------------------------
+
+local WHERE = { textSlotTop = "top", textSlotTopLeft = "topleft", textSlotLeft = "left", textSlotCenter = "center",
+    textSlotRight = "right", textSlotBottomRight = "bottomright" }
+
+-- How the card draws a saved style: its ground, where its name, level and health sit.
+local function Preview(t)
+    local v = { fill = C(0.80, 0.14, 0.14), bg = type(t.bgColor) == "table" and C(t.bgColor.r or 0.12, t.bgColor.g or 0.12, t.bgColor.b or 0.12)
+        or C(0.12, 0.12, 0.12), h = math.min(math.max(tonumber(t.healthBarHeight) or 17, 12), 24), arrows = t.showTargetArrows and true or nil }
+    for slot, at in pairs(WHERE) do
+        local el = t[slot] or SLOTS[slot]
+        if el == "enemyName" then v.name = at
+        elseif el == "levelName" or el == "nameLevel" then v.name, v.level = at, at
+        elseif el == "level" then v.level = at
+        elseif type(el) == "string" and el:find("^health") then v.health = at end
+    end
+    v.name = v.name or "top"
+    return v
+end
+
+local function Register(key, saved)
+    ns.PLATES[key] = { name = saved.name, mine = true, exact = true, set = saved.set,
+        from = "Saved by you from \"" .. tostring(saved.profile) .. "\" on " .. date("%d %b %Y %H:%M", saved.at or 0),
+        blurb = "Your own nameplates as they were when saved.", preview = Preview(saved.set) }
+end
+
+-- Every card in the gallery's order, your own last.
+function ns.PlateKeys()
+    local keys = {}
+    for _, k in ipairs(ns.PLATE_ORDER) do keys[#keys + 1] = k end
+    local mine = {}
+    for k in pairs(ns.db and ns.db.myPlates or {}) do mine[#mine + 1] = k end
+    table.sort(mine, function(a, b) return (tonumber(a:match("%d+")) or 0) < (tonumber(b:match("%d+")) or 0) end)
+    for _, k in ipairs(mine) do keys[#keys + 1] = k end
+    return keys
+end
+
+-- The saved styles as cards: at login, and after each save.
+function ns.LoadMyPlates()
+    for k, style in pairs(ns.PLATES) do if style.mine then ns.PLATES[k] = nil end end
+    for k, saved in pairs(ns.db.myPlates) do
+        if type(saved) == "table" and type(saved.set) == "table" then Register(k, saved) else ns.db.myPlates[k] = nil end
+    end
+end
+
+-- The nameplates of the profile in use saved as `name`. Returns the key, or nil and why.
+function ns.SaveMyPlates(name)
+    name = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+    if name == "" then return nil, "no name" end
+    local E = ns.EUI
+    if not (ns.LiveExport and E and E.GetActiveProfileName) then return nil, "this EllesmereUI can't hand out its profile" end
+    local addons = ns.LiveExport({ EllesmereUINameplates = true })
+    local t = addons and addons.EllesmereUINameplates
+    if type(t) ~= "table" then return nil, "the Nameplates module is off" end
+    local set = {}
+    for k, v in pairs(t) do
+        if not Own(k) then set[k] = Copy(v) end
+    end
+    set.zodScale = tonumber(t.zodScale) or nil -- the size it is at now is its own
+    ns.db.myPlatesNext = (tonumber(ns.db.myPlatesNext) or 0) + 1
+    local key = "mine" .. ns.db.myPlatesNext
+    ns.db.myPlates[key] = { name = name, set = set, at = time(), profile = E.GetActiveProfileName() }
+    ns.LoadMyPlates()
+    ns.db.plates.style = key -- in use already: it is what the profile has
+    ns.db.plates.scale = math.floor((set.zodScale or 1) * 100 + 0.5)
+    return key
+end
+
+-- A saved style deleted. The nameplates in game stay as they are.
+function ns.DeleteMyPlates(key)
+    if not (ns.db.myPlates[key]) then return end
+    ns.db.myPlates[key] = nil
+    ns.PLATES[key] = nil
+    if ns.db.plates.style == key then ns.db.plates.style = "look" end
+    for _, rule in pairs(ns.db.situations.rules) do
+        if rule.plates == key then rule.plates = "keep" end
+    end
+end
+
+-- The style `key` on the profile in use for good, with no bar: a situation's nameplates (Situations.lua). Only live.
+function ns.SetPlatesNow(key)
+    if not (ns.PLATES[key] and ns.CanLive()) or InCombatLockdown() then return false end
+    if ns.db.preview then ns.LiveKeep() end
+    ns.db.plates.style = key
+    local payload = ns.BuildPlatesPayload()
+    if not payload then return false end
+    local ok = ns.LivePut(payload.data.addons)
+    ns.Apply()
+    return ok
 end

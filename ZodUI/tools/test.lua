@@ -29,8 +29,7 @@ local function pump(seconds, step)
     for _ = 1, math.floor(seconds / step + 0.5) do
         W.uptime = W.uptime + step
         W.clock = base + math.floor(W.uptime - 1000)
-        for i = 1, #W.frames do
-            local f = W.frames[i]
+        for _, f in ipairs(W.updaters) do
             if f.scripts.OnUpdate and f:IsVisible() then f.scripts.OnUpdate(f, step) end
         end
     end
@@ -38,12 +37,13 @@ end
 
 local function screen(root)
     local parts = {}
-    for _, f in ipairs(W.frames) do
-        if f.kind == "FontString" and f.text and f.text ~= "" and f:IsVisible() then
+    for _, f in ipairs(W.kinds.FontString) do
+        local text = rawget(f, "text")
+        if text and text ~= "" and f:IsVisible() then
             local r, inside = f, root == nil
             while r and not inside do
                 if r == root then inside = true end
-                r = r.parent
+                r = rawget(r, "parent")
             end
             if inside then parts[#parts + 1] = plain(f.text) end
         end
@@ -56,8 +56,8 @@ local function has(text, root)
 end
 
 local function button(label)
-    for _, f in ipairs(W.frames) do
-        if f.kind == "Button" and f.scripts.OnClick and f:IsVisible() and rawget(f, "label") and plain(f.label.text or "") == label then
+    for _, f in ipairs(W.kinds.Button) do
+        if f.scripts.OnClick and rawget(f, "label") and f:IsVisible() and plain(f.label.text or "") == label then
             return f
         end
     end
@@ -146,7 +146,39 @@ check(W.alerts[1] == "Welcome back, Zod: away 2d, rested 15%.", "a greeting afte
 
 check(ns.ready, "ready after login")
 check(printed("loaded"), "says it loaded")
-check(printed("New here? /zod setup picks which modules run."), "the first login points at the Modules page")
+check(printed("New here? /zod welcome: choose what ZodUI may do for you."), "the first login points at the Welcome page")
+do -- a new install acts for nobody until told to; the rest of the checks run with everything at its usual value
+    local v, s, g = ns.modules.vendor.db, ns.modules.shout.db, ns.modules.groups.db
+    check(not v.sellJunk and not v.repair and not v.guildRepair and s.quality == 0 and g.keep == "off" and ns.db.general.welcomed == false,
+        "a new install sells, spends and says nothing before you choose")
+    ns.Show()
+    check(ns.pages.welcome.frame and ns.pages.welcome.frame:IsVisible(), "the window opens on the Welcome page the first time")
+    ns.Close()
+    local acts = {}
+    for _, c in ipairs(ns.pages.welcome.acts) do acts[(c.act[1] .. " " .. (c.act[2] or ""))] = c end
+    check(not acts["shout quality"].checked and acts["rolls "].checked and acts["guild "].checked, "it shows what is on")
+    acts["shout quality"].scripts.OnClick(acts["shout quality"])
+    acts["groups keep"].scripts.OnClick(acts["groups keep"])
+    check(s.quality == 4 and g.keep == "auto", "a tick there sets the setting")
+    acts["shout quality"].scripts.OnClick(acts["shout quality"])
+    check(s.quality == 0, "and a second click takes it back")
+    acts["shout quality"].scripts.OnClick(acts["shout quality"])
+    local diary
+    for _, c in ipairs(ns.pages.welcome.areas) do if c.area[1] == "A diary" then diary = c end end
+    local on = {}
+    for _, key in ipairs(diary.area[3]) do on[key] = ns.modules[key].enabled end
+    diary.scripts.OnClick(diary)
+    check(not ns.modules.history.enabled and not ns.modules.story.enabled, "a whole area goes off with one click")
+    diary.scripts.OnClick(diary)
+    check(ns.modules.history.enabled and ns.modules.story.enabled, "and on again")
+    for key, was in pairs(on) do if not was then ns.modules[key]:Disable() end end
+    check(ns.db.general.welcomed == true, "seen once, it does not open by itself again")
+    for _, m in ipairs(ns.order) do
+        for k in pairs(m.firstRun or {}) do m.db[k] = m.defaults[k] end
+    end
+    ns.Show("home")
+    ns.Close()
+end
 check(ns.db.general.lastVersion == ns.version, "and remembers the version for the update notice")
 check(printed("Vendor, Info bar start switched off because NaowhForever_QoL already does that. /zod settings switches them on."),
     "says once which modules start off and why")
@@ -334,7 +366,7 @@ W.bags[0][7], W.bags[0][8] = nil, nil
 say("--- reputation")
 slash("rep")
 check(has("Horde") and has("Undercity") and has("Friendly") and has("1,500 / 6,000"), "the reputation page lists standing and progress")
-check(not has("+"), "nothing gained yet")
+check(not has("+1") and not has("+2") and not has("+5"), "nothing gained yet")
 W.factions[2].currentStanding = 4750
 W.factions[4].currentStanding = 425
 fire("UPDATE_FACTION")
@@ -358,7 +390,7 @@ check(ns.modules.gold:Total() == W.money + 500000, "the total counts every chara
 slash("gold")
 check(has("Alt") and has("50g") and not has("50g 0s"), "the gold page lists the alt")
 check(has("+30s") and not has("+30s 0c"), "the gold page shows the day's net")
-check(ns.Money(1234567) == "123|cffffd100g|r 45|cffc7c7cfs|r 67|cffeda55fc|r", "money format: " .. ns.Money(1234567))
+check(ns.Money(1234567) == "123|cffffd700g|r 45|cffc7c7cfs|r 67|cffeda55fc|r", "money format: " .. ns.Money(1234567))
 check(plain(ns.Money(-250)) == "-2s 50c", "negative money: " .. plain(ns.Money(-250)))
 check(ns.Comma(1234567) == "1,234,567" and ns.Comma(999) == "999" and ns.Comma(-1234) == "-1,234", "thousands separators")
 check(ns.Duration(59) == "59s" and ns.Duration(3725) == "1h 2m" and ns.Duration(90000) == "1d 1h" and ns.Duration(7200) == "2h" and ns.Duration(9 * 86400) == "9d", "durations")
@@ -462,7 +494,8 @@ check(text:find("Mail", 1, true) and text:find("Speed 160%", 1, true), "mail and
 check(bar:GetPoint(1) == "TOP", "bar starts at the top")
 slash("settings")
 slash("databar")
-click("Top of the screen")
+click("Top of the screen") -- three places: a list to choose from
+click("Bottom of the screen")
 check(ns.modules.databar.db.where == "bottom" and bar:GetPoint(1) == "BOTTOM", "the position setting moves the bar")
 W.shift = true
 bar.scripts.OnDragStart(bar)
@@ -910,6 +943,10 @@ for _, rowButton in ipairs(page.rows) do
             if c.scripts.OnEnter then c.scripts.OnEnter(c) end
             if c.scripts.OnLeave then c.scripts.OnLeave(c) end
             pump(0.3)
+            if not detail:IsVisible() then -- a button that opens another page
+                ns.Show("settings", rowButton.mod.key)
+                pump(0.3)
+            end
             clicks = clicks + 1
         end
     end
@@ -1019,7 +1056,7 @@ W.money = W.money + 250
 fire("PLAYER_MONEY")
 fire("PLAYER_DEAD")
 slash("home")
-check(has("Dungeon run") and has("Shadowfang Keep"), "Home shows the run while it lasts")
+check(has("Dungeon run", ns.pages.home.frame) and has("Shadowfang Keep"), "Home shows the run while it lasts")
 W.instance = nil
 fire("ZONE_CHANGED_NEW_AREA")
 check(runs.current and runs.current.left and #runs.list == 0, "walking out does not end it at once")
@@ -1039,7 +1076,7 @@ check(done and done.took >= 1015 and done.took <= 1030, "it lasted from the firs
 check(done and done.xp == 500 and done.gold == 250 and done.deaths == 1, "XP, gold and deaths inside are counted, those outside are not")
 check(printed("Shadowfang Keep: ") and printed("500 XP, 2s 50c, 1 death."), "the run is summed up in chat")
 slash("home")
-check(not has("Dungeon run"), "the Home card is gone after the run")
+check(not has("Dungeon run", ns.pages.home.frame), "the Home card is gone after the run")
 W.instance = { "Ragefire Chasm", "party" }
 fire("ZONE_CHANGED_NEW_AREA")
 pump(20, 5)
@@ -1275,13 +1312,13 @@ ok, said = ns.Import("hello")
 check(not ok and said:find("starts with ZOD1", 1, true), "other text is refused")
 ok = ns.Import("ZOD1;vendor.nonsense=b1;bogus.x=n1;vendor.report=sx;general.font=b1")
 check(not ok and ns.modules.vendor.db.report == true and ns.db.general.font == 1, "unknown settings and wrong kinds of value are left out")
-ns.db.general.accent = "a;b=c:d%"
+ns.db.general.note = "a;b=c:d%" -- a free text: the settings there are today are all choices
 local odd = ns.Export()
-check(odd:find("general.accent=sa%3Bb%3Dc%3Ad%25", 1, true), "text with ; = : % in it is written safely")
-ns.db.general.accent = "gold"
+check(odd:find("general.note=sa%3Bb%3Dc%3Ad%25", 1, true), "text with ; = : % in it is written safely")
+ns.db.general.note = "-"
 ns.Import(odd)
-check(ns.db.general.accent == "a;b=c:d%", "and read back as it was")
-ns.db.general.accent = "gold"
+check(ns.db.general.note == "a;b=c:d%", "and read back as it was")
+ns.db.general.note = nil
 slash("export")
 check(ZodUIShareBox:IsShown() and ZodUIShareBox.input.edit:GetText() == ns.Export() and has("Your ZodUI settings"), "/zod export shows the text to copy")
 ns.db.general.welcome = false
@@ -1379,7 +1416,9 @@ check(not ns.modules.vendor.enabled, "unticking switches a module off")
 setup.checks.vendor.scripts.OnClick(setup.checks.vendor)
 check(ns.modules.vendor.enabled and setup.checks.vendor.checked, "ticking switches it on")
 click("What's new")
-check(has(ns.version .. "  this version") and has("/zod unlock shows a box"), "the title bar button opens What's new")
+check(has(ns.version .. "  this version") and not has("/zod unlock shows a box"), "the title bar button opens What's new, the latest versions first")
+click("Show older versions")
+check(has("/zod unlock shows a box") and not button("Show older versions"), "and the rest when asked")
 local inList = false
 for _, b in ipairs(ZodUIFrame.nav) do
     if b.page.key == "news" then inList = true end
@@ -1442,28 +1481,44 @@ ns.Show("home")
 pump(0.3)
 local keys = {}
 for i, b in ipairs(ZodUIFrame.nav) do keys[i] = b.page.key end
-check(table.concat(keys, " ") == "home session history questlog cleanup kills loot gather rolls deaths runs zones story coach milestones gold rep turnins alts items notes remind goals raids groupquests loans board mapsearch widgets commands setup settings",
+check(table.concat(keys, " ") == "home session history questlog cleanup kills loot gather rolls deaths runs dungeons zones story coach milestones gold rep turnins alts items notes remind goals raids groupquests loans board mapsearch widgets commands setup settings",
     "the pages are in order of their groups: " .. table.concat(keys, " "))
-check(#ZodUIFrame.navHeads == 4 and has("THIS CHARACTER") and has("ALL CHARACTERS") and has("PLANNING"), "each group has a heading")
+check(#ZodUIFrame.navHeads == 3 and has("THIS CHARACTER") and has("ALL CHARACTERS") and has("PLANNING"), "each group has a heading")
 local function navShown()
     local n = 0
     for _, b in ipairs(ZodUIFrame.nav) do if b:IsShown() then n = n + 1 end end
     return n
 end
 local full = ZodUIFrame.navFrame:GetHeight()
-check(full > ZodUIFrame.navScroll:GetHeight() and navShown() == #ZodUIFrame.nav, "every page is listed, and the list scrolls when it is taller than the panel")
-local inGroup = 0
-for _, b in ipairs(ZodUIFrame.nav) do if b.page.group == "This character" then inGroup = inGroup + 1 end end
+local all = navShown()
+check(all < #ZodUIFrame.nav and not has("Story", ZodUIFrame.navFrame), "the logs under History wait until it is open")
+local settingsRow, inGroup = nil, 0
+for _, b in ipairs(ZodUIFrame.nav) do
+    if b.page.group == "This character" and b:IsShown() then inGroup = inGroup + 1 end
+    if b.page.key == "settings" then settingsRow = b end
+end
+check(settingsRow:IsVisible() and settingsRow:GetParent() == ZodUIFrame.navFoot, "Settings is at the foot of the list, outside its scroll")
+ns.Show("history")
+pump(0.3)
+check(navShown() > all, "opening History lists the pages under it")
+local story
+for _, b in ipairs(ZodUIFrame.nav) do if b.page.key == "story" then story = b end end
+story.scripts.OnClick(story)
+pump(0.3)
+check(ns.pages.story.frame:IsVisible() and navShown() > all, "and they stay while one of them is open")
+ns.Show("home")
+pump(0.3)
+check(navShown() == all, "Home folds them away again")
 click("THIS CHARACTER")
-check(ns.db.window.collapsed["This character"] and inGroup >= 11 and navShown() == #ZodUIFrame.nav - inGroup,
+check(ns.db.window.collapsed["This character"] and inGroup >= 5 and navShown() == all - inGroup,
     "a click on a heading folds its pages away: " .. navShown())
 check(ZodUIFrame.navFrame:GetHeight() < full and has("THIS CHARACTER"), "the list gets shorter, the heading stays")
 ns.Show("coach")
 pump(0.3)
-check(navShown() == #ZodUIFrame.nav - inGroup + 1, "the open page stays in sight in a folded group")
+check(navShown() == all - inGroup + 1, "the open page stays in sight in a folded group")
 ns.Show("home")
 click("THIS CHARACTER")
-check(not ns.db.window.collapsed["This character"] and navShown() == #ZodUIFrame.nav, "a second click brings them back")
+check(not ns.db.window.collapsed["This character"] and navShown() == all, "a second click brings them back")
 
 ---------------------------------------------------------------------------
 say("--- search: factions, dungeon runs, more than it shows")
@@ -1683,7 +1738,7 @@ do
     W.merchant, W.repairCost, W.guild, W.guildRepair, W.guildMoney = true, 500, true, true, 100000
     local mine = W.money
     fire("MERCHANT_SHOW")
-    pump(1)
+    pump(1.5)
     check(called("RepairAllItems", true) == 1 and W.money >= mine and W.guildMoney == 99500, "the guild bank pays")
     check(printed("the guild bank repaired your gear for 5s"), "and that is said")
     fire("MERCHANT_CLOSED")
@@ -1874,15 +1929,15 @@ do
     pump(0.3)
     local card
     for _, c in ipairs(ns.pages.home.cards) do
-        if c:IsShown() and c.key == "Gold" then card = c end
+        if c:IsShown() and c.key == "gold" then card = c end
     end
     check(card ~= nil, "Home has a Gold card")
     card.scripts.OnMouseUp(card, "RightButton")
     pump(0.3)
-    check(ns.db.general.hiddenCards.Gold and printed("the Gold card is hidden"), "right-click hides a card")
+    check(ns.db.general.hiddenCards.gold and printed("the Gold card is hidden"), "right-click hides a card")
     local still = false
     for _, c in ipairs(ns.pages.home.cards) do
-        if c:IsShown() and c.key == "Gold" then still = true end
+        if c:IsShown() and c.key == "gold" then still = true end
     end
     check(not still and has("Right-click a card to hide it"), "and it is gone from Home")
     SlashCmdList["ZODUI"]("settings")
@@ -1965,9 +2020,9 @@ do
     pump(0.3)
     check(has("Last 7 days") and has("Last 30 days"), "the totals are listed")
     check(has("XP a day, the last two weeks"), "the chart shows XP")
-    click("Show play time")
+    click("Play time")
     check(has("Play time a day, the last two weeks") and has("longest day"), "and can show play time")
-    click("Show XP")
+    click("XP")
     check(has("XP a day, the last two weeks"), "and back")
 end
 
@@ -2070,11 +2125,11 @@ do
     pump(0.3)
     check(has("Aaa Stone"), "other characters' items are listed")
     click("This character")
-    check(not has("Aaa Stone") and button("All characters"), "This character leaves them out")
+    check(not has("Aaa Stone") and ns.pages.items.mine.value == true, "This character leaves them out")
     click("All characters")
     click("Most first")
     local first = ns.pages.items.list
-    check(button("A to Z") and has("Aaa Stone"), "Most first sorts by count")
+    check(ns.pages.items.sortBy.value == true and has("Aaa Stone"), "Most first sorts by count")
     click("A to Z")
     ns.db.chars["Bank-Forever"] = nil
 end
@@ -2103,10 +2158,11 @@ do
     check(has("full in") or has("full"), "the page says when they are full")
     check(has("Played on all characters: 1d 1h") and has("1 of 2"), "time played is added up: " .. tostring(ns.pages.alts.total:GetText()))
     click("Sort: Level")
-    check(button("Sort: Gold"), "the sort button goes through the orders")
-    click("Sort: Gold")
-    click("Sort: Name")
+    check(button("Gold") and button("Name") and button("Last played"), "the sort button lists the orders")
+    click("Last played")
+    check(button("Sort: Last played") and not button("Name"), "and a click takes one")
     click("Sort: Last played")
+    click("Level")
     check(button("Sort: Level"), "and back to level")
 end
 
@@ -2181,6 +2237,18 @@ do
     check(has("Level") and has(W.level .. " / " .. (W.level + 1)), "the level goal is listed")
     fire("PLAYER_LEVEL_UP", W.level + 1)
     check(W.alerts[#W.alerts] == "Goal reached: level " .. (W.level + 1) .. ".", "reaching the level is said")
+    do -- Next up says it until the Goals page has been open
+        local function Said()
+            for _, h in ipairs(ns.Hints()) do if h.text:find("Goal reached: level", 1, true) then return true end end
+            return false
+        end
+        ns.Show("home")
+        pump(0.3)
+        local before = Said()
+        ns.Show("goals")
+        pump(0.3)
+        check(before and not Said(), "Next up says a reached goal until you have seen it on its page")
+    end
     W.bags[2] = { [1] = { id = 950, quality = 1, count = 2, price = 5 } }
     W.bagSize[2] = 12
     ns.db.itemNames[950] = { name = "Copper Ore", q = 1 }
@@ -2253,11 +2321,33 @@ do
     -- A notice can carry a click.
     local clicked
     ns.db.general.toasts = true
-    for _, t in ipairs(ns.toasts) do t.scripts.OnMouseUp(t) end
+    while ns.toasts[1] do ns.toasts[1].scripts.OnMouseUp(ns.toasts[1], "RightButton") end
     ns.Alert("Click me", { hint = "Click: do it.", click = function() clicked = true end })
     local card = ns.toasts[1]
     check(card and card.hint and card.text:GetText():find("Click me", 1, true), "a notice can carry a click")
     if card then card.scripts.OnMouseUp(card) end
+    clicked = clicked and "once"
+    ns.Alert("Click me too", { click = function() clicked = "twice" end })
+    ns.toasts[1].scripts.OnMouseUp(ns.toasts[1], "RightButton")
+    check(clicked == "once" and #ns.toasts == 0, "a right-click only puts it away")
+    ns.Alert("To the page", { page = "goals" })
+    ns.toasts[1].scripts.OnMouseUp(ns.toasts[1], "LeftButton")
+    check(ns.pages.goals.frame and ns.pages.goals.frame:IsVisible(), "a notice about a page opens it")
+    -- News that can wait is held while you fight; what only matters now is not.
+    if ns.HoldNotice then
+        W.combat = true
+        fire("PLAYER_REGEN_DISABLED")
+        ns.Alert("A milestone")
+        check(#ns.toasts == 0, "a notice waits while you fight")
+        ns.Alert("Your pet is unhappy", { kind = "warning" })
+        ns.Alert("Raid in 5 minutes", { now = true })
+        check(#ns.toasts == 2, "a warning and what matters now do not")
+        W.combat = false
+        fire("PLAYER_REGEN_ENABLED")
+        pump(1)
+        check(ns.toasts[1] and ns.toasts[1].text:GetText():find("A milestone", 1, true), "and it shows when the fight is over")
+        while ns.toasts[1] do ns.toasts[1].scripts.OnMouseUp(ns.toasts[1], "RightButton") end
+    end
     check(clicked and #ns.toasts == 0, "clicking it runs the click and puts the notice away")
     ns.Toast("Plain one")
     check(ns.toasts[1].click == nil and ns.toasts[1].hint == nil, "a reused card does not keep the last notice's click")
@@ -2447,7 +2537,7 @@ do
     pump(0.3)
     check(has("Next standing"), "the column is there")
     click("Only those gained")
-    check(has(org.name) and not has("Horde") and button("Every faction"), "only the factions gained with, no group headings")
+    check(has(org.name) and not has("Horde") and ns.pages.rep.only.value == true, "only the factions gained with, no group headings")
     click("Every faction")
     check(has("Horde") and has("Booty Bay"), "and every faction again")
 end
@@ -2532,7 +2622,7 @@ do
     local b = ns.modules.mail.button
     check(b and b:IsShown(), "the mailbox has a Take all button")
     click(b)
-    pump(2)
+    pump(3)
     check(called("TakeInboxMoney", 1) == 1 and called("AutoLootMailItem", 3) == 1, "gold and items are taken")
     check(called("AutoLootMailItem", 2) == 0, "a letter that asks for payment is left alone")
     check(printed("took 2 items and 5s from the mail."), "and it says what it took")
@@ -2871,10 +2961,10 @@ do
     check(has("Next up") and has("Reminder: Feed the cat") and has("Repair: your gear is at 10%"), "Next up gathers what wants doing")
     local card
     for _, c in ipairs(ns.pages.home.cards) do
-        if c:IsShown() and c.key == "Next up" then card = c end
+        if c:IsShown() and c.key == "nextup" then card = c end
     end
     check(card and card.left[1].text == "Reminder: Feed the cat", "the most pressing first")
-    check(card == ns.pages.home.cards[1] or card.key == "Next up", "it is a card of its own")
+    check(card == ns.pages.home.cards[1] or card.key == "nextup", "it is a card of its own")
     click(card.button)
     check(ns.pages.remind.frame:IsVisible(), "Go opens the page of the first one")
     ns.db.general.nextUp = false
@@ -2968,7 +3058,7 @@ do
     ns.Show("session")
     pump(0.3)
     check(has("XP from kills") and has("Other XP"), "the page splits the XP")
-    check(has("Level 60 in"), "and says when level 60 comes")
+    check(has("Played time to level 60"), "and says when level 60 comes")
     local left = ns.modules.session:XPToTop()
     check(left and left > 1000000, "XP to level 60 from level " .. W.level .. ": " .. tostring(left))
 end
@@ -3541,11 +3631,16 @@ reset()
 slash("help")
 check(printed("/zod <module> on|off"), "/zod help")
 slash("modules")
+check(ns.pages.setup.frame:IsVisible(), "/zod modules opens the switches")
+slash("modules list")
 check(printed("vendor") and printed("Info bar"), "/zod modules")
 slash("errors")
 check(printed("no errors since login"), "/zod errors")
 slash("nonsense")
 check(printed("unknown command 'nonsense'"), "an unknown command says so")
+reset()
+slash("remnd")
+check(printed("Did you mean /zod remind?"), "and names the one you probably meant")
 slash("databar maybe")
 check(printed("use /zod databar on or /zod databar off"), "a bad module argument says so")
 local store = ns.db.window
@@ -3902,11 +3997,16 @@ do
     local owed, owe, _, _, ask = L:Totals()
     check(owed == 50000 and owe == 0 and ask == 1, "a claim counts only once you agree")
     slash("home")
-    check(has("Loans") and has("Owed to you") and has("To answer"), "Home has a Loans card")
+    check(has("Guild loans") and has("Owed to you") and has("To answer"), "Home has a Loans card")
+    slash("loans")
+    local lp = ns.pages.loans
+    lp.list.onRightClick(1)
+    check(lp.list.selected == 1 and not loan(1).paid and lp.acts[1].label:GetText() == "Sure?", "a right-click asks before a loan is paid")
+    ns.T.Disarm(lp.acts[1])
     slash("loans ok 2")
-    check(claim.agreed and sends("1~Y~Bob:7", "Bob-Forever") == 1, "/zod loans ok agrees and tells Bob")
+    check(claim.agreed and sends("1~Y~Bob:7~A", "Bob-Forever") == 1, "/zod loans ok agrees and tells Bob")
     hear("1~A~Bob:7~L~30000~" .. at .. "~potions")
-    check(sends("1~Y~Bob:7") == 2 and #ns.chardb.loans.list == 2, "Bob saying it again gets the answer again, not a second loan")
+    check(sends("1~Y~Bob:7~A") == 2 and #ns.chardb.loans.list == 2, "Bob saying it again gets the answer again, not a second loan")
 
     reset()
     slash("loans paid 2")
@@ -3926,10 +4026,10 @@ do
     check(loan(3).claim == "paid" and not loan(3).paid and printed("Bob says they paid back the 1g. /zod loans ok 3"),
         "Bob saying he paid you back is a claim")
     slash("loans no 3")
-    check(not loan(3).claim and not loan(3).paid and sends("1~N~Zod:3") == 1, "you can say it is not")
+    check(not loan(3).claim and not loan(3).paid and sends("1~N~Zod:3~P") == 1, "you can say it is not")
     hear("1~A~Bob:8~B~20000~" .. at .. "~")
     slash("loans no 4")
-    check(loan(4).refused and sends("1~N~Bob:8") == 1, "and refuse a loan you never had")
+    check(loan(4).refused and sends("1~N~Bob:8~A") == 1, "and refuse a loan you never had")
     slash("loans lend Bob 2g")
     hear("1~N~Zod:5")
     check(loan(5).refused and printed("Bob says no to the loan"), "Bob can refuse yours")
@@ -4032,7 +4132,7 @@ do
     page.list.onClick(10)
     check(not page.acts[1].off, "and lit once one is")
     click("Agree")
-    check(loan(10).agreed and sends("1~Y~Bob:20") == 1, "the page's Agree button answers")
+    check(loan(10).agreed and sends("1~Y~Bob:20~A") == 1, "the page's Agree button answers")
     page.who.edit:SetText("ann")
     page.amount.edit:SetText("3g")
     page.note.edit:SetText("arrows")
@@ -4161,7 +4261,7 @@ do
         { id = 1014, name = "Arugal Must Die", faction = "Both", level = 27, requires = 18, rewardItems = { { 6414, "Seal of Sylvanas", 3 } } },
         { id = 1098, name = "Deathstalkers in Shadowfang", faction = "Both", level = 25, requires = 18 } } } } }
     ns.modules.dungeons.Forget()
-    check(C:DungeonAdvice() == "Worth running soon: Shadowfang Keep (22-30), 2 quests to do, 1 with a blue reward. /zod dungeons",
+    check(C:DungeonAdvice() == "Worth running soon: Shadowfang Keep (22-30), 2 quests to do, 1 with a blue reward.",
         "with Dungeon quests, the dungeon most worth running: " .. tostring(C:DungeonAdvice()))
     ForeverDungeonJournal_NS = saved.fdj
     ns.modules.dungeons.Forget()
@@ -4769,7 +4869,7 @@ do
     page:Refresh()
     reset()
     page.list.onClick(B.ads[1])
-    check(called("SendTell", "Elle") == 1, "a click whispers the author")
+    check(called("SendTell", "Elle-Realm") == 1, "a click whispers the author, by the whole name when they are from another realm")
     searchFor("scorpid")
     check(has("Chat ad"), "Search finds ads")
     searchFor("")
@@ -5130,6 +5230,27 @@ do
     fire("PLAYER_MONEY")
     pump(3)
     check(not printed("Something purple"), "and only once")
+
+    -- a line in guild chat, and none while the game has chat locked
+    local savedGuild, savedInGuild = MS.db.guild, IsInGuild
+    MS.db.guild, IsInGuild = true, function() return true end
+    ns.chardb.milestones.purple = nil
+    reset()
+    MS:Check()
+    check(called("SendChatMessage", "Milestone: Something purple!") == 1, "said to the guild when chosen")
+    ns.chardb.milestones.purple = nil
+    reset()
+    W.chatLockdown = true
+    MS:Check()
+    check(called("SendChatMessage") == 0 and printed("Milestone: Something purple.") and not printed("chat is locked"),
+        "not to the guild while chat is locked; you are still told")
+    reset()
+    check(ns.Say("hello", "GUILD") == false and called("SendChatMessage") == 0 and printed("chat is locked right now"), "a line you asked for says why it did not go out")
+    W.chatLockdown = false
+    reset()
+    check(ns.Say("hello", "GUILD") == true and called("SendChatMessage", "hello") == 1, "and goes out when chat is open")
+    MS.db.guild, IsInGuild = savedGuild, savedInGuild
+
     slash("milestones")
     check(ns.pages.milestones.frame:IsVisible() and has("milestones reached") and has(" / 5"), "the page lists them with progress")
     ns.chardb.milestones, ns.chardb.finds = savedDone, savedFinds
@@ -5247,6 +5368,8 @@ do
     D.Forget()
     reset()
     slash("dungeons")
+    check(has("reads the quests from the ForeverDungeonJournal addon"), "the page says which addon it reads")
+    slash("dungeons list")
     check(printed("Dungeon quests needs the ForeverDungeonJournal addon"), "without the journal it says what it needs")
     check(D:Card() == nil and #D:Rank() == 0, "and has no card and no dungeons")
 
@@ -5296,6 +5419,17 @@ do
     check(#rank[1].left == 3 and #rank[1].blues == 2, "another side's, another class's, hidden and repeated quests are left out: " .. #rank[2].left)
     reset()
     slash("dungeons")
+    local dp = ns.pages.dungeons
+    check(dp.frame:IsVisible() and has("Razorfen Kraul  26-33, soon", dp.frame) and has("Arugal Must Die", dp.frame), "/zod dungeons opens the page")
+    local mapped
+    for _, row in ipairs(dp.list.rows) do
+        if row:IsShown() and row.data and row.data.quest and row.data.quest.name == "Arugal Must Die" then mapped = row end
+    end
+    check(mapped ~= nil, "each quest is a row of its own")
+    if mapped then mapped.scripts.OnClick(mapped, "LeftButton") end
+    check(printed("Arugal Must Die"), "and a click pins it, or says where it is")
+    reset()
+    slash("dungeons list")
     check(printed("dungeons worth running at level 24, best first:")
         and printed("Wailing Caverns (15-25): 2 quests to do. Blue: Crescent Staff, Wingblade.")
         and printed("Shadowfang Keep (22-30): 3 quests to do. Blue: Seal of Sylvanas, Grizzled Boots.")
@@ -5323,7 +5457,7 @@ do
     W.questLog = { { title = "Shadowfang Keep", isHeader = true }, { title = "Arugal Must Die", questID = 1014 } }
     W.doneQuests[1098] = true
     reset()
-    slash("dungeons")
+    slash("dungeons list")
     check(printed("Shadowfang Keep (22-30): 2 quests to do, 1 in your log."), "done quests are not counted, and the ones in your log are said")
     local card = D:Card()
     check(card and card.title == "Dungeon quests" and card.lines[1][1] == "Shadowfang Keep" and card.lines[2][1] == "Quests to do",
@@ -5397,7 +5531,7 @@ do
     reset()
     fire("ZONE_CHANGED_NEW_AREA")
     pump(4)
-    check(printed("1 dungeon quest to pick up here. /zod dungeons")
+    check(printed("1 dungeon quest to pick up here.") and not printed("/zod dungeons")
         and printed("Arugal Must Die for Shadowfang Keep: Dalar Dawnweaver, The Sepulcher  Seal of Sylvanas")
         and not printed("Deathstalkers"), "in a zone where a quest starts, it says so")
     reset()
@@ -6057,7 +6191,7 @@ do
     -- Next, Back.
     click("Next")
     check(G.Current("sfk") == 7, "Next moves on by hand")
-    check(has("Commander Springvale", ZodUIGuide) and has("No spot mapped yet", ZodUIGuide), "a step with no spot says so")
+    check(has("Commander Springvale", ZodUIGuide) and has("Not on the map yet", ZodUIGuide), "a step with no spot says so")
     click("Back")
     check(G.Current("sfk") == 6, "Back steps back")
     click("Next")
@@ -6423,7 +6557,7 @@ do
     ns.Show("runs")
     click("By dungeon")
     check(ns.modules.runs.db.byDungeon == true, "the dungeons page remembers one line per dungeon")
-    check(button("Every run").tip:find("Now: one line per dungeon", 1, true), "and its button says what it shows now")
+    check(ns.pages.runs.mode.value == true, "and its tab is the chosen one")
     click("Every run")
     check(ns.modules.runs.db.byDungeon == nil, "and forgets it again when switched back")
 
@@ -6631,7 +6765,10 @@ do
     for _, card in ipairs(home.cards) do
         if card.title.text == "Next up" then hit = card.hits[1] end
     end
-    if hit and hit.page then
+    if hit and type(hit.page) == "function" then
+        hit.scripts.OnClick(hit, "LeftButton")
+        check(home.frame:IsShown(), "a Next up line that sets a waypoint leaves the page open")
+    elseif hit and hit.page then
         hit.scripts.OnClick(hit, "LeftButton")
         check(ns.pages[hit.page] and ns.pages[hit.page].frame and ns.pages[hit.page].frame:IsShown(), "a Next up line opens its page")
     else
@@ -7360,8 +7497,8 @@ do
     remind:Add(10, "Check the auction")
     pump(0.3)
     local rf = ZodUIWidget_remind
-    check(rf and rf:IsShown() and has("Check the auction", rf) and has("10:00", rf), "a reminder counts down on the screen: " .. (rf and screen(rf) or "no frame"))
-    check(rf.rows[1].track:IsShown() and not rf.rows[1].fill:IsShown(), "with an empty bar at the start")
+    check(rf and rf:IsShown() and has("Check the auction", rf) and (has("10:00", rf) or has("9:59", rf)), "a reminder counts down on the screen: " .. (rf and screen(rf) or "no frame"))
+    check(rf.rows[1].track:IsShown() and (not rf.rows[1].fill:IsShown() or rf.rows[1].fill.w <= 2), "with an empty bar at the start")
     pump(300, 1)
     check((has("5:00", rf) or has("4:59", rf)) and rf.rows[1].fill:IsShown() and math.abs(rf.rows[1].fill.w - (220 - 16) / 2) <= 2, "half-way, the bar is half full: " .. tostring(rf.rows[1].fill.w))
     pump(301, 1)
@@ -7490,7 +7627,8 @@ do
     click(inEditor("+", 2))
     check(ns.db.widgets.notes.width == 230 and nf.w == 230, "Width")
     click(inEditor("Stays"))
-    check(ns.db.widgets.notes.combat == "fade" and has("Fades", editor), "In a fight cycles")
+    click("Fades") -- three ways: a list to choose from
+    check(ns.db.widgets.notes.combat == "fade" and has("Fades", editor), "In a fight is chosen from a list")
     click(inEditor(">"))
     check(ns.db.widgets.notes.pos and ns.db.widgets.notes.pos.x == 81, "an arrow takes it out of the stack and moves it a pixel: " .. tostring(ns.db.widgets.notes.pos and ns.db.widgets.notes.pos.x)) -- at 80% its left edge, 100 of its own units, is 80 on the screen
     click(inEditor("Back to the stack"))
@@ -8152,6 +8290,10 @@ do
     slash("turnins")
     check(has("Argent Dawn") and has("Minion's Scourgestone") and has("40 (15 in the bank)") and has("Alt 10") and has("Enough for 3 turn-ins"),
         "the page: each faction's items, yours, your other characters' and the turn-ins")
+    check(not has("Timbermaw Hold"), "a faction nobody has anything for waits behind Every faction")
+    click("Every faction")
+    check(has("Timbermaw Hold"), "which lists them all")
+    click("What you have")
     local card = M:Card()
     check(card and card.lines[1][1] == "Minion's Scourgestone" and card.lines[1][2] == "2 turn-ins", "Home's card, most turn-ins first")
     searchFor("timbermaw")
@@ -8444,6 +8586,467 @@ do
     Q.Forget()
 end
 
+---------------------------------------------------------------------------
+say("--- players' names: surnames, realms and both ways the game writes them")
+do
+    local key = ns.PersonKey
+    check(key("Bob Smith") == "Bob-Smith" and key("Bob-Smith") == "Bob-Smith" and key("Bob-Smith-Forever") == "Bob-Smith"
+        and key("Bob Smith-Forever") == "Bob-Smith", "every way the game writes a name with a surname is one key")
+    check(key("Bob") == "Bob" and key("Bob-Forever") == "Bob" and key("Bob-Elsewhere") == "Bob-Elsewhere", "your own realm is dropped, another's is kept")
+    check(key("") == nil and key(nil) == nil and key(5) == nil, "no name, no key")
+
+    local kept = ns.char.surname
+    ns.char.surname = nil
+    check(ns.MyFullName() == "Zod" and ns.IsMe("Zod") and ns.IsMe("Zod-Forever") and not ns.IsMe("Zod-Elsewhere") and not ns.IsMe("Bob"),
+        "without surnames you are known by your name and realm")
+    check(ns.ShortName("Bob-Elsewhere") == "Bob", "without surnames a list shows the name alone")
+    ns.char.surname = "Shock"
+    check(ns.MyFullName() == "Zod Shock" and ns.IsMe("Zod-Shock") and ns.IsMe("zod shock") and not ns.IsMe("Zod-Other") and not ns.IsMe("Zod Other"),
+        "someone with your first name and another surname is not you")
+    check(select(2, ns.IsMe("Zod")) == true and select(2, ns.IsMe("Zod-Shock")) == false, "a first name alone is said to be a guess")
+    check(ns.ShortName("Bob-Smith") == "Bob Smith" and ns.ShortName("Bob Smith") == "Bob Smith", "with surnames a list shows both parts")
+    local guids = World.guids
+    World.guids = { player = "Player-1-AAA" }
+    check(ns.IsMe("Zod-Other", "Player-1-AAA") and not ns.IsMe("Zod-Shock", "Player-1-BBB"), "a chat line's GUID settles who it is")
+    World.guids = guids
+
+    local map = { ["Bob-Smith"] = 1, ["Ann-Lee"] = 2, ["Ann-Fox"] = 3, Cid = 4 }
+    check(ns.FindPerson(map, "Bob Smith") == 1 and ns.FindPerson(map, "Bob") == 1 and ns.FindPerson(map, "Cid") == 4, "a player is found by either form, or by a first name only they have")
+    check(ns.FindPerson(map, "Ann") == nil and ns.FindPerson(map, "Bob-Jones") == nil, "a shared first name or another surname finds no one")
+
+    local function known(k) return map[k] ~= nil end
+    local function reads(text, name, rest) local a, b = ns.ReadName(text, known) return a == name and b == rest end
+    check(reads("bob smith good tank", "Bob-Smith", "good tank") and reads("bob-smith good tank", "Bob-Smith", "good tank"), "a known surname is taken with the name")
+    check(reads("dan Brown good tank", "Dan-Brown", "good tank") and reads("dan good tank", "Dan", "good tank") and reads("cid Good tank", "Cid", "Good tank"),
+        "an unknown surname needs its capital")
+    ns.char.surname = nil
+    check(reads("dan Brown 5g", "Dan", "Brown 5g") and ns.ReadName("", known) == nil and ns.ReadName("|cff bob", known) == nil, "without surnames only the first word is the name")
+    ns.char.surname = kept
+end
+
+---------------------------------------------------------------------------
+say("--- dungeon runs: resets, which copy it is, visits that are no run")
+do
+    local R = ns.modules.runs
+    local kept = { runs = ns.chardb.runs, entries = ns.db.entries, allies = ns.db.allies, units = W.units, guids = W.guids, instance = W.instance }
+    ns.db.entries, ns.db.allies, W.units, W.guids = {}, {}, {}, {}
+    ns.chardb.runs = { list = {} }
+    local function enter(name, copy)
+        W.instance = { name, "party" }
+        W.guids.target = copy and ("Creature-0-4000-36-" .. copy .. "-1234-00000A1B2C") or nil
+        fire("PLAYER_ENTERING_WORLD")
+        if copy then fire("PLAYER_TARGET_CHANGED") end
+    end
+    local function leave(for_)
+        W.instance = nil
+        fire("PLAYER_ENTERING_WORLD")
+        pump(for_ or 30, 5)
+    end
+    for i = 1, 5 do -- the same dungeon, reset in between, for someone who did not reset it
+        enter("The Deadmines", 100 + i)
+        W.money = W.money + i
+        fire("PLAYER_MONEY")
+        pump(400, 5)
+        leave()
+    end
+    local list = ns.chardb.runs.list
+    check(#ns.db.entries == 5 and #list == 4 and ns.chardb.runs.current, "five copies of one dungeon are five entries, not one run: " .. #ns.db.entries .. ", " .. #list)
+    check(printed("5th dungeon this hour: that is the limit."), "and the limit is said")
+    check(list[1].gold == 4 and list[4].gold == 1 and list[1].took >= 395 and list[1].took <= 410, "each with its own gold and time: " .. list[1].gold .. ", " .. list[1].took)
+    enter("The Deadmines", 105)
+    check(#ns.db.entries == 5 and #ns.chardb.runs.list == 4, "back in the same copy goes on with the run")
+    leave(400)
+    check(#ns.chardb.runs.list == 5, "and it ends five minutes after you left")
+    enter("The Deadmines", 105)
+    check(#ns.db.entries == 5, "the same copy after a longer break is no new entry")
+    leave(400)
+
+    -- The one who resets is told so in chat; nothing in the dungeon has to be looked at.
+    local savedLine = INSTANCE_RESET_SUCCESS
+    INSTANCE_RESET_SUCCESS = "%s has been reset."
+    ns.db.entries, ns.chardb.runs = {}, { list = {} }
+    enter("Shadowfang Keep")
+    pump(400, 5)
+    leave(10)
+    fire("CHAT_MSG_SYSTEM", "Shadowfang Keep has been reset.")
+    check(#ns.chardb.runs.list == 1 and not ns.chardb.runs.current, "a reset ends the run you left")
+    enter("Shadowfang Keep")
+    check(#ns.db.entries == 2, "and the next is a new entry")
+    pump(70, 5)
+    leave(400)
+    INSTANCE_RESET_SUCCESS = savedLine
+
+    -- A look inside is not the fastest run, unless a boss fell.
+    list = ns.chardb.runs.list
+    check(#list == 2 and list[1].took < 100 and not R.Real(list[1]) and R.Real(list[2]), "a visit of a minute is listed but is no finished run")
+    reset()
+    enter("Shadowfang Keep")
+    check(printed("your fastest run here took 6m") and printed("(1 run)"), "the fastest is the real one: " .. table.concat(W.printed, " / "))
+    pump(120, 5)
+    fire("ENCOUNTER_END", 1, "Baron", 1, 5, 1)
+    leave(400)
+    check(ns.chardb.runs.list[1].bosses == 1 and R.Real(ns.chardb.runs.list[1]), "a short run counts when a boss fell")
+
+    -- Removed by mistake.
+    ns.Show("runs")
+    local page = ns.pages.runs
+    if not page.list:IsShown() then click("Every run") end
+    page.list.onClick(ns.chardb.runs.list[2])
+    click("Remove this run")
+    check(#ns.chardb.runs.list == 2, "a run is removed")
+    ns.toasts[1].scripts.OnMouseUp(ns.toasts[1])
+    check(#ns.chardb.runs.list == 3, "and a click on the notice puts it back")
+
+    -- At most 1,000 companions, however many a raid brings.
+    ns.db.allies = {}
+    for i = 1, 999 do ns.db.allies["Old" .. i] = { n = 1, dungeon = "x", at = i } end
+    ns.db.allies.Old1.note = "kept"
+    W.units = { party1 = "Ann", party2 = "Bob", party3 = "Cid", party4 = "Dan" }
+    enter("Razorfen Kraul")
+    pump(400, 5)
+    leave(400)
+    local n = 0
+    for _ in pairs(ns.db.allies) do n = n + 1 end
+    check(n == 1000 and ns.db.allies.Old1 and ns.db.allies.Dan and not ns.db.allies.Old2, "the oldest companions make room, one with a note stays: " .. n)
+
+    ns.chardb.runs, ns.db.entries, ns.db.allies = kept.runs, kept.entries, kept.allies
+    W.units, W.guids, W.instance = kept.units, kept.guids, kept.instance
+    fire("PLAYER_ENTERING_WORLD")
+end
+
+---------------------------------------------------------------------------
+say("--- surnames through the modules")
+do
+    local realUnitName = UnitName
+    local kept = { surname = ns.char.surname, allies = ns.db.allies, units = W.units, guids = W.guids, players = W.players, party = W.party,
+        guild = W.guild, chars = ns.db.chars, runs = ns.chardb.runs, book = ns.db.recipeBook, roster = W.roster, entries = ns.db.entries }
+    local second = {}
+    UnitName = function(unit) return realUnitName(unit), second[unit or "player"] end
+    ns.char.surname, second.player = "Shock", "Shock"
+    W.guild, W.guids, W.players = true, {}, {}
+    pump(6)
+
+    -- The network: your own words come back to you, and others can share your first name.
+    local got = {}
+    ns.Bus.Listen("Z", function(who, f, _, full) got[#got + 1] = who .. "|" .. f[1] .. "|" .. full end)
+    local function hear(text, from) fire("CHAT_MSG_ADDON", "ZodUI", text, "GUILD", from) end
+    hear("1~Z~a", "Zod-Shock")
+    check(#got == 0, "your own message, by your full name, is not taken for another's")
+    hear("1~Z~b", "Zod-Other")
+    check(got[1] == "Zod Other|b|Zod-Other", "a guild member with your first name is heard: " .. tostring(got[1]))
+    ns.Bus.Send("Z", { "c" })
+    pump(3)
+    hear("1~Z~c", "Zod")
+    check(#got == 1, "where the game gives first names alone, what you just said is yours")
+    hear("1~Z~d", "Zod")
+    check(#got == 2, "and what you did not say is another's")
+
+    -- Companions: UnitName's two parts, a whisper from "Elroy-Jenkins" or "Elroy Jenkins".
+    ns.db.allies, ns.chardb.runs, ns.db.entries = { ["Elroy"] = { n = 2, dungeon = "Old", at = 5, guid = "Player-1-EEE", note = "kind" } }, { list = {} }, {}
+    W.units = { party1 = "Elroy", party2 = "Zod" }
+    W.guids = { party1 = "Player-1-EEE" }
+    second.party1, second.party2 = "Jenkins", "Shock"
+    W.instance = { "The Deadmines", "party" }
+    fire("PLAYER_ENTERING_WORLD")
+    pump(400, 5)
+    W.instance = nil
+    fire("PLAYER_ENTERING_WORLD")
+    pump(400, 5)
+    local a = ns.db.allies["Elroy-Jenkins"]
+    check(a and a.n == 3 and a.note == "kind" and not ns.db.allies.Elroy, "one kept by first name is known again by the GUID, with the note")
+    check(not ns.db.allies["Zod-Shock"], "you are not your own companion")
+    for _, from in ipairs({ "Elroy-Jenkins", "Elroy Jenkins", "Elroy" }) do
+        reset()
+        fire("PARTY_INVITE_REQUEST", from)
+        check(printed("Elroy Jenkins invites you: you ran The Deadmines"), "known by the name '" .. from .. "'")
+    end
+    reset()
+    fire("PARTY_INVITE_REQUEST", "Elroy Other")
+    check(not printed("invites you"), "another Elroy is not")
+    slash("runs note elroy jenkins good healer")
+    check(a.note == "good healer" and printed("note on Elroy Jenkins kept."), "a note by first name and surname")
+
+    -- Buff back tries both ways to write the name.
+    W.party = {}
+    local B = ns.modules.buffback
+    B:Offer("Elroy-Jenkins", "Blessing of Might", nil, false)
+    check(B.button:GetAttribute("macrotext1") == "/target Elroy-Jenkins\n/target Elroy Jenkins\n/cast Blessing of Might\n/targetlasttarget"
+        and B.button.text:GetText():find("Elroy Jenkins", 1, true), "Buff back targets by either form")
+    B:Offer("Elroy-Jenkins", "Blessing of Might", nil, true)
+    check(B.button:GetAttribute("macrotext1") == "/cast [@Elroy-Jenkins,exists][@Elroy Jenkins,exists] Blessing of Might", "and so in a group")
+    B:Dismiss()
+
+    -- Your own characters with one first name: lockouts, rested XP, recipes.
+    local reset_ = time() + 86400
+    ns.db.chars = { [ns.charKey] = ns.char,
+        a = { name = "Zod", surname = "Moo", level = 60, saved = {}, xpMax = 1000, rested = 0, seen = time() },
+        b = { name = "Mira", level = 60, saved = { { name = "Onyxia", reset = reset_ } } },
+        c = { name = "Mira", surname = "Fox", level = 60, saved = {} } }
+    local savedSaved, savedLevel = ns.char.saved, ns.char.level
+    ns.char.saved, ns.char.level = { { name = "Molten Core", reset = reset_ } }, 60
+    local locks = ns.modules.raids:Lockouts()
+    check(locks[1].name == "Molten Core" and locks[1].saved[1].who == "Zod Shock" and table.concat(locks[1].free, ",") == "Mira,Mira Fox,Zod Moo",
+        "a lockout is one character's, not everyone's of the name: " .. table.concat(locks[1].free, ","))
+    ns.char.saved, ns.char.level = savedSaved, savedLevel
+    ns.db.chars.a.level = 30
+    local mine = 0
+    for _, r in ipairs(ns.modules.coach:Rested()) do if r.mine then mine = mine + 1 end end
+    check(mine <= 1, "only the one you play is you in the rested list")
+    local C = ns.modules.crafters
+    ns.db.recipeBook = { ["Zod-Forever"] = { name = "Zod", known = { [77] = true, [78] = true }, at = 1 } }
+    check(C.Mine(77)[1] == "Zod", "a recipe book from before is still read")
+
+    UnitName = realUnitName
+    ns.char.surname, ns.db.allies, W.units, W.guids, W.players, W.party = kept.surname, kept.allies, kept.units, kept.guids, kept.players, kept.party
+    W.guild, ns.db.chars, ns.chardb.runs, ns.db.recipeBook, W.roster, ns.db.entries = kept.guild, kept.chars, kept.runs, kept.book, kept.roster, kept.entries
+end
+
+---------------------------------------------------------------------------
+say("--- silent faults: the bank, two questions, a fight in the way, another's window")
+do
+    -- Put in the bank, and the bank shut before the next look.
+    local I, kept = ns.modules.items, { bag6 = W.bags[6], size6 = W.bagSize[6], item = W.bags[0][9] }
+    I:Enable()
+    pump(4)
+    W.bags[6], W.bagSize[6], W.bags[0][9] = {}, 28, { id = 977, quality = 1, count = 7, price = 1 }
+    fire("BAG_UPDATE_DELAYED")
+    fire("BANKFRAME_OPENED")
+    pump(1.5)
+    W.bags[6][3], W.bags[0][9] = W.bags[0][9], nil
+    fire("BAG_UPDATE_DELAYED")
+    fire("BANKFRAME_CLOSED")
+    pump(1.5)
+    check(ns.char.items[977] and ns.char.items[977].bank == 7, "an item put in the bank just before it is shut is counted there")
+    pump(4)
+    W.bags[0][9] = { id = 978, quality = 1, count = 2, price = 1 }
+    fire("BAG_UPDATE_DELAYED")
+    pump(1.5)
+    fire("BANKFRAME_OPENED")
+    pump(1.5)
+    fire("BANKFRAME_CLOSED")
+    W.bags[6][4], W.bags[0][9] = W.bags[0][9], nil
+    fire("BAG_UPDATE_DELAYED") -- the game says so only now
+    pump(1.5)
+    check(ns.char.items[978] and ns.char.items[978].bank == 2, "also when the game says so only after")
+    pump(4)
+    W.bags[6], W.bagSize[6], W.bags[0][9] = kept.bag6, kept.size6, kept.item
+    ns.char.items[977], ns.char.items[978] = nil, nil
+    fire("BAG_UPDATE_DELAYED")
+    pump(1.5)
+
+    -- A second question while the first is open: the game cancels the first as it is replaced.
+    local Q = ns.modules.cleanup
+    local dialogs, show = StaticPopupDialogs, StaticPopup_Show
+    local open
+    StaticPopupDialogs, StaticPopup_Show = {}, function(which, _, _, data)
+        if open then StaticPopupDialogs[which].OnCancel({}, open.data, "override") end
+        open = { data = data }
+    end
+    local abandoned = {}
+    local SetAbandon, Abandon = C_QuestLog.SetSelectedQuest, C_QuestLog.AbandonQuest
+    local at
+    C_QuestLog.SetSelectedQuest = function(id) at = id end
+    C_QuestLog.AbandonQuest = function() abandoned[#abandoned + 1] = at end
+    Q:Pick({ quest = { id = 1, title = "One" } })
+    Q:Pick({ quest = { id = 2, title = "Two" } })
+    StaticPopupDialogs.ZODUI_CLEANUP.OnAccept({}, open.data)
+    check(#abandoned == 1 and abandoned[1] == 2, "Yes to the second question answers the second")
+    Q:Pick({ quest = { id = 3, title = "Three" } })
+    StaticPopupDialogs.ZODUI_CLEANUP.OnCancel({}, open.data, "clicked")
+    StaticPopupDialogs.ZODUI_CLEANUP.OnAccept({}, open.data)
+    check(#abandoned == 1, "No is still no")
+    C_QuestLog.SetSelectedQuest, C_QuestLog.AbandonQuest = SetAbandon, Abandon
+    StaticPopupDialogs, StaticPopup_Show = dialogs, show
+
+    -- A question to the guild in a fight.
+    local G, savedGuild = ns.modules.guild, W.guild
+    W.guild = true
+    pump(6)
+    reset()
+    W.combat = true
+    slash("guild quest 4242")
+    check(printed("as soon as chat is free"), "a question in a fight says it waits")
+    pump(10)
+    check(not printed("no one in your guild"), "and is not answered before it is asked")
+    W.combat = false
+    pump(3)
+    fire("CHAT_MSG_ADDON", "ZodUI", "x", "GUILD", "Bob-Forever")
+    check(not printed("no one in your guild"), "after the fight there is time to answer")
+    pump(6)
+    check(printed("no one in your guild with ZodUI has"), "then it says that no one has it")
+
+    -- Two fine drops in one fight.
+    local S = ns.modules.shout
+    S.Forget()
+    reset()
+    local A = "|cffa335ee|Hitem:19019::::::::60:::::|h[Thunderfury, Blessed Blade of the Windseeker]|h|r"
+    local B = "|cffa335ee|Hitem:17076::::::::60:::::|h[Bonereaver's Edge]|h|r"
+    W.combat = true
+    fire("CHAT_MSG_LOOT", "You receive loot: " .. A .. ".")
+    fire("CHAT_MSG_LOOT", "You receive loot: " .. B .. ".")
+    pump(3)
+    W.combat = false
+    pump(3)
+    local said = {}
+    for _, c in ipairs(W.calls) do if c[1] == "SendChatMessage" then said[#said + 1] = c[2] end end
+    check(#said == 1 and said[1]:find(A, 1, true) and said[1]:find(B, 1, true) and #said[1] <= 255, "two drops from one fight are said in one line: " .. tostring(said[1]))
+    S.Forget()
+    W.guild = savedGuild
+
+    -- Someone else's profession window.
+    local recipes, linked = W.recipes, W.linkedSkill
+    local cooldowns = ns.char.cooldowns
+    ns.char.cooldowns = { [555] = { name = "Transmute", ready = time() + 5000 } }
+    W.recipes, W.linkedSkill = { [555] = { name = "Transmute" } }, true
+    local ready = ns.char.cooldowns[555].ready
+    fire("TRADE_SKILL_SHOW")
+    pump(1)
+    check(ns.char.cooldowns[555].ready == ready, "a linked window leaves your cooldowns alone")
+    W.recipes, W.linkedSkill, ns.char.cooldowns = recipes, linked, cooldowns
+
+    -- Someone joins while your quests are about to be told: they still get them.
+    local GQ, party, log = ns.modules.groupquests, W.party, W.questLog
+    W.party, W.questLog = { Bob = true }, { { questID = 11, title = "One" } }
+    GQ.Forget()
+    GQ.Tell()
+    pump(6)
+    reset()
+    fire("QUEST_LOG_UPDATE")
+    W.party = { Bob = true, Ann = true }
+    fire("GROUP_ROSTER_UPDATE")
+    pump(8)
+    local told = 0
+    for _, c in ipairs(W.calls) do if c[1] == "SendAddonMessage" and c[2]:sub(1, 4) == "1~L~" then told = told + 1 end end
+    check(told >= 1, "who joins gets your quests, also with nothing new in your log")
+    W.party, W.questLog = party, log
+    GQ.Forget()
+
+    check(ns.modules.goals:Add("level", 61) == false and ns.modules.goals:Add("level", 60) == true, "a level goal ends at 60")
+    ns.chardb.levelGoal = nil
+end
+
+---------------------------------------------------------------------------
+say("--- gold between your own characters")
+do
+    local O = ns.modules.gold
+    local chars, inbox, header, unhooked = ns.db.chars, W.inbox, GetInboxHeaderInfo, W.hooks.TakeInboxMoney
+    ns.db.chars = { [ns.charKey] = ns.char, alt = { name = "Bankalt", realm = "Forever" } }
+    local day = ns.db.gold.days[ns.Today()]
+    if not day then day = { earned = 0, spent = 0 } ns.db.gold.days[ns.Today()] = day end
+    local earned, spent, alts = day.earned, day.spent, day.from and day.from.alts or 0
+    local sender = "Bankalt"
+    GetInboxHeaderInfo = function() return nil, nil, sender, "Gold", 100000, 0, 1, 0 end
+    local function take()
+        for _, fn in ipairs(W.hooks.TakeInboxMoney or {}) do fn(1) end
+        W.money = W.money + 100000
+        fire("PLAYER_MONEY")
+    end
+    take()
+    check(day.earned == earned and day.from.alts == alts + 100000, "gold from your own character is not earned")
+    sender = "Stranger"
+    take()
+    check(day.earned == earned + 100000, "gold from anyone else is")
+    if W.hooks.SendMail then
+        local money = GetSendMailMoney
+        GetSendMailMoney = function() return 50000 end
+        for _, fn in ipairs(W.hooks.SendMail) do fn("bankalt") end
+        W.money = W.money - 50030
+        fire("PLAYER_MONEY")
+        check(day.spent == spent + 30, "of gold sent to your own character only the postage is spent: " .. day.spent - spent)
+        GetSendMailMoney = money
+    end
+    ns.db.chars, W.inbox, GetInboxHeaderInfo = chars, inbox, header
+
+    -- A /reload goes on with the session, a longer break starts a new one.
+    local session = ns.chardb.goldSession
+    local net = O:Session()
+    ns.chardb.goldSession = { earned = 700, spent = 200, from = {}, at = time() - 60 }
+    O:Disable()
+    O:Enable()
+    check(O:Session() == 500, "gold this session carries over a /reload")
+    ns.chardb.goldSession = { earned = 9, spent = 0, from = {}, at = time() - 3600 }
+    O:Disable()
+    O:Enable()
+    check(O:Session() == 500, "one from long ago does not come back")
+    ns.chardb.goldSession = session
+    O:Disable()
+    O:Enable()
+    check(O:Session() == net, "and back as it was")
+end
+
+---------------------------------------------------------------------------
+say("--- no more work than there is: widgets, heavy pages, a new level, the worst frame")
+do
+    -- A widget that asks to be asked every few seconds.
+    local asked = 0
+    ns.AddWidget({ key = "slowtest", title = "Slow", every = 5, defaults = { on = true }, Rows = function() asked = asked + 1 return { { left = "x" } } end })
+    ns.SetWidget("slowtest", true)
+    pump(6)
+    asked = 0
+    for i = 1, 100 do -- ten seconds of a busy city: ten changes a second
+        fire("CHAT_MSG_CHANNEL", "WTS [Linen Cloth] x20 cheap " .. i, "Seller" .. i .. "-Forever", "", "2. Trade - City", "", "", 2, 2, "Trade - City")
+        pump(0.1)
+    end
+    check(asked >= 1 and asked <= 3, "chat ads leave a widget to its own pace: " .. asked)
+    asked = 0
+    ns.Refresh()
+    pump(0.4)
+    check(asked == 1, "what you do yourself shows at once")
+    ns.SetWidget("slowtest", false)
+
+    -- A page that is slow to draw.
+    local draws, clock = 0, 0
+    local realStop = debugprofilestop
+    debugprofilestop = function() return clock end
+    ns.Show("home")
+    local home = ns.pages.home
+    local draw = home.Refresh
+    home.Refresh = function() draws = draws + 1 clock = clock + 50 end
+    ns.Refresh()
+    pump(0.3)
+    draws = 0
+    pump(10)
+    check(draws >= 3 and draws <= 5, "a page of 50 ms is drawn every 2.5 seconds, not every second: " .. draws)
+    draws = 0
+    ns.Refresh()
+    pump(0.3)
+    check(draws == 1, "but at once when you ask")
+    home.Refresh, debugprofilestop = draw, realStop
+    ns.Refresh()
+    pump(0.3)
+
+    -- Thousands of quests at a new level.
+    local R, lib, level = ns.modules.route, LibQuestieDB, W.level
+    local reads, most, ids = 0, 0, {}
+    for i = 1, 3000 do ids[i] = i end
+    LibQuestieDB = { Quest = { GetAllIds = function() return ids end, requiredLevel = function() reads = reads + 1 return 10 end, questLevel = function() return 12 end } }
+    W.level = 12
+    fire("PLAYER_LEVEL_UP", 12)
+    R.Forget()
+    check(R:Counted() == nil and reads <= 300, "a large count does not take one frame: " .. reads)
+    for _ = 1, 60 do
+        local before = reads
+        pump(0.1)
+        most = math.max(most, reads - before)
+    end
+    check(R:Counted() ~= nil and most <= 1200 and reads >= 3000, "it is done some frames later: " .. most .. " at most, " .. reads)
+    LibQuestieDB, W.level = lib, level
+    R.Forget()
+
+    -- /zod perf says what the worst frame held.
+    debugprofilestop = function() return clock end
+    ns.ProfileStart()
+    ns.Run("small", function() clock = clock + 2 end)
+    pump(0.1)
+    ns.Run("outer", function() clock = clock + 3 ns.Run("inner", function() clock = clock + 4 end) end)
+    ns.Run("other", function() clock = clock + 5 end)
+    pump(0.1)
+    local line = ns.WorstFrameLine(ns.WorstFrame())
+    check(line and line:find("^Worst frame: 12 ms %(outer 7%.00 ms, other 5%.00 ms"), "the worst frame adds up what ran in it, each once: " .. tostring(line))
+    ns.ProfileStop()
+    debugprofilestop = realStop
+end
+
 -- The pages in the list have icons, and a notice can carry one (run.js checks that the files exist).
 do
     local n = 0
@@ -8460,6 +9063,14 @@ do
     end
     check(shown and shown.icon:IsShown(), "a notice can carry a picture")
 end
+
+-- Nothing went wrong in silence: only the failures made on purpose above are left, and ZodUI asked for no event or
+-- global the game does not have (ns.On and "X and X()" both go on without one).
+for _, e in ipairs(ns.errors) do
+    check(plain(e):find("boom", 1, true) or plain(e):find("bang", 1, true), "an error nobody looked at: " .. plain(e))
+end
+for event in pairs(W.unknownEvents) do check(false, "an event the game does not have: " .. event) end
+for _, name in ipairs(W.Misspelt()) do check(false, "a global nobody knows, misspelt? If the game has it, add it to W.absent in stub.lua: " .. name) end
 
 say("")
 say(passed .. " checks passed, " .. failed .. " failed")

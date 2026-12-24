@@ -35,9 +35,11 @@ local function BestAlly()
     return best
 end
 
+-- Counted from where the deaths are known (Deaths): one from before ZodUI, or while Deaths was off, can't be seen.
 local function LevelsAlive()
     local level = UnitLevel and ns.Level() or 1
-    local last = 1
+    local last = ns.chardb.deathsFrom
+    if not last then return 0 end
     for _, d in ipairs(ns.chardb.deaths or {}) do
         if d.level then last = math.max(last, d.level) end
     end
@@ -55,9 +57,17 @@ end
 for _, n in ipairs({ 50, 100, 250, 500 }) do
     Add("quests" .. n, n .. " quests", "Hand in " .. n .. " quests", function() return #(ns.chardb.questsDone or {}) end, n)
 end
-Add("run1", "First dungeon", "Finish a dungeon", function() return #(ns.chardb.runs and ns.chardb.runs.list or {}) end, 1)
+-- Dungeons done, not ones only looked into (Dungeon runs knows which).
+local function RunsDone()
+    local n, real = 0, ns.modules.runs and ns.modules.runs.Real
+    for _, run in ipairs(ns.chardb.runs and ns.chardb.runs.list or {}) do
+        if not real or real(run) then n = n + 1 end
+    end
+    return n
+end
+Add("run1", "First dungeon", "Finish a dungeon", RunsDone, 1)
 for _, n in ipairs({ 10, 25, 50 }) do
-    Add("runs" .. n, n .. " dungeons", "Finish " .. n .. " dungeons", function() return #(ns.chardb.runs and ns.chardb.runs.list or {}) end, n)
+    Add("runs" .. n, n .. " dungeons", "Finish " .. n .. " dungeons", RunsDone, n)
 end
 Add("blue", "Something blue", "Find a blue item", function() return Finds(3) end, 1)
 Add("purple", "Something purple", "Find a purple item", function() return Finds(4) end, 1)
@@ -87,9 +97,8 @@ function M:Check(quiet)
                 done[m.key] = time()
                 new = new + 1
                 if not quiet then
-                    ns.Alert("Milestone: " .. m.name .. ". " .. m.what .. ".", { icon = T.MEDAL, kind = "success" })
-                    local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
-                    if self.db.guild and IsInGuild and IsInGuild() and send then send("Milestone: " .. m.name .. "!", "GUILD") end
+                    ns.Alert("Milestone: " .. m.name .. ". " .. m.what .. ".", { icon = T.MEDAL, kind = "success", page = "milestones" })
+                    if self.db.guild and IsInGuild and IsInGuild() then ns.Say("Milestone: " .. m.name .. "!", "GUILD", nil, true) end
                 end
             end
         end
@@ -127,7 +136,8 @@ function M:Card()
         end
     end
     if n == 0 then return nil end
-    return { title = "Milestones", lines = { { "Reached", n .. " of " .. #M.LIST }, { "Latest", last.name } } }
+    return { title = "Milestones", lines = { { "Reached", n .. " of " .. #M.LIST }, { "Latest", last.name } },
+        button = { "All", function() ns.Show("milestones") end } }
 end
 
 ns.AddPage({

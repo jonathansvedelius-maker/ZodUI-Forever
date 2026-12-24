@@ -19,15 +19,11 @@ ns.ACTIONS = {
         { "Where you stand", buttons = { { "Show", "where" }, { "Party", "where party" }, { "Guild", "where guild" } } },
         { "Time played on all characters", buttons = { { "Show", "played" } } },
         { "Notices", buttons = { { "The last ones", "notices" }, { "Sample", "test" } } },
-        { "Errors since login", buttons = { { "Show", "errors" }, { "Forget", "errors clear" } } },
-        { "What ZodUI itself costs while you play", buttons = { { "Start", "perf start" }, { "Show", "perf" }, { "Stop", "perf stop" } } },
-        { "Which addons take longest to load", buttons = { { "Slowest", "load" }, { "All", "load all" }, { "At login", "load login" } } },
-        { "Modules", buttons = { { "List", "modules" }, { "Version", "version" }, { "What's new", "news" } } },
-        { "Safe mode: every module off", buttons = { { "On", "safe" }, { "Off", "safe off" } } },
+        { "Modules", buttons = { { "Switches", "modules" }, { "List", "modules list" }, { "What's new", "news" } } },
         { "Move the notices and bars", buttons = { { "Unlock", "unlock" }, { "Lock", "lock" }, { "Reset", "reset" } } },
         { "Your settings as text", buttons = { { "Export", "export" }, { "Import", "import" } } },
         { "Search ZodUI", field = "words", need = true, buttons = { { "Search", "find" } } },
-        { "Reload the interface", buttons = { { "Reload", "reload" } } },
+        { "What ZodUI may do for you", buttons = { { "Choose", "welcome" } } },
     } },
     { title = "Guild network", module = "guild", rows = {
         { "Who in your guild runs ZodUI", buttons = { { "Ask", "guild" }, { "List", "guild list" } } },
@@ -49,6 +45,7 @@ ns.ACTIONS = {
     } },
     { title = "Dungeon quests", module = "dungeons", rows = {
         { "Dungeons worth running now, or one dungeon's quests", field = "a dungeon, or empty", buttons = { { "Show", "dungeons" } } },
+        { "The same in chat", buttons = { { "List", "dungeons list" } } },
         { "The dungeons on the screen", buttons = { { "Panel on/off", "dungeons panel" } } },
     } },
     { title = "Seal reminder", module = "seal", rows = {
@@ -68,7 +65,7 @@ ns.ACTIONS = {
         { "Your quests for a dungeon", field = "empty: the one you are in", buttons = { { "Show", "prep" } } },
         { "Offer your dungeon quests to the group", buttons = { { "Share", "prep share" } } },
     } },
-    { title = "Dungeons", module = "runs", rows = {
+    { title = "Dungeon runs", module = "runs", rows = {
         { "When you last ran with someone", field = "name", need = true, buttons = { { "Look", "runs with" } } },
         { "A note on a player", field = "Bob good tank", need = true, buttons = { { "Keep", "runs note" } } },
     } },
@@ -141,6 +138,13 @@ ns.ACTIONS = {
         { "Hunter pets", buttons = { { "Show", "pet" } } },
         { "Hardcore deaths announced", buttons = { { "Show", "deaths hardcore" } } },
     } },
+    { title = "When something is wrong", rows = {
+        { "Reload the interface", buttons = { { "Reload", "reload" }, { "Version", "version" } } },
+        { "Errors since login", buttons = { { "Show", "errors" }, { "Forget", "errors clear" } } },
+        { "Safe mode: every module off", buttons = { { "On", "safe" }, { "Off", "safe off" } } },
+        { "What ZodUI itself costs while you play", buttons = { { "Start", "perf start" }, { "Show", "perf" }, { "Stop", "perf stop" } } },
+        { "Which addons take longest to load", buttons = { { "Slowest", "load" }, { "All", "load all" }, { "At login", "load login" } } },
+    } },
 }
 
 -- What the last command said; the page shows the end of it.
@@ -193,7 +197,6 @@ end
 if type(ChatEdit_InsertLink) == "function" and hooksecurefunc then
     hooksecurefunc("ChatEdit_InsertLink", InsertLink)
 end
-ns.CommandLink = InsertLink -- for the tests
 
 local function Head(page, child, y, section)
     local head = T.Text(child, "GameFontNormal", T.GOLD)
@@ -332,7 +335,7 @@ ns.AddPage({
             local off = m and not m.enabled or false
             b.offName = m and m.title
             if off then
-                T.Off(b, true, "The " .. m.title .. " module is off. Switch it on under Settings.")
+                T.Off(b, true, ns.OffText(m))
             elseif b.off then
                 T.Off(b, false)
                 b.tip = b.plainTip

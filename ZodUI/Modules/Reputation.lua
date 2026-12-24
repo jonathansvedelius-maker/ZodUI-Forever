@@ -64,7 +64,7 @@ local function Scan(count)
             seen[f.id] = f.value
             local was = standing[f.id]
             if count and was and f.reaction and f.reaction ~= was and M.db.alert then
-                ns.Alert(f.name .. ": now " .. StandingName(f.reaction) .. ".", { kind = "success" })
+                ns.Alert(f.name .. ": now " .. StandingName(f.reaction) .. ".", { kind = "success", page = "rep" })
             end
             standing[f.id] = f.reaction or was
         end
@@ -128,19 +128,17 @@ ns.AddPage({
     key = "rep", title = "Reputation", order = 22, group = "This character", module = "rep",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Reputation module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.list = T.Table(f, { { "Faction", w - 530 }, { "Standing", 110 }, { "Progress", 170, "RIGHT" }, { "Since login", 120, "RIGHT" },
             { "Next standing", 110, "RIGHT" } }, w, ns.PAGE_H - 30)
-        page.list:SetPoint("TOPLEFT", 0, 0)
+        page.list:SetPoint("TOPLEFT", 0, -30)
         onlyGained = M.db.onlyGained or false -- kept across /reload
-        page.only = T.Button(f, "Only those gained", 150, function()
-            onlyGained = not onlyGained
-            M.db.onlyGained = onlyGained or nil
+        page.only = T.Tabs(f, { { false, "Every faction" }, { true, "Only those gained", "The factions you gained with since login." } }, 130, function(v)
+            onlyGained = v
+            M.db.onlyGained = v or nil
             page:Refresh()
         end)
-        page.only:SetPoint("BOTTOMLEFT", 0, 0)
+        page.only:SetPoint("TOPRIGHT", 0, 0)
     end,
     Refresh = function(page)
         local on = M.enabled
@@ -148,8 +146,7 @@ ns.AddPage({
         page.list:SetShown(on)
         page.only:SetShown(on)
         if not on then return end
-        page.only.label:SetText(onlyGained and "Every faction" or "Only those gained")
-        page.only.tip = onlyGained and "Now: only factions you gained with since login. Click for every faction." or "Now: every faction. Click for only those you gained with since login."
+        page.only:Pick(onlyGained)
         local rows = {}
         for _, f in ipairs(Factions()) do
             local gain = f.id and gained[f.id]

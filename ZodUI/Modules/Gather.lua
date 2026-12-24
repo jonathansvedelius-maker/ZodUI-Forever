@@ -12,7 +12,7 @@ local T = ns.T
 --   day = { day, n, items, secs, last } }
 
 local M = ns:NewModule("gather", {
-    title = "Gathering log",
+    title = "Gathering",
     desc = "Keeps every vein, herb and skin you gather: what it gave, where and when, what today's is worth and how much that is an hour. Click one for a waypoint.",
     defaults = { enabled = true },
 })
@@ -176,8 +176,7 @@ local function Price(id)
         local ok, price = pcall(api.GetAuctionPriceByItemID, "ZodUI", id)
         if ok and type(price) == "number" and price > 0 then return price end
     end
-    local get = C_Item and C_Item.GetItemInfo
-    return get and select(11, get(id)) or 0
+    return select(11, ns.ItemInfo(id)) or 0
 end
 
 local function Worth(items)
@@ -238,24 +237,23 @@ ns.AddPage({
     key = "gather", title = "Gathering", order = 15.5, group = "This character", module = "gather",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Gathering log module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         local function Click(d) M:Pin(d) end
         page.list = T.Table(f, { { "Gathered", 170 }, { "Kind", 60 }, { "Times", 60 }, { "Gave", w - 410 }, { "Last", 120, "RIGHT" } },
-            w, ns.PAGE_H - 62)
-        page.list:SetPoint("TOPLEFT", 0, -28)
+            w, ns.PAGE_H - 34)
+        page.list:SetPoint("TOPLEFT", 0, -34)
         page.list.onClick = Click
-        page.log = T.Table(f, { { "Gathered", 170 }, { "Where", 190 }, { "Gave", w - 480 }, { "When", 120, "RIGHT" } }, w, ns.PAGE_H - 62)
-        page.log:SetPoint("TOPLEFT", 0, -28)
+        page.log = T.Table(f, { { "Gathered", 170 }, { "Where", 190 }, { "Gave", w - 480 }, { "When", 120, "RIGHT" } }, w, ns.PAGE_H - 34)
+        page.log:SetPoint("TOPLEFT", 0, -34)
         page.log.onClick = Click
-        page.mode = T.Button(f, "Newest first", 140, function()
-            M.db.newest = not M.db.newest or nil -- kept across /reload
+        page.mode = T.Tabs(f, { { false, "By kind" }, { true, "Newest first" } }, 100, function(v)
+            M.db.newest = v or nil -- kept across /reload
             page:Refresh()
         end)
-        page.mode:SetPoint("BOTTOMLEFT", 0, 0)
+        page.mode:SetPoint("TOPRIGHT", 0, 0)
+        page.sum:SetWidth(w - 214)
     end,
     Refresh = function(page)
         local on, newest = M.enabled, M.db.newest
@@ -265,7 +263,7 @@ ns.AddPage({
         page.list:SetShown(on and not newest)
         page.log:SetShown(on and newest or false)
         if not on then return end
-        page.mode.label:SetText(newest and "By kind" or "Newest first")
+        page.mode:Pick(newest or false)
         local data = Data()
         local n, worth, hour = M:Today()
         page.sum:SetText("Today: " .. n .. " gathered, worth " .. ns.Money(worth) .. (hour and (", " .. ns.Money(hour, true) .. " an hour") or "")

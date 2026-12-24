@@ -149,7 +149,7 @@ end
 ns.Every(TICK, function() M:Check() end, M)
 
 function M:Test()
-    if not self.enabled then ns.Print("the Seal reminder is off. /zod seal on switches it on.") return end
+    if not ns.NeedsOn(self) then return end
     sample = GetTime() + SAMPLE
     Show(true)
 end

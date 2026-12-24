@@ -20,8 +20,6 @@ local M = ns:NewModule("rest", {
     },
 })
 
-local MAX_LEVEL = 60
-
 ---------------------------------------------------------------------------
 -- Logging out
 ---------------------------------------------------------------------------
@@ -29,7 +27,7 @@ local MAX_LEVEL = 60
 -- Whether logging out here loses rested XP: nil when it doesn't.
 function M.LosesRest()
     if IsResting and IsResting() then return false end
-    if ns.Level() >= (GetMaxPlayerLevel and GetMaxPlayerLevel() or MAX_LEVEL) then return false end
+    if ns.Level() >= (GetMaxPlayerLevel and GetMaxPlayerLevel() or ns.MAX_LEVEL) then return false end
     return true
 end
 

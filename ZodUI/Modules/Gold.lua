@@ -22,10 +22,11 @@ local M = ns:NewModule("gold", {
 local last
 local session = { earned = 0, spent = 0, from = {} }
 local showFrom = false
+local RESUME = 600 -- a /reload or a relog within this many seconds goes on with the session, as Session and Loot do
 
 -- Where money comes from: the window that is open when it changes, or a quest just handed in.
 local SOURCES = { { "loot", "Looted" }, { "quests", "Quests" }, { "merchant", "Merchants (sales, buys, repairs)" }, { "mail", "Mail" },
-    { "trainer", "Trainers" }, { "taxi", "Flights" }, { "auction", "Auction house" }, { "other", "Other" } }
+    { "trainer", "Trainers" }, { "taxi", "Flights" }, { "auction", "Auction house" }, { "alts", "Between your characters" }, { "other", "Other" } }
 local WINDOWS = { { "LOOT_OPENED", "LOOT_CLOSED", "loot" }, { "MERCHANT_SHOW", "MERCHANT_CLOSED", "merchant" },
     { "MAIL_SHOW", "MAIL_CLOSED", "mail" }, { "TRAINER_SHOW", "TRAINER_CLOSED", "trainer" }, { "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "taxi" },
     { "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "auction" } }
@@ -37,6 +38,62 @@ for _, w in ipairs(WINDOWS) do
     M:On(w[2], function()
         ns.After(LINGER, function() open[w[3]] = math.max(0, (open[w[3]] or 0) - 1) end)
     end)
+end
+
+-- Gold mailed from one of your characters to another is neither earned nor spent: it only moves. What is on its way is
+-- known from the mail window, before the money changes: { amount (minus when sent), at }.
+local moving = {}
+local MOVE_FOR = 10
+
+local function Yours(name)
+    local key = ns.PersonKey(name)
+    if not key or not ns.db then return false end
+    local same, first = 0, key:match("^[^%-]+"):lower()
+    for _, c in pairs(ns.db.chars or {}) do
+        if type(c) == "table" and c.name then
+            if ns.PersonKey(c.name .. (c.surname and (" " .. c.surname) or "")):lower() == key:lower() then return true end
+            if c.name:lower() == first then same = same + 1 end
+        end
+    end
+    return same == 1 and not key:find("-", 1, true) and not ns.HasSurnames()
+end
+
+local function Moves(amount)
+    if amount ~= 0 then moving[#moving + 1] = { amount = amount, at = GetTime() } end
+end
+
+-- The part of a change that only moved between your characters. Postage is spent, so a sent sum can be a little less.
+local function Moved(delta)
+    for i = #moving, 1, -1 do
+        if GetTime() - moving[i].at > MOVE_FOR then table.remove(moving, i) end
+    end
+    for i, m in ipairs(moving) do
+        if m.amount == delta or (m.amount < 0 and delta < m.amount and m.amount - delta <= 10000) then
+            table.remove(moving, i)
+            return m.amount
+        end
+    end
+    return 0
+end
+
+local hooked
+local function HookMail()
+    if hooked or not hooksecurefunc then return end
+    hooked = true
+    local function Took(i)
+        if not M.enabled or not GetInboxHeaderInfo then return end
+        local _, _, sender, _, money = GetInboxHeaderInfo(i)
+        money = tonumber(ns.Plain(money)) or 0
+        if money > 0 and Yours(sender) then Moves(money) end
+    end
+    if TakeInboxMoney then hooksecurefunc("TakeInboxMoney", Took) end
+    if AutoLootMailItem then hooksecurefunc("AutoLootMailItem", Took) end
+    if SendMail then
+        hooksecurefunc("SendMail", function(to)
+            local money = GetSendMailMoney and tonumber(ns.Plain(GetSendMailMoney())) or 0
+            if M.enabled and money > 0 and Yours(to) then Moves(-money) end
+        end)
+    end
 end
 
 -- An open window wins; a quest handed in just now only explains money coming in.
@@ -65,8 +122,13 @@ function M:OnEnable()
     for key in pairs(ns.db.gold.days) do
         if key < cutoff then ns.db.gold.days[key] = nil end
     end
+    local was = ns.chardb.goldSession
+    if type(was) == "table" and time() - (was.at or 0) <= RESUME then session = was end
+    session.from = session.from or {}
+    ns.chardb.goldSession, session.at = session, time()
     last = GetMoney()
     ns.char.money = last
+    HookMail()
 end
 
 M:On("PLAYER_MONEY", function()
@@ -77,6 +139,13 @@ M:On("PLAYER_MONEY", function()
     if delta == 0 then return end
     local day = Day(ns.Today())
     day.from = day.from or {}
+    local moved = Moved(delta)
+    if moved ~= 0 then
+        Book(day.from, "alts", moved)
+        Book(session.from, "alts", moved)
+        delta = delta - moved
+        if delta == 0 then ns.Refresh() return end
+    end
     local source = Source(delta)
     Book(day.from, source, delta)
     Book(session.from, source, delta)
@@ -86,7 +155,7 @@ M:On("PLAYER_MONEY", function()
         session.earned = session.earned + delta
         local step = M.db.milestone or 0
         if step > 0 and math.floor(now / step) > math.floor((now - delta) / step) then
-            ns.Alert("You passed " .. ns.Money(math.floor(now / step) * step, true) .. ".", { kind = "success" })
+            ns.Alert("You passed " .. ns.Money(math.floor(now / step) * step, true) .. ".", { kind = "success", page = "gold" })
         end
     else
         day.spent = day.spent - delta
@@ -94,6 +163,9 @@ M:On("PLAYER_MONEY", function()
     end
     ns.Refresh()
 end)
+
+ns.Every(30, function() session.at = time() end, M)
+M:On("PLAYER_LOGOUT", function() session.at = time() end)
 
 local function Signed(copper)
     if copper == 0 then return ns.Money(0) end
@@ -133,7 +205,7 @@ function M:Card()
             { "This character", ns.Money(GetMoney()) },
             { "All characters", ns.Money(self:Total(), true) },
             { "This session", Signed(session.earned - session.spent) },
-            { "Today", Signed(today.earned - today.spent) },
+            { "Today, all characters", Signed(today.earned - today.spent) },
         },
         button = { "Ledger", function() ns.Show("gold") end },
     }
@@ -143,9 +215,7 @@ ns.AddPage({
     key = "gold", title = "Gold", order = 20, group = "This character", module = "gold",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Gold module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.total = T.Text(f, "GameFontNormalLarge")
         page.total:SetPoint("TOPLEFT", 0, -2)
         page.sub = T.Text(f, "GameFontHighlightSmall", T.DIM)
@@ -161,12 +231,11 @@ ns.AddPage({
         page.from = T.Table(f, { { "Where", w - 580 }, { "Today", 190, "RIGHT" }, { "This session", 190, "RIGHT" }, { "Last 7 days", 190, "RIGHT" } },
             w, ns.PAGE_H - 262)
         page.from:SetPoint("TOPLEFT", 0, -262)
-        page.mode = T.Button(f, "Where it came from", 160, function()
-            showFrom = not showFrom
+        page.mode = T.Tabs(f, { { false, "Day by day" }, { true, "Where it came from" } }, 130, function(v)
+            showFrom = v
             page:Refresh()
         end)
-        page.mode:SetSize(160, 20)
-        page.mode:SetPoint("TOPRIGHT", 0, -238)
+        page.mode:SetPoint("TOPRIGHT", 0, -236)
     end,
     Refresh = function(page)
         local on = M.enabled
@@ -179,7 +248,7 @@ ns.AddPage({
         page.from:SetShown(on and showFrom)
         page.mode:SetShown(on)
         if not on then return end
-        page.mode.label:SetText(showFrom and "Day by day" or "Where it came from")
+        page.mode:Pick(showFrom or false)
         if showFrom then
             local today = ns.db.gold.days[ns.Today()] or {}
             local week, from7 = {}, ns.Today(6)
@@ -214,7 +283,7 @@ ns.AddPage({
 
         local rows = {}
         for _, char in pairs(ns.db.chars) do
-            rows[#rows + 1] = { "|c" .. ns.ClassHex(char.class) .. (char.name or "?") .. "|r", char.level or "?", char.realm or "",
+            rows[#rows + 1] = { "|c" .. ns.ClassHex(char.class) .. ns.CharLabel(char, "?") .. "|r", char.level or "?", char.realm or "",
                 ns.Money(char.money or 0), money = char.money or 0 }
         end
         table.sort(rows, function(a, b) return a.money > b.money end)

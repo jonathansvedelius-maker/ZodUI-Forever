@@ -16,14 +16,49 @@ local M = ns:NewModule("mail", {
 })
 
 local STEP = 0.4 -- seconds between letters: the mailbox drops requests that come too fast
-local button, busy, taken, gold
+local SETTLE = 1 -- seconds after the last letter before counting what left the mailbox
+local button, busy, before, seen -- before, seen: { items, gold } in the mailbox at the start and when last looked at
 
+-- The letters shown, and how many more the server holds.
 local function Count()
-    return GetInboxNumItems and GetInboxNumItems() or 0
+    if not GetInboxNumItems then return 0, 0 end
+    local shown, total = GetInboxNumItems()
+    shown = shown or 0
+    return shown, math.max(0, (total or shown) - shown)
 end
 
-local function Finish(why)
+-- The items and the gold in the letters shown, without the ones that ask for payment.
+local function Inside()
+    local items, gold = 0, 0
+    for i = 1, Count() do
+        local _, _, _, _, money, cod, _, n = GetInboxHeaderInfo(i)
+        if (cod or 0) == 0 then items, gold = items + (n or 0), gold + (money or 0) end
+    end
+    return items, gold
+end
+
+local function Look()
+    local items, gold = Inside()
+    seen = { items = items, gold = gold }
+    return seen
+end
+
+-- What was taken is what left the mailbox, not what was asked for: bags can fill up halfway through a letter.
+-- closed: the mailbox is gone and cannot be read any more, so what was seen last counts.
+local function Finish(why, closed)
+    if not busy then return end
     busy = false
+    if not closed then Look() end
+    local left = seen.items
+    local taken, gold = math.max(0, before.items - left), math.max(0, before.gold - seen.gold)
+    local more = closed and 0 or select(2, Count())
+    if left > 0 then
+        why = left .. (left == 1 and " item is" or " items are") .. " left" .. (ns.BagSlots() == 0 and ": your bags are full." or ".")
+    end
+    if more > 0 then
+        why = (why and (why .. " ") or "") .. more .. (more == 1 and " more letter waits" or " more letters wait") .. ": open the mailbox again for "
+            .. (more == 1 and "it." or "them.")
+    end
     if button then
         -- The button says how it went for a moment: done, or why it stopped.
         if why then T.Done(button, false, "Stopped") elseif taken > 0 or gold > 0 then T.Done(button, true, "Taken") else T.Busy(button, false) end
@@ -39,15 +74,15 @@ end
 -- One letter per step, from the last to the first so the numbers do not shift.
 local function Step(index)
     if not busy then return end
+    Look()
     if index < 1 then
-        Finish()
+        ns.After(SETTLE, function() Finish() end)
         return
     end
     local _, _, _, _, money, cod, _, items = GetInboxHeaderInfo(index)
     if (cod or 0) == 0 then
         if (money or 0) > 0 and TakeInboxMoney then
             TakeInboxMoney(index)
-            gold = gold + money
         end
         if (items or 0) > 0 and AutoLootMailItem then
             local free = ns.BagSlots()
@@ -56,7 +91,6 @@ local function Step(index)
                 return
             end
             AutoLootMailItem(index)
-            taken = taken + items
         end
     end
     ns.After(STEP, function() Step(index - 1) end)
@@ -68,7 +102,7 @@ function M:TakeAll()
         ns.Print("the mailbox is empty: nothing to take.")
         return
     end
-    busy, taken, gold = true, 0, 0
+    busy, before = true, Look()
     if button then T.Busy(button, true, "Taking") end -- locked until it ends: no second run
     Step(Count())
 end
@@ -90,7 +124,7 @@ M:On("MAIL_SHOW", function(self)
 end)
 
 M:On("MAIL_CLOSED", function()
-    if busy then Finish() end
+    if busy then Finish(nil, true) end
 end)
 
 function M:OnDisable()

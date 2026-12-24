@@ -165,7 +165,6 @@ function ns.LoginLines(run, all, now)
     return lines
 end
 
-ns.pluginCommands = ns.pluginCommands or {}
 ns.pluginCommands.load = function(arg)
     local word, more = (arg or ""):lower():match("^%s*(%S*)%s*(%S*)")
     local login = word == "login"

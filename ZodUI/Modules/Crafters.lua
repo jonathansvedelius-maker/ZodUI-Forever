@@ -33,10 +33,7 @@ local NAMES_MOST = 6   -- characters in one answer
 
 local pending -- { recipe, skill, name, at }
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 local function Cache()
     ns.db.crafters = ns.db.crafters or {}
@@ -100,14 +97,27 @@ local function GuildName()
     return type(name) == "string" and name ~= "" and name or nil
 end
 
+-- A book from before surnames were told apart was kept by first name, so two characters could share it. It goes to
+-- this character only when no other of yours has the name; else each starts its own, and the old one is read until then.
+local function Old(key)
+    local first = ns.MyName() or "?"
+    local old = first .. "-" .. (GetRealmName and Plain(GetRealmName()) or "")
+    if old == key or not Book()[old] or Book()[old].char then return nil end
+    for k, c in pairs(ns.db.chars or {}) do
+        if k ~= key and type(c) == "table" and c.name == first then return nil end
+    end
+    local entry = Book()[old]
+    Book()[old] = nil
+    return entry
+end
+
 -- Reads the open profession window, unless it shows someone else's recipes.
 function M.Record()
     local ui = C_TradeSkillUI
     if not (ui and ui.GetAllRecipeIDs and ui.GetRecipeInfo) then return end
-    if (ui.IsTradeSkillLinked and ui.IsTradeSkillLinked()) or (ui.IsTradeSkillGuild and ui.IsTradeSkillGuild())
-        or (ui.IsNPCCrafting and ui.IsNPCCrafting()) then return end
-    local key = (ns.MyName() or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
-    local entry = Book()[key] or { known = {} }
+    if not ns.OwnTradeSkill() then return end
+    local key = ns.charKey or ns.MyFullName() or "?"
+    local entry = Book()[key] or Old(key) or { known = {} }
     local n = 0
     for _ in pairs(entry.known) do n = n + 1 end
     for _, id in ipairs(ui.GetAllRecipeIDs() or {}) do
@@ -117,9 +127,19 @@ function M.Record()
             n = n + 1
         end
     end
-    entry.name, entry.guild, entry.at = ns.MyName(), GuildName(), time()
+    entry.name, entry.guild, entry.at, entry.char = ns.MyFullName(), GuildName(), time(), key
     Book()[key] = entry
 end
+
+-- The guild is not told any more what a forgotten character can make. Recipes kept by first name and realm go too,
+-- unless another character has the same ones.
+ns.OnForgetChar(function(key, char)
+    Book()[key] = nil
+    for _, other in pairs(ns.db.chars) do
+        if other.name == char.name and other.realm == char.realm then return end
+    end
+    Book()[(char.name or "?") .. "-" .. (char.realm or "")] = nil
+end)
 
 local recording
 local function RecordSoon()
@@ -135,9 +155,14 @@ M:On("TRADE_SKILL_LIST_UPDATE", RecordSoon)
 
 -- Your characters in your guild who know a recipe, the one you play first.
 function M.Mine(recipe)
-    local me, guild, names = ns.MyName(), GuildName(), {}
-    for _, e in pairs(Book()) do
-        if e.known[recipe] and e.name and (e.name == me or (guild and e.guild == guild)) then names[#names + 1] = e.name end
+    local me, guild, names, own = ns.MyFullName(), GuildName(), {}, {}
+    for key, e in pairs(Book()) do
+        if e.char then own[e.name and e.name:match("^%S+") or ""] = true end
+        if e.known[recipe] and e.name and e.char and (key == ns.charKey or (guild and e.guild == guild)) then names[#names + 1] = e.name end
+    end
+    for _, e in pairs(Book()) do -- one from before, unless a character of that name has its own by now
+        if e.known[recipe] and e.name and not e.char and not own[e.name]
+            and (e.name == ns.MyName() or (guild and e.guild == guild)) then names[#names + 1] = e.name end
     end
     table.sort(names, function(a, b)
         if (a == me) ~= (b == me) then return a == me end
@@ -146,8 +171,9 @@ function M.Mine(recipe)
     return names
 end
 
-local function PlayerLink(name)
-    return "|Hplayer:" .. name .. "|h[" .. Ambiguate(name, "none") .. "]|h"
+local function PlayerLink(name, label)
+    if label then return "|Hplayer:" .. name .. "|h[" .. label .. "]|h" end
+    return "|Hplayer:" .. name .. "|h[" .. (ns.HasSurnames() and ns.ShortName(name) or Ambiguate(name, "none")) .. "]|h"
 end
 
 local function Say(entry)
@@ -194,8 +220,8 @@ M:On("GUILD_RECIPE_KNOWN_BY_MEMBERS", function()
     local asked = pending
     pending = nil
     local info = GetGuildRecipeInfoPostQuery
-    local _, recipe, count = nil, nil, nil
-    if info then _, recipe, count = info() end
+    local _, count
+    if info then _, _, count = info() end
     count = Plain(count)
     if type(count) ~= "number" then count = 0 end
     local members = {}
@@ -235,7 +261,7 @@ local function Finish(id)
     for _, a in ipairs(q.answers) do
         local alts = {}
         for i = 2, #a.names do alts[#alts + 1] = a.names[i] end
-        shown[#shown + 1] = "|cff40d040" .. PlayerLink(a.names[1]) .. "|r" .. (#alts > 0 and (" (alts: " .. table.concat(alts, ", ") .. ")") or "")
+        shown[#shown + 1] = "|cff40d040" .. PlayerLink(a.full, a.names[1]) .. "|r" .. (#alts > 0 and (" (alts: " .. table.concat(alts, ", ") .. ")") or "")
     end
     ns.Print(q.name .. ", from ZodUI in your guild: " .. table.concat(shown, "; ") .. ".")
 end
@@ -245,9 +271,9 @@ function M:AskGuild(recipe)
     if not Bus.On() then return false end
     local id = Bus.NewID()
     open[id] = { recipe = recipe, name = RecipeName(recipe), answers = {}, from = {} }
-    Bus.Send("C", { id, recipe })
-    ns.After(WAIT, function() Finish(id) end)
-    return true
+    local queued = Bus.Ask("C", { id, recipe }, WAIT, function() Finish(id) end)
+    if not queued then open[id] = nil end
+    return queued
 end
 
 Bus.Listen("C", function(_, f, channel, full)
@@ -258,20 +284,26 @@ Bus.Listen("C", function(_, f, channel, full)
     local names = M.Mine(recipe)
     if #names == 0 then return end
     local list = {}
-    for i = 1, math.min(#names, NAMES_MOST) do list[i] = names[i] end
+    local long = 0
+    for i = 1, math.min(#names, NAMES_MOST) do
+        local n = names[i]:gsub("%s", "-") -- a version from before surnames takes spaces out
+        long = long + #n + 1
+        if long > 80 then break end -- one field holds no more, and half a name is no one's
+        list[i] = n
+    end
     Bus.Send("c", { f[1], recipe, table.concat(list, ",") }, full)
 end, M)
 
-Bus.Listen("c", function(name, f, channel)
+Bus.Listen("c", function(name, f, channel, full)
     local q = channel == "WHISPER" and open[f[1]]
     if not q or tonumber(f[2] or "") ~= q.recipe or q.from[name] or #q.answers >= SHOW_MOST then return end
     local names = { name } -- the one answering first, then their alts
     for n in (f[3] or ""):gmatch("[^,]+") do
-        n = n:gsub("[%c|~%s]", ""):sub(1, 24)
-        if n ~= "" and n ~= name and #names <= NAMES_MOST then names[#names + 1] = n end
+        n = ns.ShortName((n:gsub("[%c|~]", ""):gsub("^%s+", ""):sub(1, 48)))
+        if n ~= "" and n ~= ns.ShortName(name) and #names <= NAMES_MOST then names[#names + 1] = n end
     end
     q.from[name] = true
-    q.answers[#q.answers + 1] = { names = names }
+    q.answers[#q.answers + 1] = { names = names, full = full }
 end, M)
 
 -- What the game returns, raw, to check the lookup on this realm.

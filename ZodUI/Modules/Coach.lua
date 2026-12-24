@@ -22,7 +22,7 @@ local M = ns:NewModule("coach", {
 })
 
 local TICK = 10
-local TOP = 60
+local TOP = ns.MAX_LEVEL
 local REST_RATE = 0.05 / (8 * 3600)  -- of a level's XP a second while resting (5% per 8 hours)
 local REST_CAP = 1.5                   -- rested XP stops at one and a half levels
 local OUTSIDE = 0.25                   -- the rate away from an inn or city
@@ -42,18 +42,15 @@ local function Zone()
     return z ~= "" and z or nil
 end
 
-local lastXP, lastMax
+local meter = ns.XPMeter()
 
 function M:OnEnable()
     Data()
-    lastXP, lastMax = UnitXP("player") or 0, UnitXPMax("player") or 0
+    meter.Start()
 end
 
 M:On("PLAYER_XP_UPDATE", function()
-    local xp, max = UnitXP("player") or 0, UnitXPMax("player") or 0
-    local gain = xp - (lastXP or xp)
-    if gain < 0 then gain = (lastMax or 0) - (lastXP or 0) + xp end -- a level-up
-    lastXP, lastMax = xp, max
+    local gain = meter.Gain()
     local zone = Zone()
     if gain > 0 and zone then
         local z = Data().zones[zone] or { xp = 0, time = 0 }
@@ -115,7 +112,7 @@ end
 -- A forecast line: label, the XP to go, and the pace.
 local function Forecast(label, xp, perHour, perDay)
     if not xp or xp <= 0 then return nil end
-    if not perHour then return { label, ns.Comma(xp) .. " XP" } end
+    if not perHour then return { label, ns.Comma(xp) .. " XP to go" } end
     local sec = xp / perHour * 3600
     local days = perDay and perDay > 0 and math.ceil(sec / perDay) or nil
     return { label, Played(sec) .. " played" .. (days and days > 1 and ("  |cff999999about " .. days .. " days|r") or "") }
@@ -123,11 +120,12 @@ end
 
 function M:Forecasts()
     local perHour, perDay = self:Pace()
+    local sessionPace -- there is no pace from your days yet: this session's stands in
     if not perHour then
         local session = ns.modules.session
         if session and session.enabled and session.Rate then
             local rate = session:Rate()
-            if rate and rate > 0 then perHour = rate end
+            if rate and rate > 0 then perHour, sessionPace = rate, true end
         end
     end
     local level, out = ns.Level() or 1, {}
@@ -136,7 +134,7 @@ function M:Forecasts()
     local goal = tonumber(ns.chardb.levelGoal)
     if goal and goal > level + 1 and goal < TOP then out[#out + 1] = Forecast("Your goal, " .. goal, self:XPTo(goal), perHour, perDay) end
     out[#out + 1] = Forecast("Level " .. TOP, self:XPTo(TOP), perHour, perDay)
-    return out, perHour, perDay
+    return out, perHour, perDay, sessionPace
 end
 
 -- The quests in your log and the XP each gives (the game's own number, at your level): { ready = { n, xp }, all = { n, xp } }.
@@ -201,7 +199,7 @@ function M:DungeonAdvice()
     local top = ok and type(rank) == "table" and rank[1]
     if not top then return nil end
     local d = top.dungeon
-    return ("Worth running %s: %s (%d-%d), %d %s to do%s. /zod dungeons"):format(top.soon and "soon" or "now", d.name, d.min, d.max,
+    return ("Worth running %s: %s (%d-%d), %d %s to do%s."):format(top.soon and "soon" or "now", d.name, d.min, d.max,
         #top.left, #top.left == 1 and "quest" or "quests", #top.blues > 0 and (", " .. #top.blues .. " with a blue reward") or "")
 end
 
@@ -221,14 +219,14 @@ function M:Rested()
     for key, c in pairs(ns.db.chars or {}) do
         local max, level = tonumber(c.xpMax), tonumber(c.level)
         if max and max > 0 and level and level < TOP then
-            local mine = c.name == ns.MyName()
+            local mine = key == ns.charKey
             local rested = mine and (GetXPExhaustion and GetXPExhaustion() or 0) or (tonumber(c.rested) or 0)
             local resting = mine and (IsResting and IsResting()) or c.resting
             local rate = REST_RATE * max * (resting and 1 or OUTSIDE)
             if not mine and c.seen then rested = rested + rate * math.max(0, now - c.seen) end
             local cap = REST_CAP * max
             rested = math.min(cap, rested)
-            out[#out + 1] = { name = c.name or key, level = level, rested = rested, levels = rested / max,
+            out[#out + 1] = { name = ns.CharLabel(c, key), level = level, rested = rested, levels = rested / max,
                 full = rested >= cap and 0 or (cap - rested) / rate, resting = resting and true or false, mine = mine }
         end
     end
@@ -254,7 +252,7 @@ function M:Card()
     for i = 1, math.min(3, #list) do lines[i] = list[i] end
     local rested = GetXPExhaustion and GetXPExhaustion() or 0
     local max = UnitXPMax("player") or 0
-    if rested > 0 and max > 0 then lines[#lines + 1] = { "Rested", math.floor(rested / max * 100 + 0.5) .. "% of a level" } end
+    if rested > 0 and max > 0 then lines[#lines + 1] = { "Rested", math.floor(rested / max * 100) .. "% of a level" } end
     local f = self:QuestForecast()
     if f and f.all then
         local level, frac = self:LevelAfter(f.counts.all.xp)
@@ -294,8 +292,9 @@ ns.AddPage({
         page.off:SetShown(not on)
         for _, k in ipairs({ "sum", "route", "quests", "when", "zones", "rest" }) do page[k]:SetShown(on) end
         if not on then return end
-        local list, perHour, perDay = M:Forecasts()
+        local list, perHour, perDay, sessionPace = M:Forecasts()
         page.sum:SetText(perHour and ("Your pace: " .. ns.Comma(perHour) .. " XP per played hour"
+            .. (sessionPace and ", this session" or (", over the last " .. (M.db.days or 7) .. " days you played"))
             .. (perDay and (", about " .. ns.Duration(perDay) .. " played on a day you play") or "") .. ".")
             or "No pace yet: play a while and it shows here.")
         page.route:SetText(M:DungeonAdvice() or "")
@@ -307,11 +306,11 @@ ns.AddPage({
         page.when:SetRows(list, (ns.Level() or 0) >= TOP and "Level " .. TOP .. ": nothing left to level." or "Play a while first.")
         local zones = {}
         for _, z in ipairs(M:Zones()) do zones[#zones + 1] = { z.name, ns.Comma(z.perHour), ns.Duration(z.time) } end
-        page.zones:SetRows(zones, "Zones show here after 10 minutes of levelling in them.")
+        page.zones:SetRows(zones, "Zones show here after 10 minutes of leveling in them.")
         local rest = {}
         for _, c in ipairs(M:Rested()) do
             rest[#rest + 1] = { c.name .. (c.resting and "  |cff999999resting|r" or ""), c.level,
-                math.floor(c.levels * 100 + 0.5) .. "%", c.full <= 0 and T.Paint("full", T.GREEN) or ns.Duration(c.full) }
+                math.floor(c.levels * 100) .. "%", c.full <= 0 and T.Paint("full", T.GREEN) or ns.Duration(c.full) }
         end
         page.rest:SetRows(rest, "Your characters below " .. TOP .. " show here.")
     end,

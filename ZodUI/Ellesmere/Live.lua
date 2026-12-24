@@ -8,7 +8,8 @@ local _, ns = ...
 --
 -- A change is a preview until it is kept: the bar at the top of the screen keeps it or undoes it. Undone, the profile's
 -- settings from before the first change go back, the same way. Not kept before a reload or a crash: put back at the next login.
--- ns.db.preview = { profile = the EUI profile, before = folder -> settings, plates = the gallery's choices before, label }
+-- ns.db.preview = { profile = the EUI profile, before = folder -> settings, plates = the gallery's choices before, tune = the
+-- look's tuning before (Profile.lua), label, made = { key, name, from } when the change is a look's new profile (MakeLookProfile) }
 
 -- This EllesmereUI takes changes live.
 function ns.CanLive()
@@ -25,6 +26,7 @@ local function Export(want)
     local addons = type(payload) == "table" and type(payload.data) == "table" and payload.data.addons
     return type(addons) == "table" and addons or nil
 end
+ns.LiveExport = Export
 
 -- The preview starts: the settings of `folders` as they are now, kept to go back to. Again in the same preview: only the
 -- modules it does not hold yet. False, and why, when nothing may change now.
@@ -37,7 +39,7 @@ function ns.LiveStart(folders)
         ns.db.preview, p = nil, nil
     end
     if not p then
-        p = { profile = name, before = {}, plates = ns.Copy(ns.db.plates) }
+        p = { profile = name, before = {}, plates = ns.Copy(ns.db.plates), tune = ns.Copy(ns.db.tune) }
         ns.db.preview = p
     end
     local missing
@@ -86,6 +88,13 @@ local function Put(addons)
     return true
 end
 
+-- `addons` on the profile in use for good, with no preview: a situation's nameplates (Situations.lua). A change on trial is kept first.
+function ns.LivePut(addons)
+    if InCombatLockdown() or not ns.CanLive() then return false end
+    if ns.db.preview then ns.LiveKeep() end
+    return Put(addons)
+end
+
 -- A change, live: build() makes the settings (folder -> settings, a copy of the profile's own with the change) or returns nil
 -- and why. label: what the bar calls it. True when it is on.
 function ns.Live(label, build)
@@ -131,12 +140,14 @@ function ns.LiveUndo(quiet)
         ns.ShowLiveBar()
         return ns.Print("EllesmereUI is in another profile now, so the change on \"" .. tostring(p.profile) .. "\" stays.")
     end
+    ns.db.preview = nil
+    if type(p.plates) == "table" then ns.db.plates = p.plates end
+    if type(p.made) == "table" then return ns.UnmakeLookProfile(p, quiet) end -- the new profile goes again, and EUI back to the one before
+    if type(p.tune) == "table" then ns.db.tune = p.tune end
     local back = {}
     for folder, t in pairs(p.before) do
         if type(t) == "table" then back[folder] = t end
     end
-    ns.db.preview = nil
-    if type(p.plates) == "table" then ns.db.plates = p.plates end
     local put = not next(back) or Put(back)
     ns.Apply()
     ns.ShowLiveBar()

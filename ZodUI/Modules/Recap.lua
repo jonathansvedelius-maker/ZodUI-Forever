@@ -27,12 +27,7 @@ local function Data()
     return ns.chardb.recap
 end
 
--- Midnight of the Monday of the week `now` is in.
-function M.WeekStart(now)
-    now = now or time()
-    local t = date("*t", now)
-    return now - ((t.wday + 5) % 7) * DAY - (t.hour * 3600 + t.min * 60 + t.sec)
-end
+M.WeekStart = ns.WeekStart -- never monday +- 7 * DAY: a week the clocks change in has 167 or 169 hours
 
 -- The numbers of [from, to): what History, Dungeons, Quests done and Loot kept.
 function M:Stats(from, to)
@@ -76,12 +71,12 @@ end
 
 function M:LastWeek()
     local monday = M.WeekStart()
-    return self:Text(self:Stats(monday - 7 * DAY, monday), "Last week")
+    return self:Text(self:Stats(M.WeekStart(monday - 1), monday), "Last week")
 end
 
 function M:ThisWeek()
     local monday = M.WeekStart()
-    return self:Text(self:Stats(monday, monday + 7 * DAY), "This week")
+    return self:Text(self:Stats(monday, M.WeekStart(monday + 7.5 * DAY)), "This week")
 end
 
 -- What waits now: a list of lines. Live, so it is right even when another addon moved on.
@@ -134,7 +129,7 @@ function M:OnEnable()
         if self.db.week and data.week ~= monday then
             data.week = monday
             local text = self:LastWeek()
-            if text then ns.Alert(text, { kind = "info" }) end
+            if text then ns.Alert(text, { kind = "info", page = "history" }) end
         end
         if self.db.plan and stop and stop.at and time() - stop.at >= AWAY then
             local lines = self:Waiting()
@@ -154,7 +149,7 @@ function M:Card()
     local now = GetTime()
     if cardAt and now - cardAt < CARD_EVERY then return cardWas end
     cardAt = now
-    local s = self:Stats(M.WeekStart(), M.WeekStart() + 7 * DAY)
+    local s = self:Stats(M.WeekStart(), M.WeekStart(M.WeekStart() + 7.5 * DAY))
     cardWas = s.played > 0 and { title = "This week", lines = {
         { "Played", ns.Duration(s.played) },
         { "XP", ns.Comma(s.xp) .. (s.levels > 0 and ("  +" .. s.levels .. " lv") or "") },
@@ -167,10 +162,9 @@ function M:Slash(arg)
     local word = (arg or ""):lower():match("^%s*(%S*)")
     if word == "guild" then
         local text = self:LastWeek() or self:ThisWeek()
-        local send = (C_ChatInfo and C_ChatInfo.SendChatMessage) or SendChatMessage
         if not text then ns.Print("nothing played yet to tell.") return end
-        if not (IsInGuild and IsInGuild() and send) then ns.Print("you are not in a guild. " .. text) return end
-        send(text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""), "GUILD")
+        if not (IsInGuild and IsInGuild()) then ns.Print("you are not in a guild. " .. text) return end
+        ns.Say((text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), "GUILD")
         return
     end
     if word == "plan" then

@@ -3,7 +3,7 @@
 const fs = require("fs");
 const path = require("path");
 const root = path.join(__dirname, "..");
-const { lua, lauxlib, lualib, to_luastring, to_jsstring } = require(path.join(root, "../tools/node_modules/fengari"));
+const vm = require("../../tools/vm.js"); // LuaJIT where there is one, else fengari
 
 let bad = 0;
 const fail = (s) => { bad++; console.log("FAIL  " + s); };
@@ -29,13 +29,11 @@ for (const f of media) {
 }
 
 // The Lua tests
-const L = lauxlib.luaL_newstate();
-lualib.luaL_openlibs(L);
 const q = (s) => "[==========[\n" + s + "]==========]";
 const chunk = "ORDER={" + order.map((f) => q(f).replace("\n", "")).join(",") + "} SRC={" + order.map((f) => `["${f}"]=` + q(src[f])).join(",")
-    + "} MEDIA={" + media.map((f) => `["${f.replace(".tga", "")}"]=true`).join(",") + "}\n" + read(path.join(__dirname, "tests.lua"));
-if (lauxlib.luaL_loadstring(L, to_luastring(chunk)) || lua.lua_pcall(L, 0, 1, 0)) fail(to_jsstring(lua.lua_tostring(L, -1)));
-else bad += lua.lua_tointeger(L, -1);
+    + "} MEDIA={" + media.map((f) => `["${f.replace(".tga", "")}"]=true`).join(",") + "}";
+const tests = "local bad = (function()\n" + read(path.join(__dirname, "tests.lua")) + "\nend)()\nif bad > 0 then error(bad .. ' failed', 0) end";
+if (!vm.run([{ name: "files", code: chunk }, { name: "tests.lua", code: tests }], !process.argv.includes("--fengari"))) bad++;
 
 // The contract with the installed EUI
 const addons = process.env.WOW_ADDONS || "C:/Games/World of Warcraft/_forever_/Interface/AddOns";
@@ -49,7 +47,7 @@ else {
     const need = (text, re, what) => { n++; if (!re.test(text)) fail("EllesmereUI no longer has " + what); };
     for (const fn of ["RegisterPlugin", "OpenPlugin", "IsSearchPrebuild", "RefreshPage", "SetContentHeader", "RegisterOnHide",
         "GetActiveProfileName", "ExportProfile", "DecodeImportString", "EncodePayload", "ImportProfileInteractive",
-        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "InvalidatePageCache", "ApplyProfileData", "GetActiveProfileData", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
+        "GetProfileList", "SwitchProfile", "RefreshAllAddons", "InvalidatePageCache", "ApplyProfileData", "GetActiveProfileData", "SaveCurrentAsProfile", "DeleteProfile", "ProfileChangesFont", "ProfileChangesWindowSkins", "ProfileChangesStyle"])
         need(core + opts, new RegExp("EllesmereUI[.:]" + fn + "\\b"), fn);
     for (const w of ["SectionHeader", "Toggle", "Slider", "Dropdown", "ColorPicker", "WideButton", "DualRow"])
         need(core + opts, new RegExp("function \\w+[.:]" + w + "\\b"), "widget " + w);

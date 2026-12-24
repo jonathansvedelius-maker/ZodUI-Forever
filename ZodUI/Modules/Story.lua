@@ -24,10 +24,7 @@ local QUALITY_HEX = { [3] = "ff0070dd", [4] = "ffa335ee", [5] = "ffff8000" }
 
 local reactions = {}      -- factionID -> reaction, this session
 
-local function Plain(v)
-    if issecretvalue and issecretvalue(v) then return nil end
-    return v
-end
+local Plain = ns.Plain
 
 local function Data()
     local d = ns.chardb.story
@@ -112,7 +109,7 @@ function M:Events()
     for _, r in ipairs(c.runs and c.runs.list or {}) do
         local bits = { ns.Duration(r.took or 0) }
         if r.deaths and r.deaths > 0 then bits[#bits + 1] = r.deaths .. (r.deaths == 1 and " death" or " deaths") end
-        local with = r.with and #r.with > 0 and (", with " .. table.concat(r.with, ", ")) or ""
+        local with = r.with and #r.with > 0 and (", with " .. table.concat(ns.NamesText(r.with), ", ")) or ""
         Add(r.at, "Ran " .. r.name .. " (" .. table.concat(bits, ", ") .. ")" .. with .. ".")
     end
     local least = self.db.finds or 3
@@ -297,9 +294,7 @@ ns.AddPage({
     key = "story", title = "Story", order = 19, group = "This character", module = "story",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Story module is off. Switch it on under Settings.")
+        page.off = T.OffNote(f, M)
         page.sum = T.Text(f, "GameFontHighlightSmall", T.DIM)
         page.sum:SetPoint("TOPLEFT", 0, -4)
         page.export = T.Button(f, "Export as text", 120, function() M:Export() end)

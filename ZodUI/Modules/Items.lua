@@ -14,6 +14,8 @@ local M = ns:NewModule("items", {
 local QUALITY_HEX = { [0] = "ff9d9d9d", "ffffffff", "ff1eff00", "ff0070dd", "ffa335ee", "ffff8000" }
 local MAX_ROWS = 300
 local dirty, bankOpen
+local bankShut = -1000 -- GetTime() of when the bank was closed
+local BANK_AFTER = 2   -- seconds after that in which a last deposit can still land
 local filter = ""
 local mineOnly, byCount = false, false
 
@@ -40,9 +42,7 @@ local function Remember(info)
     local names = ns.db.itemNames
     local known = names[info.itemID]
     if known and known.name then return end
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    local name, _, quality
-    if get and info.hyperlink then name, _, quality = get(info.hyperlink) end
+    local name, _, quality = ns.ItemInfo(info.hyperlink)
     name = name or (type(info.hyperlink) == "string" and info.hyperlink:match("%[(.-)%]"))
     if name then names[info.itemID] = { name = name, q = quality or info.quality or 1 } end
 end
@@ -69,11 +69,24 @@ local function Count(bags, field)
     for id, n in pairs(seen) do items[id] = { [field] = n } end
 end
 
+-- Whether the bank can be read: open, it can. Just closed, it is read once more for what was put in last, but only
+-- while the game still says what is in it: an answer of nothing at all is not an empty bank.
+local function BankReadable()
+    if bankOpen then return true end
+    if GetTime() - bankShut > BANK_AFTER then return false end
+    for _, bag in ipairs(BankBags()) do
+        for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+            if C_Container.GetContainerItemInfo(bag, slot) then return true end
+        end
+    end
+    return false
+end
+
 local function Scan()
     if not dirty then return end
     dirty = false
     Count(CarriedBags(), "bags")
-    if bankOpen then Count(BankBags(), "bank") end
+    if BankReadable() then Count(BankBags(), "bank") end
     ns.Refresh()
 end
 
@@ -87,10 +100,18 @@ function M:OnEnable()
     dirty = true
 end
 
-M:On("BAG_UPDATE_DELAYED", function() dirty = true end)
+M:On("BAG_UPDATE_DELAYED", function()
+    dirty = true
+    -- the bank may be shut before the next look
+    if not M.unsupported and (bankOpen or GetTime() - bankShut <= BANK_AFTER) then Scan() end
+end)
 M:On("PLAYERBANKSLOTS_CHANGED", function() dirty = true end)
 M:On("BANKFRAME_OPENED", function() bankOpen, dirty = true, true end)
-M:On("BANKFRAME_CLOSED", function() bankOpen = false end)
+M:On("BANKFRAME_CLOSED", function()
+    if not bankOpen then return end -- the game says it twice
+    bankOpen, bankShut = false, GetTime()
+    if not M.unsupported then Scan() end
+end)
 
 ns.Every(1, function()
     if not M.unsupported then Scan() end
@@ -102,7 +123,7 @@ function M:Others(id)
     for key, char in pairs(ns.db.chars) do
         local rec = key ~= ns.charKey and char.items and char.items[id]
         if rec then
-            list[#list + 1] = { name = char.name or key, class = char.class, bags = rec.bags or 0, bank = rec.bank or 0 }
+            list[#list + 1] = { name = ns.CharLabel(char, key), class = char.class, bags = rec.bags or 0, bank = rec.bank or 0 }
         end
     end
     table.sort(list, function(a, b)
@@ -134,7 +155,7 @@ local function Rows(part)
                 end
                 local bags, bank = rec.bags or 0, rec.bank or 0
                 entry.total = entry.total + bags + bank
-                entry.who[#entry.who + 1] = { name = char.name or key, class = char.class, bags = bags, bank = bank,
+                entry.who[#entry.who + 1] = { name = ns.CharLabel(char, key), class = char.class, bags = bags, bank = bank,
                     me = key == ns.charKey }
             end
         end
@@ -183,10 +204,8 @@ ns.AddPage({
     key = "items", title = "Items", order = 32, group = "All characters", module = "items",
     Build = function(page, f)
         local w = ns.PAGE_W
-        page.off = T.Text(f, "GameFontHighlightSmall", T.MUTED)
-        page.off:SetPoint("TOPLEFT", 0, -4)
-        page.off:SetText("The Items module is off. Switch it on under Settings.")
-        page.search = T.Edit(f, 240, 24)
+        page.off = T.OffNote(f, M)
+        page.search = T.Edit(f, 150, 24)
         page.search.clearOnEscape = true
         page.search:SetPoint("TOPLEFT", 0, 0)
         page.search.edit:SetMaxLetters(40)
@@ -197,25 +216,26 @@ ns.AddPage({
                 page:Refresh()
             end
         end)
+        T.Placeholder(page.search, "Search by name")
         page.hint = T.Text(f, "GameFontHighlightSmall", T.MUTED)
         page.hint:SetPoint("LEFT", page.search, "RIGHT", 10, 0)
         -- Up to two lines in the room before the buttons on the right.
-        page.hint:SetPoint("RIGHT", page.search, "RIGHT", 10 + (ns.PAGE_W - 240 - 120 - 6 - 100 - 10 - 10), 0)
+        page.hint:SetPoint("RIGHT", page.search, "RIGHT", ns.PAGE_W - 150 - 348 - 10, 0)
         page.hint:SetHeight(24)
         page.hint:SetJustifyV("MIDDLE")
         mineOnly, byCount = M.db.mineOnly or false, M.db.byCount or false -- kept across /reload
-        page.mine = T.Button(f, "This character", 120, function()
-            mineOnly = not mineOnly
-            M.db.mineOnly = mineOnly or nil
+        page.mine = T.Tabs(f, { { false, "All characters" }, { true, "This character" } }, 92, function(v)
+            mineOnly = v
+            M.db.mineOnly = v or nil
             page:Refresh()
         end)
         page.mine:SetPoint("TOPRIGHT", 0, 0)
-        page.sortBy = T.Button(f, "Most first", 100, function()
-            byCount = not byCount
-            M.db.byCount = byCount or nil
+        page.sortBy = T.Tabs(f, { { false, "A to Z", "Sorted by name." }, { true, "Most first", "Sorted by how many there are." } }, 74, function(v)
+            byCount = v
+            M.db.byCount = v or nil
             page:Refresh()
         end)
-        page.sortBy:SetPoint("RIGHT", page.mine, "LEFT", -6, 0)
+        page.sortBy:SetPoint("RIGHT", page.mine, "LEFT", -8, 0)
         page.list = T.Table(f, { { "Item", 230 }, { "Total", 60, "RIGHT" }, { "Who has it", w - 310 } }, w, ns.PAGE_H - 34)
         page.list:SetPoint("TOPLEFT", 0, -34)
         page.list.itemOf = function(d) return d.name end -- Alt-click: Codex Forever
@@ -234,15 +254,13 @@ ns.AddPage({
         page.mine:SetShown(on)
         page.sortBy:SetShown(on)
         if not on then return end
-        page.mine.label:SetText(mineOnly and "All characters" or "This character")
-        page.sortBy.label:SetText(byCount and "A to Z" or "Most first")
-        page.mine.tip = mineOnly and "Now: only what this character has. Click for every character." or "Now: every character. Click for only this one."
-        page.sortBy.tip = byCount and "Now: the most first. Click for A to Z." or "Now: A to Z. Click for the most first."
+        page.mine:Pick(mineOnly)
+        page.sortBy:Pick(byCount)
         local rows, kinds, chars = Rows(filter)
         local found = #rows
         for i = #rows, MAX_ROWS + 1, -1 do rows[i] = nil end
         if filter == "" then
-            page.hint:SetText("Type part of a name to search. " .. ns.Comma(kinds) .. " different item" .. (kinds == 1 and "" or "s")
+            page.hint:SetText(ns.Comma(kinds) .. " different item" .. (kinds == 1 and "" or "s")
                 .. " on " .. chars .. " character" .. (chars == 1 and "" or "s") .. ".")
         elseif found > MAX_ROWS then
             page.hint:SetText(ns.Comma(found) .. " match. The first " .. MAX_ROWS .. " are shown.")

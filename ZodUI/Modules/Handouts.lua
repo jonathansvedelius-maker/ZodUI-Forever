@@ -55,11 +55,7 @@ for class, list in pairs(WEAPONS) do
     for _, sub in ipairs(list) do CAN[class][sub] = true end
 end
 
-local function Info(link)
-    local get = C_Item and C_Item.GetItemInfo or GetItemInfo
-    if not get then return nil end
-    return get(link)
-end
+local Info = ns.ItemInfo
 
 function M.CanWear(class, level, classID, subID)
     if classID == 4 then
@@ -135,10 +131,10 @@ function M:Consider(link)
     local char, pct, empty = self:For(link)
     if not char then return nil end
     local list = List()
-    table.insert(list, 1, { link = link, id = tonumber(link:match("item:(%d+)")), to = char.name, at = time() })
+    table.insert(list, 1, { link = link, id = tonumber(link:match("item:(%d+)")), to = ns.CharLabel(char, "?"), at = time() })
     while #list > KEEP do table.remove(list) end
-    ns.Alert("Hand-me-down: " .. link .. " is " .. (empty and "an upgrade (nothing worn there)" or ("+" .. pct .. "%")) .. " for " .. char.name
-        .. " (" .. (char.className or char.class) .. " " .. (char.level or "?") .. ").")
+    ns.Alert("Hand-me-down: " .. link .. " is " .. (empty and "an upgrade (nothing worn there)" or ("+" .. pct .. "%")) .. " for " .. ns.CharLabel(char, "?")
+        .. " (" .. (char.className or char.class) .. " " .. (char.level or "?") .. ").", { page = "items" })
     return char, pct
 end
 
@@ -150,15 +146,30 @@ M:On("CHAT_MSG_LOOT", function(self, _, msg)
     ns.After(SETTLE, function() if self.enabled then ns.Guard("hand-me-down", self.Consider, self, link) end end)
 end)
 
+local count = C_Item and C_Item.GetItemCount or GetItemCount
+
 -- Still in your bags: the ones to mail.
 function M:Waiting()
-    local count = C_Item and C_Item.GetItemCount or GetItemCount
     local out = {}
     for _, h in ipairs(List()) do
         if h.id and count and (count(h.id) or 0) > 0 then out[#out + 1] = h end
     end
     return out
 end
+
+-- A forgotten character needs nothing any more, unless another one goes by the same name.
+ns.OnForgetChar(function(_, char)
+    local gone = { [ns.CharLabel(char, "?")] = true }
+    if char.name then gone[char.name] = true end -- lists from 0.95 and older leave the surname out
+    for _, other in pairs(ns.db.chars) do
+        gone[ns.CharLabel(other, "?")] = nil
+        if other.name then gone[other.name] = nil end
+    end
+    local list = List()
+    for i = #list, 1, -1 do
+        if gone[list[i].to] then table.remove(list, i) end
+    end
+end)
 
 local saidFor -- the list as it was last said: the same list is not said at every mailbox
 M:On("MAIL_SHOW", function(self)
@@ -175,7 +186,7 @@ end)
 
 function M:ItemTooltip(tip, id)
     for _, h in ipairs(List()) do
-        if h.id == id then
+        if h.id == id and count and (count(id, true) or 0) > 0 then -- until it has left your bags and bank
             tip:AddLine("Hand-me-down for " .. h.to, 0.4, 0.73, 1)
             return
         end
